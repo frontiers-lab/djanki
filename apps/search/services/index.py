@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from difflib import get_close_matches
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
 from django.utils import timezone
@@ -21,11 +22,19 @@ from apps.core.services.revisions import get_revision_state
 from apps.search.models import SearchDocument
 from common.hooks import apply_filters
 
-SUGGESTION_SCAN_LIMIT = 500
-"""Maximum rows read by each bounded query behind did-you-mean suggestions."""
+SUGGESTION_SCAN_LIMIT = 2000
+"""Fallback maximum rows read by each bounded query behind did-you-mean suggestions.
+
+The effective value comes from ``settings.DJANKI_SEARCH_SUGGEST_SCAN_LIMIT``;
+this constant is only used when the setting is absent (for example in a bare
+Django configuration that does not load ``config.settings``).
+"""
 
 SUGGESTION_CUTOFF = 0.6
 """Minimum :func:`difflib.get_close_matches` similarity for a suggestion."""
+
+SUGGESTION_HARD_MAX_SCAN_LIMIT = 100_000
+"""Safety ceiling for an operator-supplied scan limit (one bounded query)."""
 
 OPENSEARCH_DEFAULT_LIMIT = 10
 """Default number of titles returned by :func:`search_opensearch`."""
@@ -141,15 +150,42 @@ def search_documents(
     )
 
 
+def _suggestion_scan_limit() -> int:
+    """Return the configured per-query candidate scan size.
+
+    The setting is read at call time so tests and operators can tune recall
+    without reloading the module. Non-integer, non-positive or absurd values fall
+    back to :data:`SUGGESTION_SCAN_LIMIT` and the hard ceiling so a typo cannot
+    turn the suggestion path into an unbounded table scan.
+    """
+    raw = getattr(settings, "DJANKI_SEARCH_SUGGEST_SCAN_LIMIT", SUGGESTION_SCAN_LIMIT)
+    try:
+        limit = int(raw)
+    except (TypeError, ValueError):
+        return SUGGESTION_SCAN_LIMIT
+    if limit <= 0:
+        return SUGGESTION_SCAN_LIMIT
+    return min(limit, SUGGESTION_HARD_MAX_SCAN_LIMIT)
+
+
 def search_suggestions(query: str, user: object, limit: int = 5) -> list[SearchSuggestion]:
     """Return close title matches for a possibly misspelled query.
 
     Matching is case-insensitive and uses :func:`difflib.get_close_matches` over
-    visible indexed titles. To stay bounded, candidates come from two capped
-    queries — titles beginning with the query's first character and the most
-    recently updated titles — each limited to :data:`SUGGESTION_SCAN_LIMIT` rows.
+    visible indexed titles. Candidates come from exactly two bounded queries:
+    a fallback prefix scan ordered by title (titles beginning with the query's
+    first character) and a recent-titles window ordered by update time. The
+    title-ordered scan is deliberately independent of recency: it recalls a
+    correct title that many newer pages would otherwise push out of an
+    update-time-only window. Each query reads at most
+    ``settings.DJANKI_SEARCH_SUGGEST_SCAN_LIMIT`` rows (default 2000), so the
+    whole table is never materialized and the cost is at most two SQL queries
+    and ``2 * scan_limit`` candidate rows, with no per-candidate permission
+    lookup.
+
     The candidate queryset applies the same read and visibility predicates as
     :func:`search_documents`, so hidden and unreadable pages never surface.
+    At most ``limit`` suggestions are returned.
 
     Raises:
         PermissionDenied: If ``user`` does not hold the site read right.
@@ -157,15 +193,15 @@ def search_suggestions(query: str, user: object, limit: int = 5) -> list[SearchS
     normalized_query = query.strip()
     if not normalized_query or limit <= 0:
         return []
+    scan_limit = _suggestion_scan_limit()
     documents = _visible_documents(user)
-    ordered = documents.order_by("-updated_at", "page_id")
     candidate_queries = (
-        ordered.filter(title__istartswith=normalized_query[:1]),
-        ordered,
+        documents.filter(title__istartswith=normalized_query[:1]).order_by("title", "page_id"),
+        documents.order_by("-updated_at", "page_id"),
     )
     candidates: dict[str, SearchSuggestion] = {}
     for queryset in candidate_queries:
-        for document in queryset[:SUGGESTION_SCAN_LIMIT]:
+        for document in queryset[:scan_limit]:
             candidates.setdefault(
                 document.title.casefold(),
                 SearchSuggestion(

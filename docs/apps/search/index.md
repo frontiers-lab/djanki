@@ -67,13 +67,27 @@ unfiltered search. `None` means all searchable namespaces; an empty iterable
 matches nothing.
 
 `search_suggestions(query, user, limit=5)` runs `difflib.get_close_matches` over
-case-folded visible titles. It reads at most `SUGGESTION_SCAN_LIMIT` rows from a
-title-prefix query and the most recently updated visible rows, so it never loads
-the whole table. The candidate queryset uses the same read and visibility
-predicates as `search_documents`, so hidden and unreadable pages are excluded.
+case-folded visible titles. Candidates come from two bounded scans:
+
+- a **fallback title-prefix scan** over titles beginning with the query's first
+  character, ordered by title (not by update time), so a correct title is not
+  crowded out by newer pages;
+- a **recent-titles window** ordered by update time, for the common case where
+  the misspelled page was edited recently.
+
+Each scan reads at most `settings.DJANKI_SEARCH_SUGGEST_SCAN_LIMIT` rows
+(`DJANKI_SEARCH_SUGGEST_SCAN_LIMIT`, default 2000); the service reads the setting
+at call time and clamps invalid values to the built-in default and a 100000-row
+safety ceiling. A call therefore costs at most **two SQL queries and
+`2 × scan_limit` candidate rows** and returns at most `limit` suggestions. There
+is no per-candidate permission lookup and the whole table is never materialized;
+raising the limit trades linear row transfer for recall on very large wikis.
+The candidate queryset uses the same read and visibility predicates as
+`search_documents`, so hidden and unreadable pages are excluded.
 An empty query returns no suggestions; a caller without `core.read` raises
 `PermissionDenied`. See
-[ADR 0044](../../arch/decisions/0044-search-namespace-and-suggestions.md).
+[ADR 0044](../../arch/decisions/0044-search-namespace-and-suggestions.md) and
+[ADR 0073](../../arch/decisions/0073-template-insertion-and-suggestion-recall.md).
 
 ## Contract and conformance
 

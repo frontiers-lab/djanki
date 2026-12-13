@@ -192,3 +192,17 @@ preserved exactly. Only Template-namespace pages are accepted.
 The browser editor lives at `/templatedata/{title}` and the API at
 `/api/v1/templates/{lookup}/templatedata`. Template pages render a read-only
 description and parameter table in the page body.
+
+### Template insertion
+
+The content editor's `{{T}}` toolbar button consumes the same API read path. A
+small native `<dialog>` lets the editor type or pick a Template-namespace title,
+then fetches `GET /api/v1/templates/{lookup}/templatedata` and renders one field
+per documented parameter (label, type, required, default, aliases and
+description) before building `{{Name|param=value|...}}`. Title suggestions come
+from the opensearch endpoint filtered to namespace 10, and the last eight used
+templates are remembered in `localStorage`. The feature is progressive: no
+JavaScript leaves the ordinary textarea and POST form untouched, a missing block
+or offline fetch keeps the dialog usable for a plain `{{Name}}` insertion, and a
+browser without `showModal()` falls back to the original selection wrap. See
+[ADR 0073](../../arch/decisions/0073-template-insertion-and-suggestion-recall.md).
