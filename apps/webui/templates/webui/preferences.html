@@ -35,6 +35,7 @@
       <a class="settings-nav__link" {% if section == 'profile' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=profile">{% icon "user" %}{% ui "Profile" %}</a>
       <a class="settings-nav__link" {% if section == 'recent-changes' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=recent-changes">{% icon "clock" %}{% ui "Recent changes" %}</a>
       <a class="settings-nav__link" {% if section == 'watchlist' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=watchlist">{% icon "eye" %}{% ui "Watchlist" %}</a>
+      <a class="settings-nav__link" {% if section == 'notifications' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=notifications">{% icon "bell" %}{% translate "Notifications" %}</a>
       <a class="settings-nav__link" {% if section == 'email' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=email">{% icon "message" %}{% ui "Email" %}</a>
       <a class="settings-nav__link" {% if section == 'password' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=password">{% icon "shield" %}{% ui "Password" %}</a>
       <a class="settings-nav__link" {% if section == 'sessions' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=sessions">{% icon "monitor" %}{% ui "Sessions" %}</a>
@@ -104,6 +105,21 @@
             <p class="field__hint">{% ui "Sent only when your address is confirmed and email is enabled on this wiki." %}</p>
           </div>
           <div class="card__footer form-actions"><button class="button button--primary" type="submit">{% ui "Save watchlist defaults" %}</button></div>
+        </form>
+      {% elif section == 'notifications' %}
+        <form class="card form" method="post">
+          <div class="card__header"><h2 class="card__title">{% translate "Notifications" %}</h2></div>
+          <div class="card__body form">
+            {% csrf_token %}
+            <input type="hidden" name="section" value="notifications">
+            <p class="muted">{% translate "In-app messages appear under the bell in the site header. Email delivery has its own switch under Watchlist." %}</p>
+            <div class="field field--checkbox">{{ notifications_form.in_app }} {{ notifications_form.in_app.label_tag }}</div>
+            <p class="field__hint">{{ notifications_form.in_app.help_text }}</p>
+          </div>
+          <div class="card__footer form-actions">
+            <button class="button button--primary" type="submit">{% translate "Save notification settings" %}</button>
+            <a class="button button--link" href="{% url 'wiki-notifications' %}">{% translate "View notifications" %}</a>
+          </div>
         </form>
       {% elif section == 'email' %}
         <form class="card form" method="post">

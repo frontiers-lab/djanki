@@ -428,6 +428,23 @@ Template-namespace pages get two TemplateData surfaces (ADR 0052):
 - Template insertion in the content editor does not yet read this parameter
   metadata; that remains a follow-up.
 
+## Notifications and thanks
+
+The header shows a bell with an unread badge for signed-in readers. Clicking it
+opens `/notifications/`, the private list backed by `apps.echo`: newest first,
+50 per page, with an `?unread=1` filter, per-row mark-read forms and a
+mark-all-as-read form. The preferences page gains a Notifications section that
+edits the in-app delivery switch. The context processor
+`apps.echo.context_processors.notification_count` supplies the badge count to
+every server-rendered page.
+
+Revision pages, page history and recent-changes rows render a thank form for
+signed-in readers when the revision is visible and was authored by another
+account. The action posts to `/thanks/{revision_id}` (`wiki-thank-revision`);
+the service in `apps.echo.services.thanks` enforces the one-thanks-per-actor
+rule and records the notification and `revision.thanked` operation log. A
+revision the reader already thanked shows a `thanked` chip instead of the form.
+
 ## Interfaces
 
 - Consumes: `resolve_title`, `resolve_revision`, `get_revision_state`, `page_history`,

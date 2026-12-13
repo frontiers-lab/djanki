@@ -69,6 +69,17 @@
                       <button class="button button--link" type="submit">{% if row.revision.suppressed %}{% ui "restore" %}{% else %}{% ui "suppress" %}{% endif %}</button>
                     </form>
                   {% endif %}
+                  {% if row.can_thank %}
+                    {% if row.thanked %}
+                      <span class="chip chip--success">{% translate "thanked" %}</span>
+                    {% else %}
+                      <form class="inline-form" method="post" action="{{ row.thank_url }}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button class="button button--link" type="submit">{% translate "thank" %}</button>
+                      </form>
+                    {% endif %}
+                  {% endif %}
                 </td>
                 <td class="is-numeric is-nowrap" data-label="{% ui 'Revision' %}">
                   <a href="{% url 'wiki-page' title=title %}?diff=prev&amp;oldid={{ row.revision.pk }}">{% ui "compare" %}</a>

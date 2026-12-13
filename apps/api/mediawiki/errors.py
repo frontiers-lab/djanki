@@ -36,6 +36,10 @@ DOMAIN_CODE_MAP = {
     "invalid_merge_proposal_state": "badvalue",
     "merge_proposal_not_found": "nosuchpageid",
     "hook_vetoed": "badvalue",
+    "cannot_thank_self": "badvalue",
+    "already_thanked": "alreadythanked",
+    "anonymous_revision": "badvalue",
+    "thanks_target_hidden": "nosuchrevid",
 }
 """Djanki domain codes mapped to MediaWiki Action API error codes."""
 

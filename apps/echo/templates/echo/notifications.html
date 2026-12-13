@@ -1,0 +1,73 @@
+{% extends base_template|default:"webui/base.html" %}
+{% load i18n webui_tags %}
+
+{% block title %}{% translate "Notifications" %} — Djanki{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+
+{% block content %}
+<div class="page-column">
+  <header class="doc-head">
+    <h1 class="doc-title">{% translate "Notifications" %}</h1>
+    <p class="doc-subtitle">{% translate "Changes to your watched pages, thanks and moderation actions that involve you." %}</p>
+  </header>
+
+  <nav class="page-tabs" aria-label="{% translate 'Notification filters' %}">
+    <a class="page-tabs__link" href="{% url 'wiki-notifications' %}" {% if not unread_only %}aria-current="page"{% endif %}>{% translate "All" %}</a>
+    <a class="page-tabs__link" href="{% url 'wiki-notifications' %}?unread=1" {% if unread_only %}aria-current="page"{% endif %}>{% translate "Unread" %}{% if unread_count %} ({{ unread_count }}){% endif %}</a>
+    <span class="page-tabs__spacer"></span>
+    {% if unread_count %}
+      <form method="post" action="{% url 'wiki-notifications' %}" class="inline-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="mark_all_read">
+        <button class="button button--quiet button--small" type="submit">{% translate "Mark all as read" %}</button>
+      </form>
+    {% endif %}
+  </nav>
+
+  {% if rows %}
+    <div class="notification-list">
+      {% for row in rows %}
+        <article class="notification-item{% if row.is_unread %} is-unread{% endif %}">
+          <div class="notification-item__body">
+            <h2 class="notification-item__title">
+              {% if row.revision_url %}
+                <a href="{{ row.revision_url }}">{{ row.notification.title }}</a>
+              {% elif row.page_url %}
+                <a href="{{ row.page_url }}">{{ row.notification.title }}</a>
+              {% else %}
+                {{ row.notification.title }}
+              {% endif %}
+            </h2>
+            {% if row.notification.body %}<p class="notification-item__text">{{ row.notification.body }}</p>{% endif %}
+            <p class="notification-item__meta faint">
+              <span class="chip">{{ row.notification.get_notification_type_display }}</span>
+              {% if row.notification.actor_name %}{{ row.notification.actor_name }} · {% endif %}
+              <time datetime="{{ row.notification.created_at|date:'c' }}">{{ row.notification.created_at|date:"Y-m-d H:i" }}</time>
+              {% if row.page_url %} · <a href="{{ row.page_url }}">{% translate "Page" %}</a>{% endif %}
+              {% if row.revision_url %} · <a href="{{ row.revision_url }}">{% translate "Revision" %}</a>{% endif %}
+            </p>
+          </div>
+          {% if row.is_unread %}
+            <form method="post" action="{% url 'wiki-notifications' %}" class="notification-item__action">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="mark_read">
+              <input type="hidden" name="notification_id" value="{{ row.notification.pk }}">
+              <button class="button button--quiet button--small" type="submit">{% translate "Mark as read" %}</button>
+            </form>
+          {% else %}
+            <span class="chip chip--success">{% translate "Read" %}</span>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+    {% translate "Newer" as prev_label %}
+    {% translate "Older" as next_label %}
+    {% include "webui/_pager.html" with prev_label=prev_label next_label=next_label %}
+  {% else %}
+    <div class="empty">
+      <span class="empty__title">{% translate "No notifications" %}</span>
+      <p>{% if unread_only %}{% translate "You have read everything here." %}{% else %}{% translate "Watch a page, give someone thanks, or wait for a moderation action to appear here." %}{% endif %}</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

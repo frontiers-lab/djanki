@@ -26,6 +26,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from django.utils.translation import gettext
 from apps.interface.services.messages import ui as _
 from django.views.decorators.http import require_GET
 from zoneinfo import ZoneInfo
@@ -35,6 +36,10 @@ from apps.core.models.revision import Revision
 from apps.core.namespaces import is_known_namespace, namespace_registry, namespaces_info
 from apps.core.permissions import can, can_review_suppressed
 from apps.core.selectors import active_primary_bindings_prefetch, visible_pages
+from apps.echo.services.notifications import (
+    get_notification_preference,
+    update_notification_preference,
+)
 from apps.user.exceptions import (
     EmailUnavailable,
     InvalidEmailToken,
@@ -97,6 +102,7 @@ from apps.webui.forms import (
     EmailUserForm,
     PasswordResetRequestForm,
     PreferencesEmailForm,
+    PreferencesNotificationsForm,
     PreferencesProfileForm,
     PreferencesRecentChangesForm,
     PreferencesWatchlistForm,
@@ -107,6 +113,7 @@ PREFERENCES_SECTIONS = (
     "profile",
     "recent-changes",
     "watchlist",
+    "notifications",
     "email",
     "password",
     "sessions",
@@ -175,6 +182,9 @@ def _profile_forms(preferences: UserPreferences) -> dict[str, object]:
                 "watch_on_create": preferences.watch_on_create,
                 "watchlist_email": preferences.watchlist_email,
             }
+        ),
+        "notifications_form": PreferencesNotificationsForm(
+            initial={"in_app": get_notification_preference(preferences.user).in_app}
         ),
         "email_form": PreferencesEmailForm(
             initial={
@@ -546,6 +556,17 @@ def _handle_preferences_post(request, section, user, preferences) -> Any:
             )
             messages.success(request, _("Your watchlist defaults were saved."))
             return redirect(f"{reverse('wiki-preferences')}?section=watchlist")
+        return form
+
+    if section == "notifications":
+        form = PreferencesNotificationsForm(request.POST)
+        if form.is_valid():
+            update_notification_preference(
+                user,
+                in_app=form.cleaned_data["in_app"],
+            )
+            messages.success(request, gettext("Your notification settings were saved."))
+            return redirect(f"{reverse('wiki-preferences')}?section=notifications")
         return form
 
     if section == "email":

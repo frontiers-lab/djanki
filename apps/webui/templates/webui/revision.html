@@ -41,6 +41,17 @@
   <div class="doc-actions">
     <a class="button button--primary" href="{{ page_url }}">{% icon "arrow-left" %}{% ui "Back to the page" %}</a>
     <a class="button" href="{{ history_url }}">{% icon "history" %}{% ui "History" %}</a>
+    {% if can_thank %}
+      {% if already_thanked %}
+        <span class="chip chip--success">{% translate "thanked" %}</span>
+      {% else %}
+        <form class="doc-actions__form" method="post" action="{{ thank_url }}">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button class="button" type="submit">{% icon "check" %}{% translate "Thank" %}</button>
+        </form>
+      {% endif %}
+    {% endif %}
     {% if can_suppress %}
       <form class="doc-actions__form" method="post" action="{% url 'wiki-suppress-revision' revision_id=revision.pk %}">
         {% csrf_token %}

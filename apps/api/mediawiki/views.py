@@ -57,6 +57,7 @@ from apps.core.services.tags import (
     revision_tag_names,
 )
 from apps.core.services.titles import resolve_title
+from apps.echo.services.thanks import give_thanks
 from apps.search.services.index import (
     search_documents,
     search_opensearch,
@@ -215,6 +216,8 @@ class MediaWikiActionView(APIView):
             return self._maniptags(request, values)
         if action == "rollback":
             return self._rollback(request, values)
+        if action == "thank":
+            return self._thank(request, values)
         return self._move(request, values)
 
     def _enforce_assertions(self, request, values: dict) -> None:
@@ -1860,6 +1863,28 @@ class MediaWikiActionView(APIView):
                     # MediaWiki's own spelling, kept for client compatibility.
                     "oldrevid": old_revid,
                     "newrevid": revision.pk,
+                }
+            }
+        )
+
+    def _thank(self, request, values: dict) -> Response:
+        """Thank a revision's author through the shared thanks service.
+
+        MediaWiki clients send ``rev``; Djanki's own endpoints use ``revid``.
+        Either is accepted. Authentication, read access, self-thanks and the
+        per-actor uniqueness rule are enforced by :func:`give_thanks`.
+        """
+        revision_id = values.get("revid") or values.get("rev")
+        if not isinstance(revision_id, int):
+            raise serializers.ValidationError({"revid": "Thank requires rev or revid."})
+        thanks = give_thanks(revision_id=revision_id, actor=request.user)
+        author = thanks.revision.author
+        return Response(
+            {
+                "thank": {
+                    "result": "success",
+                    "revid": thanks.revision_id,
+                    "recipient": author.get_username() if author is not None else "",
                 }
             }
         )
