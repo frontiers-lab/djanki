@@ -290,6 +290,19 @@ maintained in [the feature survey](arch/mw-feature-survey.md).
   a media lightbox, search namespace filters/highlighting/suggestions/opensearch,
   Action API `formatversion`/MediaWiki error envelope/`assert`/`maxlag`, and
   interwiki-aware rendering. See ADRs 0038–0054.
+- Second MediaWiki-parity program (2026-12-14): the `Djanki:` interface
+  namespace (with `MediaWiki:` aliases), deeper renderer support (nowiki/pre,
+  heading ids/TOC, red links, table attributes, image options, galleries),
+  ReplaceText, listing and tool special pages (including MergeHistory,
+  ComparePages, ExpandTemplates, Purge and ApiHelp), Action API completion
+  (selectors, generators, tokens, continuation, XML, compare/expand/purge/
+  emailuser), a persistent job queue, per-action rate limits, AbuseFilter,
+  CheckUser, TOTP 2FA, Echo notifications and Thanks, XML import/export
+  filters/bookmarks for recent changes, raw watchlist/expiry, watchlist feeds,
+  media metadata/thumbnails/playback, watcher counts and history byte sizes,
+  friendlier permission errors and subsequent-IP autoblocks, RTL layout,
+  TemplateData-aware insertion, CodeEditor content models, Gadgets and an
+  editable sidebar. See ADRs 0055–0076.
 
 ## Future goals (deferred)
 

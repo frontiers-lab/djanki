@@ -25,8 +25,9 @@ Legend:
 Highest-value gaps, in rough priority order. The detailed evidence is in the
 sections below.
 
-The 2026-12-13 bundled-extension parity program (ADRs 0038–0054) closed most of
-the headline gaps recorded in the previous revision. Still missing, in rough
+The 2026-12-13 bundled-extension parity program (ADRs 0038–0054) and the
+2026-12-14 second parity program (ADRs 0055–0076) closed most of the headline
+gaps recorded in earlier revisions. Still missing, in rough
 priority order:
 
 1. **Platform services.** No job queue, parser cache, object cache, per-action
