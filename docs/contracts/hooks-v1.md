@@ -98,6 +98,33 @@ old after-the-fact actions remain for compatibility.
 `apps/core/services/hooks_helpers.py` is the canonical emitter for these
 payloads.
 
+### Emission status and veto semantics (phase E2)
+
+| Hook | Fired from | Payload | Veto / failure |
+| --- | --- | --- | --- |
+| `revision.before_create` | `create_revision` after the page lock and `base_revid` check, before any row is written | draft plus `page_id`, `actor`, `base_revid`, `content_model` | `HookVeto` → `HookVetoed`; no revision, slot or tag row is written |
+| `revision.after_create` | `create_revision` after slots, page pointer, tags and projections | typed slots mapping (`role` → canonical text) | a raise rolls the revision back |
+| `page.delete` | `delete_page` immediately before projections are released and `is_deleted` is set | typed payload | `HookVeto` → `HookVetoed` |
+| `page.restore` | `restore_page` before projections are rebuilt and `is_deleted` is cleared | typed payload | `HookVeto` → `HookVetoed` |
+| `block.create`, `block.lift` | `block_user`, `unblock_user`, `unblock_ip` before the row change | typed payload | `HookVeto` → `InvalidBlock` |
+| `protection.change` | `protect_page` once per requested action immediately before its mutation | typed payload | `HookVeto` → `HookVetoed`; earlier actions in the same request roll back |
+| `tag.apply`, `tag.remove` | `apply_revision_tags` / `remove_revision_tags` after rows change | names newly written / actually removed | a raise aborts the caller's transaction |
+| `email.send` | every outbound message in `apps/user/services/email.py` | envelope with `to`, `subject`, `body`, `from_email`, `reply_to`, `headers`, plus `actor` and `kind` | `HookVeto` → `EmailUnavailable`; an empty `to` suppresses delivery |
+| `rollback.perform` | `rollback_page` after the restoring revision is durable | typed payload | a raise rolls back |
+| `parser.before_parse`, `renderer.before_render` | declared; wired by the parser/render workstream | source string | `HookVeto` aborts the parse/render |
+
+`revision.before_create` and `email.send` are the transforming filters in this
+group. `create_revision` reuses the caller's `Content` rows when the draft is
+unchanged, re-canonicalizes changed slot text, and runs `validate_properties` on
+a changed properties object, so a transformed draft still passes ordinary
+validation. `email.send` can rewrite recipients, subject, body, sender,
+`reply_to` and headers (the last two switch delivery to `EmailMessage`), suppress
+the message with an empty recipient list, or veto it.
+
+The old after-the-fact lifecycle actions (`page.created`, `page.deleted`,
+`page.protected`, `user.blocked`, …) still fire through `emit_operation`, so a
+service may emit both the typed before/after contract and the generic envelope.
+
 ## Registration rules
 
 - A registration name is stable and unique per spec. Replacing the same callable,
@@ -172,6 +199,13 @@ emissions are unchanged.
 - the reference plugin's filter/action ordering, first-result short-circuit and
   `HookVeto` abort path;
 - legacy `register_hook`/`dispatch_hook` delegation.
+
+`apps/extension/test_hooks_service_boundaries.py` covers the phase E2 wiring
+through the services: a reference plugin observes every typed payload; revision
+draft transforms persist; revision, page-delete, page-restore and protection
+vetoes roll back; tag hooks fire only for actual writes; every email kind passes
+the envelope filter; and both priority threading and the propagating error
+policy still hold.
 
 The generated interface message registry is checked separately by
 `apps/interface/tests/test_messages.py` and `extract_interface_messages --check`.

@@ -18,6 +18,7 @@ from apps.core.exceptions import ContentValidationError, InactiveTag, UnknownTag
 from apps.core.models.revision import Revision
 from apps.core.models.tag import ChangeTag, RevisionTag
 from apps.core.permissions import require
+from apps.core.services.hooks_helpers import emit_tags_applied, emit_tags_removed
 
 TAG_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 """MediaWiki-compatible tag slug: 1-64 ASCII letters, digits, dot, underscore, hyphen."""
@@ -181,6 +182,7 @@ def apply_revision_tags(revision: Revision, names: Sequence[str] | None, actor) 
 
     Returns the resolved tags in requested order. Existing applications are left
     untouched but still returned, so callers can echo the revision's effective tags.
+    ``tag.apply`` fires for each newly written application, after the rows exist.
 
     Raises:
         UnknownTag: If a name is not registered.
@@ -192,9 +194,10 @@ def apply_revision_tags(revision: Revision, names: Sequence[str] | None, actor) 
         return []
     applied_by_name = actor_name(actor)
     now = timezone.now()
+    created_names: list[str] = []
     with transaction.atomic():
         for tag in tags:
-            RevisionTag.objects.get_or_create(
+            _, created = RevisionTag.objects.get_or_create(
                 revision=revision,
                 tag=tag,
                 defaults={
@@ -203,6 +206,14 @@ def apply_revision_tags(revision: Revision, names: Sequence[str] | None, actor) 
                     "applied_at": now,
                 },
             )
+            if created:
+                created_names.append(tag.name)
+        if created_names:
+            emit_tags_applied(
+                revision_id=revision.pk,
+                tags=created_names,
+                actor=actor,
+            )
     return tags
 
 
@@ -210,7 +221,8 @@ def remove_revision_tags(revision: Revision, names: Sequence[str] | None, actor)
     """Remove tag names from a revision.
 
     Inactive tags may be removed: deactivation stops new applications but must not
-    trap stale rows on historical revisions.
+    trap stale rows on historical revisions. ``tag.remove`` fires with the names
+    actually deleted, after the rows are gone.
 
     Raises:
         UnknownTag: If a name is not registered.
@@ -221,7 +233,19 @@ def remove_revision_tags(revision: Revision, names: Sequence[str] | None, actor)
     if not tags:
         return []
     with transaction.atomic():
-        RevisionTag.objects.filter(revision=revision, tag__in=tags).delete()
+        present = set(
+            RevisionTag.objects.filter(revision=revision, tag__in=tags).values_list(
+                "tag__name", flat=True
+            )
+        )
+        removed_names = [tag.name for tag in tags if tag.name in present]
+        if removed_names:
+            RevisionTag.objects.filter(revision=revision, tag__in=tags).delete()
+            emit_tags_removed(
+                revision_id=revision.pk,
+                tags=removed_names,
+                actor=actor,
+            )
     return tags
 
 

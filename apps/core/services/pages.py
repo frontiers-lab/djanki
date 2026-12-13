@@ -14,6 +14,7 @@ from django.utils import timezone
 from apps.core.constants import ContentModel
 from apps.core.exceptions import (
     ContentValidationError,
+    HookVetoed,
     InvalidTitle,
     PageNotFound,
     PermissionDenied,
@@ -45,6 +46,10 @@ from apps.core.services.events import (
     record_event,
     revision_visibility_payload,
 )
+from apps.core.services.hooks_helpers import (
+    emit_page_before_delete,
+    emit_page_before_restore,
+)
 from apps.core.services.protection import protect_page  # noqa: F401  (re-export)
 from apps.core.services.results import WriteResult
 from apps.core.services.revisions import (
@@ -57,6 +62,7 @@ from apps.core.services.revisions import (
 from apps.core.services.tags import parse_tag_names, validated_tag_names
 from apps.core.services.titles import sync_title_bindings
 from apps.core.titles import normalize_title
+from common.hooks import HookVeto
 
 # Content models the main slot may be edited as. Anything else (JSON, CSS, JS main
 # slots) must come from a future content-model change service, not from an edit.
@@ -411,6 +417,16 @@ def delete_page(
         tag_names = validated_tag_names(tags, actor=author)
         if not page.is_deleted:
             target_title = page.primary_title or ""
+            try:
+                emit_page_before_delete(
+                    page_id=page.pk,
+                    actor=author,
+                    reason=reason,
+                    base_revid=base_revid,
+                    revision_id=page.current_revision_id,
+                )
+            except HookVeto as exc:
+                raise HookVetoed(str(exc) or None) from exc
             _release_active_projections(page, page.current_revision)
             page.is_deleted = True
             page.save(update_fields=["is_deleted", "updated_at"])
@@ -464,6 +480,16 @@ def restore_page(
             raise RevisionStateError("The page has no current revision")
         state = get_revision_state(current_revision)
         properties = state["properties"].as_json()
+        try:
+            emit_page_before_restore(
+                page_id=page.pk,
+                actor=author,
+                reason=reason,
+                base_revid=base_revid,
+                revision_id=current_revision.pk,
+            )
+        except HookVeto as exc:
+            raise HookVetoed(str(exc) or None) from exc
         sync_title_bindings(
             page=page,
             revision=current_revision,
