@@ -100,6 +100,19 @@ requesting user and calls `Block.display_target_for(user)`, so a `hide_user` tar
 shown as `(hidden)` to callers without `user.hide_user` (including callers who hold
 `user.block_user` but not the hide right).
 
+## Tag administration
+
+`GET/POST /special/tags/` (`wiki-special-tags`, alias `/wiki/Special:Tags`) is the
+browser surface for the change-tag registry described in ADR 0026. It lists
+`core.ChangeTag` rows with name, display name, description, active state, usage
+count, definer and definition time, filtered by `q` and `active` and paginated at
+50. The listing requires `core.read`; the definition form and the per-row
+activate/deactivate buttons require `core.manage_change_tags` and are CSRF
+protected. All writes call `define_change_tag` / `set_change_tag_active`, so the
+page adds no domain path, and deactivation never removes historical
+`RevisionTag` rows. The special index links the page behind the manage
+permission. See ADR 0034.
+
 ## Maintenance actions
 
 `GET /special/maintenance/` lists seven actions: rebuild title bindings, category

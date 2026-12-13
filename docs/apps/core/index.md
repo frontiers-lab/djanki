@@ -125,6 +125,15 @@ built-in `rollback`, undo and manual-revert implementations can therefore tag th
 revision they create without a second write. Tag deletion with existing
 applications is deliberately deferred (`RevisionTag.tag` is `PROTECT`).
 
+Tag definitions are managed through three front ends added by
+[ADR 0034](../../arch/decisions/0034-tag-administration.md): `Special:Tags` at
+`/special/tags/`, the REST `/api/v1/tags/` endpoints, and MediaWiki
+`action=query&list=tags`. All three call `define_change_tag` and
+`set_change_tag_active`; there is no second write path. The registry lists usage
+counts, definer snapshots and definition time, and deactivation keeps every
+historical `RevisionTag` row. Reads need `core.read`; definitions and state
+changes need `core.manage_change_tags`.
+
 ## Revision patrol
 
 `Revision` carries `patrolled`, `patrolled_by`/`patrolled_by_name` and `patrolled_at`.

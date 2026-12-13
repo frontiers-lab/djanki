@@ -46,6 +46,7 @@ broader navigation and non-numeric image sizing remain.
 | `/special/user-rights/` | `special_users.user_rights_view` | Load an account and change groups |
 | `/special/group-rights/` | `special_users.group_rights_view` | Group × permission matrix |
 | `/special/block/` / `/special/unblock/` | `special_users.block_view` / `unblock_view` | Place or lift a block; options include no-email, own-talk and hide-user, and unblock accepts `#123` |
+| `/special/tags/` | `tags.tags_view` | List the change-tag registry with usage, define/update tags, and activate/deactivate without deleting history; `/wiki/Special:Tags` redirects here |
 | `/special/bot-passwords/` | `users.bot_passwords_view` | Owner-scoped bot-password list/create/revoke; the generated secret is shown once with `no-store`; `/wiki/Special:BotPasswords` redirects here |
 | `/special/log/{type}/` | `special.special_log_view` | One dedicated MediaWiki log (`delete`, `block`, `rights`, `upload`, `move`, `patrol`); unknown types 404 |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
@@ -97,6 +98,13 @@ suppressed pages follow the same read-permission rules as the REST API.
   the service re-checks page protection, blocks and history before writing.
 - Edit, create and upload forms accept comma-separated change tags. Unknown or
   inactive tags re-render the form with the domain error and write nothing.
+- `Special:Tags` lists the tag registry with name, display name, description,
+  active state, usage count, definer and definition time, filtered by `q` and
+  `active`. The listing is readable with `core.read`. For callers holding
+  `core.manage_change_tags`, the page also renders a CSRF-protected definition
+  form and per-row activate/deactivate buttons; the service enforces the
+  permission again. Deactivation keeps every historical application. See
+  [ADR 0034](../../arch/decisions/0034-tag-administration.md).
 - Preferences are stored in `apps.user.models.UserPreferences`; the timezone is
   activated by `apps.user.middleware.UserTimezoneMiddleware` from the session.
   The watchlist section also exposes the opt-in `watchlist_email` checkbox; mail is

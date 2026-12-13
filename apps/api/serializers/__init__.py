@@ -23,6 +23,12 @@ from .paragraphs import (
     ParagraphSerializer,
 )
 from .revisions import RevisionBriefSerializer, RevisionSerializer
+from .tags import (
+    ChangeTagSerializer,
+    DefineChangeTagSerializer,
+    SetTagActiveSerializer,
+    TagRevisionApplicationSerializer,
+)
 from .titles import TitleBindingSerializer, TitleResolutionSerializer
 from .users import BlockSerializer, BlockUserSerializer, UnblockUserSerializer
 
@@ -49,6 +55,10 @@ __all__ = [
     "RevisionBriefSerializer",
     "RollbackPageSerializer",
     "RevisionSerializer",
+    "ChangeTagSerializer",
+    "DefineChangeTagSerializer",
+    "SetTagActiveSerializer",
+    "TagRevisionApplicationSerializer",
     "TitleBindingSerializer",
     "TitleResolutionSerializer",
     "UnblockUserSerializer",

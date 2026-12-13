@@ -3475,3 +3475,91 @@ msgstr "监视的页面发生变化时给我发邮件"
 #: apps/interface/contracts/messages.json
 msgid "Sent only when your address is confirmed and email is enabled on this wiki."
 msgstr "仅当你的地址已确认且本站启用了邮件时才会发送。"
+#: apps/webui/forms_tags.py
+msgid "A stable slug of 1–64 ASCII letters, digits, dots, underscores or hyphens."
+msgstr "稳定的标签标识：1–64 个 ASCII 字母、数字、点、下划线或连字符。"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Activate"
+msgstr "启用"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Deactivate"
+msgstr "停用"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Define or update a tag"
+msgstr "定义或更新标签"
+
+#: apps/webui/templates/webui/special/index.html
+msgid "Define, activate and deactivate revision change tags."
+msgstr "定义、启用和停用修订更改标签。"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Defined at"
+msgstr "定义时间"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Defined by"
+msgstr "定义者"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Display name"
+msgstr "显示名称"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Inactive"
+msgstr "未启用"
+
+#: apps/webui/views/tags.py
+msgid "No change tag has that name."
+msgstr "没有该名称的更改标签。"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "No change tags are defined."
+msgstr "尚未定义更改标签。"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Save tag"
+msgstr "保存标签"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Search tags"
+msgstr "搜索标签"
+
+#: apps/webui/forms_tags.py
+msgid "Shown instead of the slug when set."
+msgstr "设置后用以代替标识显示。"
+
+#: apps/webui/forms_tags.py
+msgid "Tag name"
+msgstr "标签名称"
+
+#: apps/webui/forms_tags.py
+msgid "Use 1–64 ASCII letters, digits, dots, underscores or hyphens."
+msgstr "请使用 1–64 个 ASCII 字母、数字、点、下划线或连字符。"
+
+#: apps/webui/templates/webui/special/index.html
+#: apps/webui/templates/webui/special/tags.html
+msgid "Tags"
+msgstr "标签"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Tags are site-managed labels attached to revisions. Deactivating one stops new applications without deleting its history."
+msgstr "标签是站点管理的、附加在修订上的标记。停用某个标签只会阻止新的使用，不会删除其历史。"
+
+#: apps/webui/views/tags.py
+msgid "The tag was activated."
+msgstr "标签已启用。"
+
+#: apps/webui/views/tags.py
+msgid "The tag was deactivated."
+msgstr "标签已停用。"
+
+#: apps/webui/views/tags.py
+msgid "The tag was saved."
+msgstr "标签已保存。"
+
+#: apps/webui/views/tags.py
+msgid "You may not manage change tags."
+msgstr "您无权管理更改标签。"

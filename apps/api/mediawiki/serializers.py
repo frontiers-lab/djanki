@@ -52,6 +52,10 @@ class MediaWikiActionSerializer(serializers.Serializer):
     removetags = serializers.CharField(required=False, allow_blank=True, default="")
     rctag = serializers.CharField(required=False, allow_blank=True, default="")
     tagfilter = serializers.CharField(required=False, allow_blank=True, default="")
+    tgtag = serializers.CharField(required=False, allow_blank=True, default="")
+    tglimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
+    tgcontinue = serializers.IntegerField(required=False, default=0, min_value=0)
+    tgprop = serializers.CharField(required=False, allow_blank=True, default="name")
     protections = serializers.CharField(required=False, allow_blank=True, default="")
     expiry = serializers.CharField(required=False, allow_blank=True, default="")
     filename = serializers.CharField(required=False, allow_blank=False, max_length=255)
@@ -175,7 +179,11 @@ class MediaWikiActionSerializer(serializers.Serializer):
             "watchlist",
             "usercontribs",
             "blocks",
+            "tags",
         }
+    )
+    SUPPORTED_TGPROPS = frozenset(
+        {"name", "displayname", "description", "active", "defined", "count"}
     )
 
     def _csv_set(self, raw: str) -> set[str]:
@@ -244,6 +252,12 @@ class MediaWikiActionSerializer(serializers.Serializer):
                 raise serializers.ValidationError(
                     {"bkusers": "Block lists require bkusers or bkip."}
                 )
+            if "tags" in list_modules:
+                tgprops = self._csv_set(attrs["tgprop"]) or {"name"}
+                unknown_tgprops = tgprops - self.SUPPORTED_TGPROPS
+                if unknown_tgprops:
+                    raise serializers.ValidationError({"tgprop": sorted(unknown_tgprops)})
+                attrs["tgprop_set"] = tgprops
             props = self._csv_set(attrs["prop"])
             unknown_props = props - self.SUPPORTED_PROPS
             if unknown_props:
