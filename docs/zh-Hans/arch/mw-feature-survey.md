@@ -89,7 +89,7 @@ MediaWiki 的 `Special:RecentChanges` 远不止按时间排列的修订列表。
 | 贡献链接 | 匿名编辑者 | **缺口** | 已实现 |
 | 监视强调 | 监视标题加粗 | **缺口** | 已实现 |
 | 编辑摘要 | 注释 | 已实现 | 已实现 |
-| 标签 | 变更标签、回退标签 | **缺口**（无标签注册表） | 已实现 |
+| 标签 | 变更标签、回退标签 | **缺口**（无标签注册表） | 已实现（注册表、应用、API、RC 筛选和 `action=rollback`） |
 | 日志行 | 封禁/删除/保护/上传/移动行混排 | **缺口** | **缺口**（已有统一操作日志，见 §9） |
 | 感谢/回退链接 | 扩展级动作 | 不在范围 | 不在范围 |
 | ORES/质量筛选 | 机器学习预测 | 不在范围 | 不在范围 |
@@ -175,23 +175,23 @@ MediaWiki 的 `Special:RecentChanges` 远不止按时间排列的修订列表。
 | 原因 | 必填/可选 | 已实现 | 已实现 |
 | 自动封禁 | 最近 IP + 后续 IP | 已实现（仅最近 IP） | 已实现；后续 IP 自动封禁仍为**缺口** |
 | 禁止创建账户 | `nocreate` | 模型字段；注册未执行 | 注册已执行 |
-| 禁止发邮件 | `noemail` | **缺口** | **缺口** |
-| 讨论页例外 | `allowusertalk` | **缺口** | **缺口** |
-| 部分封禁 | 页面/命名空间/动作 | **缺口**（仅软 IP 封禁） | **缺口** |
-| 隐藏用户 | `hideuser` | **缺口** | **缺口** |
-| 封禁列表 | `Special:BlockList`、筛选 | 列表 | 列表 + 解封链接 |
-| 封禁日志 | `Special:Log/block` | 操作日志筛选 | 操作日志筛选 |
-| 解除封禁 | `Special:Unblock` | 服务 + API | 表单 |
-| 按封禁 ID 查找 | `#123` | **缺口** | **缺口** |
+| 禁止发邮件 | `noemail` | **缺口** | 已实现（`Block.noemail`，默认开启） |
+| 讨论页例外 | `allowusertalk` | **缺口** | 已实现（仅自己的 `User talk:` 页面） |
+| 部分封禁 | 页面/命名空间/动作 | **缺口**（仅软 IP 封禁） | 软 IP 封禁已实现；页面/命名空间/动作部分封禁仍为**缺口** |
+| 隐藏用户 | `hideuser` | **缺口** | 已实现（`user.hide_user`，遮蔽列表/日志） |
+| 封禁列表 | `Special:BlockList`、筛选 | 列表 | 列表 + 限制徽章 + 解封链接 |
+| 封禁日志 | `Special:Log/block` | 操作日志筛选 | 操作日志筛选（隐藏目标已遮蔽） |
+| 解除封禁 | `Special:Unblock` | 服务 + API | 表单，目标或 `#id` |
+| 按封禁 ID 查找 | `#123` | **缺口** | 已实现（REST、MediaWiki、浏览器） |
 
 ## 8. 日志与审核
 
 | 功能 | Djanki 模块前 | 模块后 |
 | --- | --- | --- |
 | 统一操作日志 | 已实现 | 已实现 |
-| 专用日志类型（`delete`、`protect`、`block`、`rights`、`upload`、`move`） | 仅按事件筛选 | 事件筛选；专用分类型页面仍为缺口 |
+| 专用日志类型（`delete`、`protect`、`block`、`rights`、`upload`、`move`） | 仅按事件筛选 | 已实现：`/special/log/<type>/`，带目标/执行者/天数筛选，外加保护日志 |
 | 按操作者/目标/时间搜索日志 | 目标/时间筛选 | 目标/时间/事件筛选 |
-| 修订巡查日志 | **缺口** | 操作日志事件 `page.patrolled` |
+| 修订巡查日志 | **缺口** | 已在 `/special/log/patrol/` 实现 |
 | 滥用过滤器/垃圾黑名单 | 不在范围 | 不在范围 |
 | CheckUser | 不在范围（隐私子系统） | 不在范围 |
 
@@ -232,7 +232,7 @@ MediaWiki 的 `Special:RecentChanges` 远不止按时间排列的修订列表。
 | `Special:ListUsers` | `/special/users/` |
 | `Special:ActiveUsers` | `/special/active-users/` |
 | `Special:Block` / `Unblock` / `BlockList` | `/special/block/`、`/special/unblock/`、`/special/blocks/` |
-| `Special:Log` | `/special/log/` |
+| `Special:Log` | `/special/log/` 和 `/special/log/<type>/` |
 | 文件特殊页面 | `/special/files/`、`/special/new-files/` 等 |
 | 链接特殊页面 | `/special/what-links-here/` 等 |
 | `Special:Random`、`Statistics`、`Version`、`AllPages` 等 | 已实现 |
@@ -259,7 +259,7 @@ MediaWiki 的 `Special:RecentChanges` 远不止按时间排列的修订列表。
 - 把日志行并入最近更改。
 - 分组/增强最近更改、实时更新和保存的筛选。
 - 监视列表邮件通知与通知子系统。
-- 部分封禁、`noemail`、讨论页例外、隐藏用户和封禁 ID。
+- 部分封禁（页面/命名空间/动作限制）。
 - 用户重命名、2FA、CentralAuth、Echo、小工具、AbuseFilter、CheckUser。
 - `mw.html`、完整解析器兼容和文件分类仍记录在 `docs/todo.md`；Scribunto/Lua
   子集已实现（ADR 0027）。

@@ -29,11 +29,25 @@
 - `start_at`、`expires_at`（`None` = 无限期）
 - 解除字段：`unblocked_at`、`unblocked_by` / 名称、`unblock_reason`
 - `autoblock`、`autoblock_source`、`soft`、`no_create`、`is_deleted`、`created_at`
+- `noemail`（默认 `True`）、`allow_usertalk`（默认 `False`）、
+  `hide_user`（默认 `False`）
 
 当封禁未解除/未删除、已开始且未过期时，即为生效。`block_user()` 创建新的历史行；
-`unblock_user()` 解除所有生效中的封禁并返回数量。两者分别需要对应的
+`unblock_user()` 解除所有生效中的封禁并返回数量；
+`unblock_block(block_id=...)` 精确解除一行及其派生自动封禁。三者分别需要对应的
 `user.block_user` / `user.unblock_user` 权限。封禁自己、封禁已删除用户或设置过去的
-过期时间会抛出 `InvalidBlock`。
+过期时间会抛出 `InvalidBlock`；缺失的封禁 ID 会抛出 `BlockNotFound`。
+
+评估是动作感知的（`apps.core.permissions.block_restriction`）：读取始终允许；仅当
+生效封禁带有 `noemail` 时拒绝 `send_email`；其他所有动作仍被封禁，例外是当**每个**
+生效封禁都设置 `allow_usertalk` 时编辑目标自己的 `User talk:` 页面。该例外绝不授予
+创建/移动/删除其他页面或编辑其他用户讨论页的能力。讨论页匹配使用页面的规范绑定键
+（命名空间 `3` 加上规范化标题），而不是重新解析的显示标题。
+
+`hide_user=True` 需要 `user.hide_user`（播种给 `suppress`），并通过
+`Block.display_target_for(user)` 从操作日志行和所有封禁读路径中遮蔽用户名。目标本身
+以及 `user.hide_user` 持有者仍能看到用户名。`allow_usertalk` 与 `hide_user` 仅适用于
+账户；IP/网段封禁为对等性记录 `noemail`，但拒绝仅限账户的标志。
 
 已认证的会话和令牌请求会根据 `REMOTE_ADDR` 更新 `WikiUser.last_used_ip`。
 `autoblock=True` 的用户封禁会为该地址创建一个关联的软 IP 封禁；它允许安全的读取并
@@ -45,8 +59,15 @@ API：
 - `POST /api/v1/users/{id}/block`
 - `POST /api/v1/users/{id}/unblock`
 - `GET /api/v1/users/{id}/blocks/`
+- `POST /api/v1/blocks/{id}/lift/`
 - `POST /api/v1/bot-credentials/` 向启用机器人的用户签发一个生成的密钥
 - `DELETE /api/v1/bot-credentials/{credential_uuid}/` 吊销一个密钥
+
+封禁创建/列表响应会暴露 `noemail`、`allow_usertalk` 和 `hide_user`。隐藏目标会以
+`(hidden)`/`null` 返回，除非调用者是目标或持有 `user.hide_user`。
+`POST /blocks/{id}/lift/` 返回 `{"unblocked": N, "block_id": id}`；缺失 ID 为
+`404 block_not_found`，非生效行为 `400 invalid_block`，调用者需要
+`user.unblock_user`。
 
 机器人密码以 `Authorization: Bot <credential-uuid>:<secret>` 形式发送。密钥在服务端
 生成，仅在创建响应中显示，并且仅以 Django 密码哈希形式存储。凭据管理需要
@@ -71,7 +92,7 @@ OAuth2 访问令牌使用 RFC 7662 风格的 introspection。需同时配置
 | `core.SiteConfig` | `read`, `edit_interface`, `edit_content_model`, `import_data`, `export_data` |
 | `core.Page` | `edit_page`, `move_page`, `protect_page`, `suppress_page`, `patrol_revision`, `autopatrol_revision` |
 | `file.File` | `upload_file`, `move_file`，外加 Django 内置的 `delete_file` |
-| `user.WikiUser` | `block_user`, `unblock_user`, `change_user_rights`, `send_email`, `bot` |
+| `user.WikiUser` | `block_user`, `unblock_user`, `hide_user`, `change_user_rights`, `send_email`, `bot` |
 | `core.ChangeTag` | `manage_change_tags`, `apply_change_tags` |
 
 Django 还会创建标准的 `add_*`、`change_*`、`delete_*`、`view_*` 权限。页面删除使用
@@ -87,10 +108,10 @@ Django 还会创建标准的 `add_*`、`change_*`、`delete_*`、`view_*` 权限
 | --- | --- |
 | `user` | 读取、编辑、移动、apply_change_tags |
 | `autoconfirmed` | user + send_email、upload_file |
-| `sysop` | 读取、编辑、移动、删除、保护、巡查、自动巡查、导入、导出、封禁、解除封禁、change_user_rights、manage_change_tags、apply_change_tags |
+| `sysop` | 读取、编辑、移动、删除、保护、巡查、自动巡查、导入、导出、封禁、解除封禁、change_user_rights、rollback、manage_change_tags、apply_change_tags |
 | `interface-admin` | 读取、编辑、移动、edit_interface、edit_content_model |
 | `bot` | 读取、编辑、自动巡查、apply_change_tags、bot |
-| `suppress` | 读取、suppress_page |
+| `suppress` | 读取、suppress_page、hide_user |
 | `bureaucrat` | 读取、change_user_rights |
 
 用户组由 `post_migrate` 接收器初始化，并可通过以下命令重新运行：
@@ -283,8 +304,8 @@ bot 密码；创建需要 `user.bot`，而列出和撤销在该权限被移除�
 | `GET/POST /user/<name>/email` | wiki 中介邮件（`user.send_email`） |
 | `GET/POST /special/user-rights/` | 载入账户并修改用户组（`user.change_user_rights`） |
 | `GET /special/group-rights/` | 组 × 权限矩阵 |
-| `GET/POST /special/block/` | 放置封禁（`user.block_user`） |
-| `GET/POST /special/unblock/` | 解除封禁（`user.unblock_user`） |
+| `GET/POST /special/block/` | 放置封禁（`user.block_user`），支持邮件/讨论页/隐藏选项 |
+| `GET/POST /special/unblock/` | 按目标或 `#123` 封禁 ID 解除封禁（`user.unblock_user`） |
 | `GET/POST /special/bot-passwords/` | 仅限所有者的机器人密码管理；创建需要 `user.bot`，列出/撤销不需要 |
 
 ## API

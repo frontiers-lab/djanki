@@ -45,6 +45,7 @@
 | `services/locks.py` | `claim_paragraph_lock`, `release_paragraph_lock`, `active_paragraph_locks`, `locked_paragraph_conflicts` |
 | `services/proposals.py` | `submit_paragraph_edit`, `decide_merge_proposal`, `apply_merge_proposal`, `withdraw_merge_proposal` |
 | `services/patrol.py` | `patrol_revision`, `author_is_autopatrolled` —— 修订巡查 |
+| `services/rollback.py` | `rollback_page` —— 回退一个用户连续编辑（ADR 0031） |
 | `services/tags.py` | `resolve_tags`, `define_change_tag`, `set_change_tag_active`, `apply_revision_tags`, `remove_revision_tags`, `seed_builtin_change_tags` —— 变更标签（ADR 0026） |
 | `services/parser.py` | `parse_wikitext`, `parse_markdown_facts`, `parse_cache`, `render_wikitext`, `WikitextParser` 协议 —— 解析器边界 |
 | `services/events.py` | `record_event`、载荷构建器 —— 事务性发件箱记录 |
@@ -90,6 +91,35 @@
 `SiteConfig.autoconfirm_age_days` 与 `autoconfirm_edit_count` 设置
 `apps.user.services.autoconfirm` 使用的阈值；`SiteConfig.email_enabled` 可在不修改
 邮件后端的情况下关闭确认、重置和用户间邮件。
+
+## 回退
+
+`services/rollback.py::rollback_page(page_id, actor, target_user, base_revid,
+summary="")` 实现 MediaWiki 风格回退（ADR 0031）。它要求 `core.rollback`
+（Page 权限，播种给 `sysop`，映射到 MediaWiki `rollback` 权限）以及常规 `edit`
+检查，因此封禁、删除、界面命名空间规则和编辑保护的行为与保存完全一致。
+
+当前修订必须由目标账户撰写。服务会向后走过目标最新的连续修订，并创建一个新修订，
+复用该连续编辑紧前一个修订的 `main`、`properties` 及附加槽位 `Content` 行。如果
+另一位编辑者在目标的连续编辑之后保存过，或连续编辑到达第一个修订，它会抛出
+`rollback_error` 而不是猜测。过期的 `base_revid` 会抛出标准 `edit_conflict`。
+
+新修订携带 `rollback` 变更标签；当执行者持有 `user.bot` 时带机器人标志；并在统一
+操作日志中记录为 `page.rolled_back`（新 revid、目标账户、被回退的 revid、标签）。
+类型化 `rollback.perform` action 在同一事务中通过 `emit_rollback_performed()` 运行。
+REST `POST /api/v1/pages/{id}/rollback`、MediaWiki `action=rollback` 以及历史/最近
+更改表单都调用该服务。
+
+## 封禁评估
+
+`permissions.py` 暴露 `block_restriction(user, action, page, *, title, namespace,
+title_key)`，并在常规全局、对象级和保护检查之前由 `can()`/`require()` 咨询。读取
+不受封禁限制。仅当生效封禁带有 `noemail` 时拒绝 `send_email`；其他动作仍被封禁，
+例外是当每个生效封禁都设置 `allow_usertalk` 时编辑用户自己的 `User talk:` 页面。
+页面比较使用规范绑定键；创建路径传入已经规范化的 `title_key`。
+`can_view_hidden_users(user)` 与 `can_view_hidden_block(user, block)` 门控
+`hide_user` 遮蔽，目标始终能看到自己的封禁。参见
+[ADR 0029](../../arch/decisions/0029-block-parity.md)。
 
 ## 结构化保护
 
@@ -153,4 +183,4 @@ DJANKI_NAMESPACES = {
 uv run pytest apps/core/tests -q
 ```
 
-测试覆盖槽位不变量、内容去重、过期 `base_revid` 回滚、标题/别名及释放历史、移动/重定向/交换、删除/恢复、结构化保护与过期、被封禁的编辑者、重建的幂等性，以及变更标签（应用、权限拒绝、非活跃/未知回滚和操作日志详情）。段落机制由 `test_paragraph_merge.py`（切分 + diff3）、`test_paragraph_locks.py`（锁生命周期）和 `test_merge_edits.py`（提交、审核、应用）覆盖。
+测试覆盖槽位不变量、内容去重、过期 `base_revid` 回滚、标题/别名及释放历史、移动/重定向/交换、删除/恢复、结构化保护与过期、被封禁的编辑者、重建的幂等性、变更标签（应用、权限拒绝、非活跃/未知回滚和操作日志详情），以及 MediaWiki 风格回退（单次/连续运行、保护、封禁、已删除页面、机器人标志、标签/日志/钩子输出和查询预算）。段落机制由 `test_paragraph_merge.py`（切分 + diff3）、`test_paragraph_locks.py`（锁生命周期）和 `test_merge_edits.py`（提交、审核、应用）覆盖。
