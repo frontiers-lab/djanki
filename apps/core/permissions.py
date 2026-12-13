@@ -24,6 +24,7 @@ PERMISSION_MAP = {
     "import": "core.import_data",
     "export": "core.export_data",
     "edit_interface": "core.edit_interface",
+    "edit_content_model": "core.edit_content_model",
     "upload": "file.upload_file",
     "move_file": "core.move_page",
     "block": "user.block_user",

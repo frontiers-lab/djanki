@@ -13,9 +13,20 @@ through `apps.core.services.titles.resolve_title`, permanently redirect aliases 
 redirect pages to the canonical title, and render the main slot through
 `render_markdown_text()` for Markdown pages or `render_wikitext()` for wikitext
 pages: headings, internal links, lists and emphasis are HTML, and all
-other source text is escaped. The content editor calls `edit_page()` with the displayed
+other source text is escaped. CSS, JavaScript and JSON main slots render through
+`render_code_text()` as escaped `<pre><code>` with a visible model label; they are
+never executed, expanded or parsed as wikitext (ADR 0074).
+
+The content editor calls `edit_page()` with the displayed
 revision ID, or `create_page()` with `base_revid=0` for a missing title, and preserves
-drafts on edit conflicts. Properties have their own editor at `/properties/{title}`:
+drafts on edit conflicts. It reuses the same textarea and syntax overlay for code
+models: the model badge and `data-editor-language` follow the page model, Markdown
+formatting tools are hidden, and JSON is validated by the service before any
+revision is written, with an invalid document re-rendered in place so formatting is
+not lost. `/new/` and a missing-page `/edit/{title}` show a content-model selector.
+`css`, `js` and `json` appear only for callers with `core.edit_content_model`;
+`/new/` carries the choice to `/edit/{title}?model=...`. An existing page's model is
+shown as a badge and cannot be changed. Properties have their own editor at `/properties/{title}`:
 aliases, categories (with an optional per-row sort key and a page-level default sort
 key) and infobox entries are one-per-row add/remove controls, and File
 pages also edit their license/description/author/source there. Category pages whose
@@ -157,7 +168,7 @@ rather than the generic IP error.
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
 | `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, bounded version history with per-version downloads, license/description metadata, rendered body, categories and download link; moderators can inspect a deleted file and restore it |
 | `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks and change-tag chips |
-| `/edit/{title}` | `pages.edit_view` | Edit only the main slot with a summary, minor flag and comma-separated change tags; creates a new Markdown page when the title is missing |
+| `/edit/{title}` | `pages.edit_view` | Edit only the main slot with a summary, minor flag and comma-separated change tags; creates a missing page with a chosen content model (`markdown` default, `?model=` preselects), including `css`/`js`/`json` for `core.edit_content_model` holders |
 | `/properties/{title}` | `pages.properties_view` | Edit aliases, categories and infobox key/value rows; File pages also edit license, description, author and source |
 | `/move/{title}` | `pages.move_view` | Rename/swap a page, with an optional redirect; a File title calls `move_file()` so the file and description page move together |
 | `/delete/{title}` | `pages.delete_view` | CSRF-protected delete form with reason and hidden `base_revid`; a File title calls `delete_file()` to remove the file and description page together |

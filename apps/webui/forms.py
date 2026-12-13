@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _django
 from django.utils.translation import gettext_lazy as ui_text
 from apps.interface.services.messages import ui_lazy as _
+from apps.core.constants import CODE_CONTENT_MODELS, TEXTUAL_CONTENT_MODELS, ContentModel
 from apps.core.exceptions import ContentValidationError
 from apps.core.namespaces import namespace_registry
 from apps.core.services.interwiki import (
@@ -119,8 +120,20 @@ class EditPageForm(CaptchaFormMixin, forms.Form):
     )
 
 
+def content_model_choices(allow_code_models: bool) -> list[tuple[str, str]]:
+    """Return the main content models a caller may select at creation.
+
+    Markdown, wikitext and text stay available to every editor. CSS, JavaScript
+    and JSON require ``core.edit_content_model`` and are omitted otherwise.
+    """
+    models = list(TEXTUAL_CONTENT_MODELS)
+    if allow_code_models:
+        models.extend(CODE_CONTENT_MODELS)
+    return [(str(model), str(ContentModel(model).label)) for model in models]
+
+
 class CreatePageForm(CaptchaFormMixin, forms.Form):
-    """Ask for the title of a page that does not exist yet.
+    """Ask for the title and content model of a page that does not exist yet.
 
     The editor itself owns validation of the content and the title; this form
     exists so a reader can start a new page without composing a URL by hand.
@@ -138,6 +151,21 @@ class CreatePageForm(CaptchaFormMixin, forms.Form):
             }
         ),
     )
+    content_model = forms.ChoiceField(
+        label=_("Content model"),
+        choices=content_model_choices(False),
+        required=False,
+        initial=str(ContentModel.MARKDOWN),
+        widget=forms.Select(attrs={"class": "input"}),
+        help_text=_("CSS, JavaScript and JSON pages need the edit-content-model right."),
+    )
+
+    def __init__(self, *args: Any, allow_code_models: bool = False, **kwargs: Any) -> None:
+        """Offer code models only when the caller may choose them."""
+        super().__init__(*args, **kwargs)
+        cast(forms.ChoiceField, self.fields["content_model"]).choices = content_model_choices(
+            allow_code_models
+        )
 
 
 class PropertiesForm(forms.Form):

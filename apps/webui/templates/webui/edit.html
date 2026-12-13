@@ -36,10 +36,25 @@
   >
     {% csrf_token %}
     {{ form.base_revid }}
+    {% if page_exists %}
+      <input type="hidden" name="content_model" value="{{ content_model }}">
+    {% endif %}
 
     <div class="editor-main">
+      {% if not page_exists %}
+        <div class="field editor-model">
+          <label for="id_content_model">{% ui "Content model" %}</label>
+          <select class="input" id="id_content_model" name="content_model">
+            {% for value, label in content_model_choices %}
+              <option value="{{ value }}"{% if value == content_model %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <p class="field__hint">{% ui "CSS, JavaScript and JSON pages are stored as code and rendered escaped, never executed." %}</p>
+        </div>
+      {% endif %}
       <div class="editor-card" data-editor-surface-wrap>
         <div class="editor-toolbar">
+          {% if not is_code_model %}
           <div class="editor-toolbar-format">
             <button class="editor-toolbar__button" type="button" data-md="bold" aria-label="{% ui 'Bold' %}" title="{% ui 'Bold' %}"><strong>B</strong></button>
             <button class="editor-toolbar__button" type="button" data-md="italic" aria-label="{% ui 'Italic' %}" title="{% ui 'Italic' %}"><em>I</em></button>
@@ -53,7 +68,9 @@
             <span class="editor-toolbar__sep" aria-hidden="true"></span>
             <button class="editor-toolbar__button" type="button" data-editor-find-open aria-controls="editor-find-panel" aria-expanded="false" aria-label="{% ui 'Find and replace' %}" title="{% ui 'Find and replace' %}">{% icon "search" %}</button>
           </div>
+          {% endif %}
           <div class="editor-toolbar__modes" role="group" aria-label="{% ui 'Editor mode' %}">
+            <span class="editor-model-badge" data-content-model="{{ content_model }}">{{ content_model_label }}</span>
             <button class="editor-toolbar__mode" type="button" data-editor-mode="write" aria-pressed="true">{% ui "Write" %}</button>
             <button class="editor-toolbar__mode" type="button" data-editor-mode="preview" aria-pressed="false">{% ui "Preview" %}</button>
           </div>
@@ -83,12 +100,17 @@
         </div>
 
         <div class="editor-status">
-          <span>{% ui "Markdown is supported. Press Ctrl or Cmd + Enter to publish." %}</span>
+          {% if is_code_model %}
+            <span>{% ui "Editing a code page. The source is stored verbatim and rendered escaped; invalid JSON is rejected before saving." %}</span>
+          {% else %}
+            <span>{% ui "Markdown is supported. Press Ctrl or Cmd + Enter to publish." %}</span>
+          {% endif %}
           <span class="editor-status__count"><span data-editor-count>0</span> {% ui "characters" %}</span>
         </div>
       </div>
       {{ form.main.errors }}
 
+      {% if not is_code_model %}
       <details class="editor-help">
         <summary>{% ui "Formatting help" %}</summary>
         <ul>
@@ -99,6 +121,7 @@
           <li><code>[[Category:Name]]</code> {% ui "adds the page to a category" %}</li>
         </ul>
       </details>
+      {% endif %}
     </div>
 
     <aside class="editor-aside">

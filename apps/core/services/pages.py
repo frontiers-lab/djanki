@@ -11,7 +11,12 @@ from collections.abc import Sequence
 from django.db import transaction
 from django.utils import timezone
 
-from apps.core.constants import ContentModel
+from apps.core.constants import (
+    CODE_CONTENT_MODELS,
+    MAIN_CONTENT_MODELS,
+    TEXTUAL_CONTENT_MODELS,
+    ContentModel,
+)
 from apps.core.exceptions import (
     ContentValidationError,
     HookVetoed,
@@ -40,6 +45,7 @@ from apps.core.services.content import (
     copy_properties,
     default_properties,
     get_or_create_content,
+    get_or_create_main_content,
     validate_properties,
 )
 from apps.core.services.events import (
@@ -70,13 +76,43 @@ from apps.core.services.titles import sync_title_bindings
 from apps.core.titles import normalize_title
 from common.hooks import HookVeto
 
-# Content models the main slot may be edited as. Anything else (JSON, CSS, JS main
-# slots) must come from a future content-model change service, not from an edit.
-TEXTUAL_MAIN_MODELS = (
-    ContentModel.MARKDOWN,
-    ContentModel.WIKITEXT,
-    ContentModel.TEXT,
-)
+# Content models rendered as prose. Code and JSON main slots are editable but are
+# never parsed or rendered as wikitext; they keep their model for the page's life.
+TEXTUAL_MAIN_MODELS = TEXTUAL_CONTENT_MODELS
+
+
+def _validate_main_model(content_model: str) -> None:
+    """Reject a main-slot content model outside the supported set.
+
+    Raises:
+        ContentValidationError: If the model is not one of ``MAIN_CONTENT_MODELS``.
+    """
+    if content_model not in MAIN_CONTENT_MODELS:
+        allowed = ", ".join(str(model) for model in MAIN_CONTENT_MODELS)
+        raise ContentValidationError(
+            f"Unsupported main content model '{content_model}'; expected one of {allowed}"
+        )
+
+
+def _require_code_model_right(author, content_model: str) -> None:
+    """Require ``core.edit_content_model`` when a new page selects a code model.
+
+    Markdown, wikitext and text keep the existing MediaWiki-compatible behaviour;
+    CSS, JavaScript and JSON follow MediaWiki's ``editcontentmodel`` right.
+    """
+    if content_model in CODE_CONTENT_MODELS:
+        require(author, "edit_content_model")
+
+
+def _check_main_content(content_model: str, text: str) -> None:
+    """Run the spam check for prose slots and skip it for code-like content."""
+    if content_model in TEXTUAL_MAIN_MODELS:
+        check_content_allowed(text)
+
+
+def _enrichment_text(content_model: str, text: str) -> str:
+    """Return text for template tracking; code slots are never parsed as wikitext."""
+    return text if content_model in TEXTUAL_MAIN_MODELS else ""
 
 
 def _additional_slot_contents(
@@ -190,9 +226,9 @@ def create_page(
     check_property_titles_allowed(properties, normalized.namespace)
     _raise_if_title_conflict(properties, normalized.namespace)
 
-    if content_model not in TEXTUAL_MAIN_MODELS:
-        raise ContentValidationError("The main slot must use a textual content model")
-    check_content_allowed(main_content)
+    _validate_main_model(content_model)
+    _require_code_model_right(author, content_model)
+    _check_main_content(content_model, main_content)
 
     with transaction.atomic():
         page = Page.objects.create(namespace=normalized.namespace)
@@ -200,9 +236,9 @@ def create_page(
             page=page,
             author=author,
             properties=properties,
-            main_text=main_content,
+            main_text=_enrichment_text(content_model, main_content),
         )
-        main_object, _ = get_or_create_content(content_model, main_content)
+        main_object, _ = get_or_create_main_content(content_model, main_content)
         properties_object, _ = get_or_create_content(ContentModel.JSON, properties)
         additional_content = _additional_slot_contents(
             additional_slots if additional_slots is not None else {}
@@ -237,6 +273,7 @@ def edit_page(
     author,
     base_revid: int,
     main: str | None = None,
+    content_model: str | None = None,
     properties: dict | None = None,
     comment: str = "",
     minor: bool = False,
@@ -252,6 +289,11 @@ def edit_page(
     including additional slots, reuse their current content. Optional ``tags`` are
     applied in the same transaction and abort the edit when invalid. ``request_ip``
     keys the ``edit`` rate limit for anonymous callers.
+
+    ``content_model`` is optional and exists only so a client that tries to change
+    the main slot's model can be rejected with a clear validation error. A page's
+    main model is fixed at creation; the existing model is always used for parsing,
+    rendering and storage.
     """
     if base_revid is None:
         raise ContentValidationError("base_revid is required")
@@ -288,17 +330,17 @@ def edit_page(
             _additional_slot_contents(additional_slots if additional_slots is not None else {})
         )
 
+        if content_model is not None and content_model != current_main.content_model:
+            raise ContentValidationError(
+                "The main slot content model cannot be changed: this page is "
+                f"'{current_main.content_model}', not '{content_model}'"
+            )
+
         if main is None:
             main_object = current_main
         else:
-            if current_main.content_model not in TEXTUAL_MAIN_MODELS:
-                raise ContentValidationError(
-                    "The main slot uses the non-text content model "
-                    f"'{current_main.content_model}'; changing main content requires a "
-                    "content model change, which is not supported yet"
-                )
-            check_content_allowed(main)
-            main_object, _ = get_or_create_content(current_main.content_model, main)
+            _check_main_content(current_main.content_model, main)
+            main_object, _ = get_or_create_main_content(current_main.content_model, main)
 
         if properties is not None:
             properties = copy_properties(properties)
@@ -316,7 +358,7 @@ def edit_page(
                 page=page,
                 author=author,
                 properties=base_properties,
-                main_text=main,
+                main_text=_enrichment_text(current_main.content_model, main),
             )
             properties_object, _ = get_or_create_content(ContentModel.JSON, properties)
         elif properties is not None:

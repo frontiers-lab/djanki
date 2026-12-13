@@ -2,6 +2,7 @@
 
 from rest_framework import serializers
 
+from apps.core.constants import MAIN_CONTENT_MODELS, ContentModel
 from apps.core.models.page import Page
 from apps.core.models.protection import PageProtection
 from apps.file.services.page_images import representative_image
@@ -162,7 +163,11 @@ class CreatePageSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=255)
     namespace = serializers.IntegerField(required=False, default=0)
     main = serializers.CharField(allow_blank=True)
-    content_model = serializers.CharField(required=False, default="markdown")
+    content_model = serializers.ChoiceField(
+        choices=MAIN_CONTENT_MODELS,
+        required=False,
+        default=str(ContentModel.MARKDOWN),
+    )
     properties = serializers.JSONField(required=False)
     additional_slots = serializers.DictField(
         child=AdditionalSlotSerializer(),
@@ -178,6 +183,10 @@ class EditPageSerializer(serializers.Serializer):
 
     base_revid = serializers.IntegerField()
     main = serializers.CharField(required=False, allow_blank=True)
+    content_model = serializers.ChoiceField(
+        choices=MAIN_CONTENT_MODELS,
+        required=False,
+    )
     properties = serializers.JSONField(required=False)
     additional_slots = serializers.DictField(
         child=AdditionalSlotSerializer(),

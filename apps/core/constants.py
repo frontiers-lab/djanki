@@ -14,6 +14,39 @@ class ContentModel(models.TextChoices):
     JS = "js", "JavaScript"
 
 
+TEXTUAL_CONTENT_MODELS = (
+    ContentModel.MARKDOWN,
+    ContentModel.WIKITEXT,
+    ContentModel.TEXT,
+)
+"""Content models rendered as prose (markdown, wikitext or plain text)."""
+
+CODE_CONTENT_MODELS = (
+    ContentModel.JSON,
+    ContentModel.CSS,
+    ContentModel.JS,
+)
+"""Content models stored verbatim as code or structured text and rendered escaped."""
+
+MAIN_CONTENT_MODELS = (*TEXTUAL_CONTENT_MODELS, *CODE_CONTENT_MODELS)
+"""Content models accepted for a page's main slot."""
+
+CONTENT_MODEL_PERMISSION_REQUIRED = CODE_CONTENT_MODELS
+"""Models that need ``core.edit_content_model`` when a new page selects them.
+
+Markdown, wikitext and text stay freely selectable so existing clients keep the
+MediaWiki-compatible behaviour. CSS, JS and JSON are code-like content and follow
+MediaWiki's ``editcontentmodel`` right.
+"""
+
+CODE_CONTENT_MODEL_LABELS = {
+    str(ContentModel.JSON): "JSON",
+    str(ContentModel.CSS): "CSS",
+    str(ContentModel.JS): "JavaScript",
+}
+"""Human-readable labels for the escaped code renderer."""
+
+
 class SlotRole(models.TextChoices):
     """Well-known revision slot roles."""
 

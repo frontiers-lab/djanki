@@ -12,7 +12,7 @@ from django.db import transaction
 from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
 from django.utils import timezone
 
-from apps.core.constants import SlotRole
+from apps.core.constants import CODE_CONTENT_MODELS, SlotRole
 from apps.core.exceptions import ContentValidationError, PermissionDenied
 from apps.core.models.page import Page
 from apps.core.models.revision import Revision
@@ -86,6 +86,23 @@ def _primary_title(properties: dict[str, object]) -> str:
     return titles["primary"]
 
 
+def _search_text_fields(
+    title: str,
+    main_text: str,
+    properties_text: str,
+    content_model: str,
+) -> tuple[str, str]:
+    """Return ``(searchable_text, snippet_text)`` for one revision.
+
+    Code pages keep their title searchable but contribute no prose body or
+    snippet: CSS, JavaScript and JSON are data, and indexing source lines as
+    article text would pollute full-text results and excerpts.
+    """
+    if content_model in CODE_CONTENT_MODELS:
+        return title, ""
+    return f"{title}\n{main_text}\n{properties_text}", main_text
+
+
 def sync_search_document(
     *,
     page: Page,
@@ -99,16 +116,22 @@ def sync_search_document(
         SearchDocument.objects.filter(page=page).delete()
         return
     state = get_revision_state(revision)
-    main_text = state[SlotRole.MAIN].text
+    main_slot = state[SlotRole.MAIN]
     title = _primary_title(properties)
     properties_text = json.dumps(properties, ensure_ascii=False, sort_keys=True)
+    searchable_text, snippet_text = _search_text_fields(
+        title,
+        main_slot.text,
+        properties_text,
+        main_slot.content_model,
+    )
     SearchDocument.objects.update_or_create(
         page=page,
         defaults={
             "source_revision": revision,
             "title": title,
-            "searchable_text": f"{title}\n{main_text}\n{properties_text}",
-            "snippet_text": main_text,
+            "searchable_text": searchable_text,
+            "snippet_text": snippet_text,
             "updated_at": timezone.now(),
         },
     )
@@ -321,10 +344,15 @@ def rebuild_search_index(*, check_only: bool = False) -> int:
                 continue
             state = get_revision_state(revision)
             properties = state[SlotRole.PROPERTIES].as_json()
-            main_text = state[SlotRole.MAIN].text
+            main_slot = state[SlotRole.MAIN]
             title = _primary_title(properties)
-            searchable_text = f"{title}\n{main_text}\n{json.dumps(properties, ensure_ascii=False, sort_keys=True)}"
-            expected.add((page.pk, revision.pk, title, searchable_text, main_text))
+            searchable_text, snippet_text = _search_text_fields(
+                title,
+                main_slot.text,
+                json.dumps(properties, ensure_ascii=False, sort_keys=True),
+                main_slot.content_model,
+            )
+            expected.add((page.pk, revision.pk, title, searchable_text, snippet_text))
         actual = set(
             SearchDocument.objects.values_list(
                 "page_id",

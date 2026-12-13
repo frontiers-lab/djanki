@@ -250,6 +250,7 @@ class PageEditView(APIView):
             author=request.user,
             base_revid=data["base_revid"],
             main=data.get("main"),
+            content_model=data.get("content_model"),
             properties=data.get("properties"),
             comment=data.get("comment", ""),
             minor=data.get("minor", False),

@@ -24,9 +24,16 @@ See [ADR 0006](../../arch/decisions/0006-drf-api-and-versioning.md).
 
 ## Endpoints
 
-Page creation accepts `content_model` (`markdown` by default, `wikitext`/`text` for
-compatibility). Editing keeps the slot's existing model; MediaWiki `action=edit`
-only edits wikitext pages and creates new pages as wikitext.
+Page creation accepts `content_model` from `MAIN_CONTENT_MODELS`: `markdown` by
+default, plus `wikitext`, `text`, `json`, `css` and `js` (ADR 0074). CSS and
+JavaScript are stored verbatim; a JSON `main` is a JSON source string that is
+parsed and canonicalized, and invalid JSON is a `400`. Selecting `json`, `css` or
+`js` requires `core.edit_content_model`. Editing keeps the slot's existing model:
+`content_model` is accepted on the edit endpoint only so a mismatch can be
+rejected with a `400`; it never changes the model. MediaWiki `action=edit` is
+intentionally narrower: it creates and edits only wikitext pages. Clients that
+need code pages use the REST API. `prop=revisions` reports the slot's
+`contentmodel` in both `formatversion=1` and `formatversion=2`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -371,9 +378,10 @@ The adapter validates and applies the standard Action API globals:
   renders `query.pages` as `<page>` elements.
 - `formatversion=1|2` selects the output shape (default `1`); other values are a
   `badvalue` error. The supported v2 subset is `action=parse` (`text` is a plain
-  string instead of `{"*": ...}`) and `prop=revisions` (`content` and
-  `contentmodel` replace the classic `"*"` key). Other query lists and metas keep
-  their existing shapes under both versions.
+  string instead of `{"*": ...}`) and `prop=revisions` (`content` replaces the
+  classic `"*"` key). `contentmodel` is reported under both versions, so a
+  client can see that a main slot is `css`, `js`, `json`, `text` or `wikitext`.
+  Other query lists and metas keep their existing shapes under both versions.
 - `maxlag=<integer>` is a compatibility no-op; Djanki has no replica lag, so an
   in-range value always succeeds. Non-integers are a `badvalue`.
 - `assert=user|bot|anon` and `assertuser=<name>` are checked against the
