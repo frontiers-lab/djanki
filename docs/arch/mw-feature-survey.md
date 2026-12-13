@@ -55,7 +55,13 @@ sections below.
 8. **Platform services.** No job queue, parser cache, object cache, interwiki map,
    CAPTCHA, per-action rate limits, AbuseFilter, CheckUser, 2FA, OAuth provider,
    CentralAuth, Echo/thanks, gadgets, VisualEditor/Parsoid, Wikidata or Translate.
-9. **Smaller parity items.** User rename, watcher counts, per-row history byte
+9. **Bundled extensions and skins.** MediaWiki's official tarball ships around 30
+   extensions and four skins. Djanki has no extension loader, so it reimplements a
+   few natively (CategoryTree) or partially (ParserFunctions, Scribunto,
+   LoginNotify, TextExtracts, WikiEditor) and lacks the rest, including Cite,
+   ConfirmEdit, Math, VisualEditor, SyntaxHighlight, TemplateData and all alternate
+   skins.
+10. **Smaller parity items.** User rename, watcher counts, per-row history byte
    sizes, contributions month/top filters, `$wgRateLimits`, friendlier permission
    errors, subsequent-IP autoblocks, interlanguage links, editable sidebar, plural
    override syntax, RTL and alternate skins.
@@ -474,7 +480,53 @@ write endpoints.
 | Web installer / update.php | **Out of scope** (Django management commands and migrations) |
 | Multi-DC / load-balanced read tier | **Gap** (the Go read tier is a deferred future goal) |
 
-## 19. Priorities
+## 19. Bundled extensions and skins
+
+MediaWiki's official release tarball bundles a set of extensions that most wikis
+enable. Djanki has no extension loader: anything not implemented natively is
+absent. The list below follows recent 1.4x releases; exact bundle membership
+varies by version.
+
+| Bundled extension | Purpose | Djanki status |
+| --- | --- | --- |
+| CategoryTree | Category tree navigation | **Implemented natively** (`/special/category-tree/` and category pages) |
+| Cite | `<ref>` and `<references/>` footnotes | **Gap** |
+| CiteThisPage | Citation export for a page | **Gap** |
+| CodeEditor | Syntax-highlighted editing of JS/CSS/JSON pages | **Gap** (those are not editable page models) |
+| CodeMirror | Syntax highlighting in editors | **Gap** |
+| ConfirmEdit | CAPTCHA on edits/registration | **Gap** |
+| Gadgets | Site-defined gadget scripts/styles | **Gap** (out of scope) |
+| ImageMap | `<imagemap>` clickable images | **Gap** (Djanki's "image map" is an internal filename→URL renderer map, not this extension) |
+| InputBox | `<inputbox>` forms | **Gap** |
+| Interwiki | Interwiki prefix table and `Special:Interwiki` | **Gap** |
+| LocalisationUpdate | Fetch updated interface translations | **Gap / not applicable**: gettext catalogs are updated at deploy time |
+| LoginNotify | New-device and failed-login alerts | **Partial**: new-device email is implemented; failed-login alerts are absent |
+| Math | `<math>` rendering | **Gap** |
+| MultimediaViewer | Media lightbox viewer | **Gap** |
+| Nuke | Mass page deletion | **Gap** (out of scope) |
+| OATHAuth | Two-factor authentication | **Gap** (out of scope) |
+| PageImages | Page image extraction for previews/API | **Gap** |
+| ParserFunctions | Parser function library | **Partial**: `#if`, `#ifeq`, `#switch`, `#expr`, `#ifexpr`, `#iferror`, `#ifexist`, `#titleparts`, `#time`; the string functions, `#rel2abs` and `#language` are missing |
+| PdfHandler | PDF page rendering/thumbnails | **Gap** |
+| Poem | `<poem>` formatting | **Gap** |
+| Renameuser | Rename accounts | **Gap** |
+| ReplaceText | Bulk text replacement | **Gap** |
+| Scribunto | Lua modules | **Partial**: sandboxed Lua with a subset of `mw.*`; `mw.html` and most libraries are missing (ADR 0027) |
+| SecureLinkFixer | Rewrite external links to HTTPS | **Gap** |
+| SpamBlacklist | Spam URL blacklist | **Gap** (out of scope) |
+| SyntaxHighlight_GeSHi | `<syntaxhighlight>` highlighting | **Gap** (Markdown code fences render without highlighting) |
+| TemplateData | Template parameter documentation/editor | **Gap** |
+| TextExtracts | Plain-text/HTML extracts API | **Partial**: search snippets only; no extracts API |
+| Thanks | Thanks notifications | **Gap** (out of scope) |
+| TimedMediaHandler | Audio/video playback and transcodes | **Gap** (out of scope) |
+| TitleBlacklist | Title and username blacklist | **Gap** |
+| VisualEditor | Visual editing | **Gap** (out of scope) |
+| WikiEditor | Enhanced wikitext toolbar | **Partial**: Djanki has its own toolbar (bold/italic/link/code/heading/list/quote), preview and character count; template insertion, find/replace and highlighting are missing |
+
+**Bundled skins:** Vector, MonoBook, Timeless and MinervaNeue (mobile). Djanki has
+a single built-in responsive skin and no skin chooser — all four are **Gaps**.
+
+## 20. Priorities
 
 If the goal is MediaWiki-client and editor parity rather than a full clone:
 

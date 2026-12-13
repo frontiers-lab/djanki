@@ -46,7 +46,12 @@ MediaWiki.org 页面；其内容依据此前记录的调研与手册中稳定的
 8. **平台服务。** 没有作业队列、解析缓存、对象缓存、跨 wiki 映射、CAPTCHA、
    按动作限流、AbuseFilter、CheckUser、2FA、OAuth 提供方、CentralAuth、
    Echo/感谢、小工具、VisualEditor/Parsoid、Wikidata 或 Translate。
-9. **较小的对齐项。** 用户改名、监视人数、历史逐行字节数、贡献的月份/最多编辑
+9. **基础包扩展与皮肤。** MediaWiki 官方 tarball 附带约 30 个扩展和 4 个皮肤。
+   Djanki 没有扩展加载器，只原生重实现少数（CategoryTree）或部分实现
+   （ParserFunctions、Scribunto、LoginNotify、TextExtracts、WikiEditor），其余
+   全部缺失，包括 Cite、ConfirmEdit、Math、VisualEditor、SyntaxHighlight、
+   TemplateData 和所有备用皮肤。
+10. **较小的对齐项。** 用户改名、监视人数、历史逐行字节数、贡献的月份/最多编辑
    筛选、`$wgRateLimits`、更友好的权限错误、后续 IP 自动封禁、跨语言链接、
    可编辑侧栏、复数覆盖语法、RTL 和备用皮肤。
 
@@ -453,7 +458,52 @@ Djanki 错误封装、`PageNumberPagination`）；各写端点的尾斜杠约定
 | Web 安装器 / update.php | **不在范围**（Django 管理命令与迁移） |
 | 多数据中心 / 负载均衡读层 | **缺口**（Go 读层是推迟的未来目标） |
 
-## 19. 优先级
+## 19. 基础包扩展与皮肤
+
+MediaWiki 官方发布 tarball 附带一组大多数 wiki 都会启用的扩展。Djanki 没有扩展
+加载器：凡未原生实现的功能都不存在。下表基于近期的 1.4x 版本；具体成员随版本
+略有差异。
+
+| 基础包扩展 | 用途 | Djanki 状态 |
+| --- | --- | --- |
+| CategoryTree | 分类树导航 | **原生已实现**（`/special/category-tree/` 与分类页） |
+| Cite | `<ref>` 与 `<references/>` 脚注 | **缺口** |
+| CiteThisPage | 页面引用导出 | **缺口** |
+| CodeEditor | JS/CSS/JSON 页面的语法高亮编辑 | **缺口**（这些不是可编辑页面模型） |
+| CodeMirror | 编辑器语法高亮 | **缺口** |
+| ConfirmEdit | 编辑/注册 CAPTCHA | **缺口** |
+| Gadgets | 站点定义的小工具脚本/样式 | **缺口**（不在范围） |
+| ImageMap | `<imagemap>` 可点击图片 | **缺口**（Djanki 的"图像映射"是内部文件名→URL 渲染映射，不是该扩展） |
+| InputBox | `<inputbox>` 表单 | **缺口** |
+| Interwiki | 跨 wiki 前缀表与 `Special:Interwiki` | **缺口** |
+| LocalisationUpdate | 拉取更新的界面翻译 | **缺口/不适用**：gettext 目录在部署时更新 |
+| LoginNotify | 新设备与失败登录提醒 | **部分**：新设备邮件已实现；失败登录提醒缺失 |
+| Math | `<math>` 渲染 | **缺口** |
+| MultimediaViewer | 媒体灯箱查看器 | **缺口** |
+| Nuke | 批量删除页面 | **缺口**（不在范围） |
+| OATHAuth | 双因素认证 | **缺口**（不在范围） |
+| PageImages | 供预览/API 使用的页面图片提取 | **缺口** |
+| ParserFunctions | 解析器函数库 | **部分**：`#if`、`#ifeq`、`#switch`、`#expr`、`#ifexpr`、`#iferror`、`#ifexist`、`#titleparts`、`#time`；字符串函数、`#rel2abs` 和 `#language` 缺失 |
+| PdfHandler | PDF 页面渲染/缩略图 | **缺口** |
+| Poem | `<poem>` 格式化 | **缺口** |
+| Renameuser | 账户改名 | **缺口** |
+| ReplaceText | 批量文本替换 | **缺口** |
+| Scribunto | Lua 模块 | **部分**：沙箱化 Lua 与 `mw.*` 子集；`mw.html` 和大部分库缺失（ADR 0027） |
+| SecureLinkFixer | 将外部链接改写为 HTTPS | **缺口** |
+| SpamBlacklist | 垃圾 URL 黑名单 | **缺口**（不在范围） |
+| SyntaxHighlight_GeSHi | `<syntaxhighlight>` 高亮 | **缺口**（Markdown 代码块不带高亮） |
+| TemplateData | 模板参数文档/编辑器 | **缺口** |
+| TextExtracts | 纯文本/HTML 摘要 API | **部分**：只有搜索摘要；没有 extracts API |
+| Thanks | 感谢通知 | **缺口**（不在范围） |
+| TimedMediaHandler | 音视频播放与转码 | **缺口**（不在范围） |
+| TitleBlacklist | 标题与用户名黑名单 | **缺口** |
+| VisualEditor | 可视化编辑 | **缺口**（不在范围） |
+| WikiEditor | 增强的维基文本工具栏 | **部分**：Djanki 有自己的工具栏（粗体/斜体/链接/代码/标题/列表/引用）、预览和字符计数；模板插入、查找替换和高亮缺失 |
+
+**基础包皮肤：** Vector、MonoBook、Timeless 和 MinervaNeue（移动端）。Djanki 只有
+一个内置响应式皮肤，没有皮肤选择器——四个全部是**缺口**。
+
+## 20. 优先级
 
 如果目标是 MediaWiki 客户端与编辑者体验的对齐，而不是完整克隆：
 
