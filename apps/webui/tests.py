@@ -1748,3 +1748,44 @@ def test_edit_preview_requires_edit_permission(plain_user):
 
     assert response.status_code == 403
     assert "error" in response.json()
+
+
+def test_tracking_categories_are_hidden_from_page_footers(user):
+    """Server-managed tracking categories never appear in ordinary footers."""
+    from apps.property.constants import (
+        TRACKING_SCRIPT_ERRORS,
+        TRACKING_TEMPLATE_LOOPS,
+    )
+    from apps.property.models import CategoryBinding
+
+    create_page(title="Footer Loop A", namespace=10, main_content="a{{Footer Loop B}}", author=user)
+    create_page(title="Footer Loop B", namespace=10, main_content="b{{Footer Loop A}}", author=user)
+    tracked = create_page(
+        title="Footer Tracked",
+        main_content="{{Footer Loop A}}",
+        author=user,
+    ).value
+    assert CategoryBinding.objects.filter(
+        page=tracked,
+        display_title=TRACKING_TEMPLATE_LOOPS,
+        is_tracking=True,
+        released_at__isnull=True,
+    ).exists()
+
+    create_page(
+        title="Explicit Tracking",
+        main_content="Body",
+        author=user,
+        properties={
+            "schema": 1,
+            "titles": {"primary": "Explicit Tracking", "aliases": []},
+            "categories": [f"Category:{TRACKING_SCRIPT_ERRORS}"],
+        },
+    )
+
+    client = Client()
+    client.force_login(user)
+    for title in ("Footer_Tracked", "Explicit_Tracking"):
+        body = client.get(f"/wiki/{title}").content.decode()
+        assert TRACKING_TEMPLATE_LOOPS not in body
+        assert TRACKING_SCRIPT_ERRORS not in body

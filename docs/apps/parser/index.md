@@ -86,6 +86,13 @@ of trusting it. Service failures surface as the `parser_service_error` domain er
 
 ## Rendering
 
+Before rendering, the caller expands templates through
+`apps.template.services.transclusion`. `expand_templates_with_tracking()` returns
+the expanded text plus tracking category keys for template loops and script
+errors; a budget abort returns empty text. The renderer itself only escapes and
+formats the expanded text, so module output still cannot inject raw HTML.
+`mw.html` is not exposed (ADR 0027).
+
 `render.RegexWikitextParser.render_html` (reached through
 `apps.core.services.parser.render_wikitext`) renders headings, internal and
 `[https://…]` external links, nested `ul`/`ol` lists, `{| ... |}` tables, `;`/`:` definition lists and

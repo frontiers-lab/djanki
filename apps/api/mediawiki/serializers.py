@@ -99,6 +99,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
         default="ids|timestamp|user|comment|size|flags",
     )
     inprop = serializers.CharField(required=False, allow_blank=True, default="")
+    clshow = serializers.CharField(required=False, allow_blank=True, default="")
     meta = serializers.CharField(required=False, allow_blank=True, default="")
     list = serializers.CharField(required=False, default="")
     aplimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)

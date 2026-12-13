@@ -20,6 +20,7 @@ class _CategorySpec:
     key: str
     display: str
     sort_key: str
+    is_tracking: bool = False
 
 
 def _category_entries(properties: dict) -> list[tuple[str, str]]:
@@ -87,11 +88,25 @@ def _entry_with_title(entry: object, title: str) -> object:
     return title
 
 
+def _tracking_titles(properties: dict) -> list[str]:
+    """Return the server-managed tracking category titles from properties.
+
+    The key is written by the template expansion service, never by editors; a
+    malformed or non-list value is ignored rather than failing the revision.
+    """
+    raw = properties.get("tracking_categories", [])
+    if not isinstance(raw, list):
+        return []
+    return [title for title in raw if isinstance(title, str) and title.strip()]
+
+
 def _desired_categories(properties: dict) -> dict[str, _CategorySpec]:
     """Return a normalized ``key -> spec`` map from properties.
 
     The effective sort key is the explicit key, else ``default_sort_key``, else the
-    member page's primary title, matching MediaWiki's implicit sort key.
+    member page's primary title, matching MediaWiki's implicit sort key. Tracking
+    categories are merged last so a server-managed membership wins over an editor
+    listing the same title, and are marked ``is_tracking`` for reader-facing hiding.
     """
     default_sort_key = _default_sort_key(properties)
     primary_title = _primary_title(properties)
@@ -104,6 +119,16 @@ def _desired_categories(properties: dict) -> dict[str, _CategorySpec]:
             key=normalized.key,
             display=normalized.display,
             sort_key=sort_key or default_sort_key or primary_title,
+        )
+    for raw in _tracking_titles(properties):
+        normalized = normalize_title(raw, CATEGORY)
+        if normalized.namespace != CATEGORY:
+            raise InvalidTitle("Tracking categories must use the Category namespace")
+        desired[normalized.key] = _CategorySpec(
+            key=normalized.key,
+            display=normalized.display,
+            sort_key=default_sort_key or primary_title,
+            is_tracking=True,
         )
     return desired
 
@@ -132,6 +157,7 @@ def sync_category_bindings(*, page, revision, properties: dict) -> None:
             wanted is None
             or wanted.display != binding.display_title
             or wanted.sort_key != binding.sort_key
+            or wanted.is_tracking != binding.is_tracking
         ):
             binding.released_at = now
             binding.released_revision = revision
@@ -149,6 +175,7 @@ def sync_category_bindings(*, page, revision, properties: dict) -> None:
                     display_title=spec.display,
                     normalized_title=key,
                     sort_key=spec.sort_key,
+                    is_tracking=spec.is_tracking,
                     created_revision=revision,
                 )
         except IntegrityError as exc:
@@ -276,6 +303,7 @@ def rebuild_category_bindings(*, check_only: bool = False) -> CategoryRebuildRep
             or binding.normalized_title not in desired
             or desired[binding.normalized_title].display != binding.display_title
             or desired[binding.normalized_title].sort_key != binding.sort_key
+            or desired[binding.normalized_title].is_tracking != binding.is_tracking
         }
         to_create = {key for key in desired if key not in active_keys or key in to_release}
 

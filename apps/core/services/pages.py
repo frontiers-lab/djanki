@@ -29,7 +29,7 @@ from apps.core.models.revision import Revision
 from apps.core.namespaces import MEDIAWIKI
 from apps.core.models.title_binding import TitleBinding
 from apps.core.permissions import can_reuse_current_content, require
-from apps.core.projections import release_projections, sync_projections
+from apps.core.projections import enrich_properties, release_projections, sync_projections
 from apps.core.services.content import (
     copy_properties,
     default_properties,
@@ -169,6 +169,12 @@ def create_page(
 
     with transaction.atomic():
         page = Page.objects.create(namespace=normalized.namespace)
+        properties = enrich_properties(
+            page=page,
+            author=author,
+            properties=properties,
+            main_text=main_content,
+        )
         main_object, _ = get_or_create_content(content_model, main_content)
         properties_object, _ = get_or_create_content(ContentModel.JSON, properties)
         additional_content = _additional_slot_contents(
@@ -263,12 +269,33 @@ def edit_page(
                 )
             main_object, _ = get_or_create_content(current_main.content_model, main)
 
-        if properties is None:
-            properties_object = current_properties
-        else:
+        if properties is not None:
             properties = copy_properties(properties)
             validate_properties(properties)
+        if main is not None:
+            # Recompute server-managed properties (tracking categories) whenever the
+            # main text changes, even if the editor only submitted the text slot.
+            base_properties = (
+                properties
+                if properties is not None
+                else copy_properties(current_properties.as_json())
+            )
+            properties = enrich_properties(
+                page=page,
+                author=author,
+                properties=base_properties,
+                main_text=main,
+            )
             properties_object, _ = get_or_create_content(ContentModel.JSON, properties)
+        elif properties is not None:
+            # A properties-only edit keeps the server-managed tracking keys; the
+            # client payload had them stripped by validate_properties.
+            current_tracking = current_properties.as_json().get("tracking_categories")
+            if isinstance(current_tracking, list) and current_tracking:
+                properties["tracking_categories"] = current_tracking
+            properties_object, _ = get_or_create_content(ContentModel.JSON, properties)
+        else:
+            properties_object = current_properties
 
         revision = create_revision(
             page=page,

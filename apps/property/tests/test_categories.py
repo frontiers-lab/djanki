@@ -383,3 +383,128 @@ def test_swapping_category_pages_swaps_member_properties(user):
     second_properties = get_revision_state(second_revision)["properties"].as_json()
     assert first_properties["categories"] == ["Category:Second Category"]
     assert second_properties["categories"] == ["Category:First Category"]
+
+
+def test_tracking_category_creates_a_marked_binding(user):
+    """Template loops add an is_tracking binding from server-managed properties."""
+    from apps.property.constants import TRACKING_TEMPLATE_LOOPS
+
+    create_page(title="Track Loop A", namespace=10, main_content="a{{Track Loop B}}", author=user)
+    create_page(title="Track Loop B", namespace=10, main_content="b{{Track Loop A}}", author=user)
+    page = create_page(
+        title="Tracked Page",
+        main_content="{{Track Loop A}}",
+        author=user,
+    ).value
+
+    revision = page.current_revision
+    assert revision is not None
+    properties = get_revision_state(revision).get("properties")
+    assert properties is not None
+    stored = properties.as_json()
+    assert stored["tracking_categories"] == [TRACKING_TEMPLATE_LOOPS]
+    binding = CategoryBinding.objects.get(
+        page=page,
+        normalized_title=TRACKING_TEMPLATE_LOOPS.casefold(),
+        released_at__isnull=True,
+    )
+    assert binding.is_tracking is True
+
+
+def test_tracking_category_is_removed_on_the_next_clean_revision(user):
+    """A page that stops looping loses its tracking category on its next revision."""
+    from apps.property.constants import TRACKING_TEMPLATE_LOOPS
+
+    create_page(title="Clean Loop A", namespace=10, main_content="a{{Clean Loop B}}", author=user)
+    create_page(title="Clean Loop B", namespace=10, main_content="b{{Clean Loop A}}", author=user)
+    page = create_page(
+        title="Recovered Page",
+        main_content="{{Clean Loop A}}",
+        author=user,
+    ).value
+    assert page.category_bindings.filter(
+        normalized_title=TRACKING_TEMPLATE_LOOPS.casefold(),
+        released_at__isnull=True,
+    ).exists()
+
+    revid = page.current_revision_id
+    assert revid is not None
+    edit_page(page_id=page.pk, author=user, base_revid=revid, main="No transclusion now")
+    page.refresh_from_db()
+
+    assert not page.category_bindings.filter(
+        normalized_title=TRACKING_TEMPLATE_LOOPS.casefold(),
+        released_at__isnull=True,
+    ).exists()
+    released = page.category_bindings.get(
+        normalized_title=TRACKING_TEMPLATE_LOOPS.casefold(),
+        released_at__isnull=False,
+    )
+    assert released.is_tracking is True
+    revision = page.current_revision
+    assert revision is not None
+    properties = get_revision_state(revision).get("properties")
+    assert properties is not None
+    assert "tracking_categories" not in properties.as_json()
+
+
+def test_rebuild_detects_tracking_flag_drift(user):
+    """Check mode counts and rebuild repairs an is_tracking mismatch."""
+    from apps.property.constants import TRACKING_TEMPLATE_LOOPS
+
+    create_page(title="Drift A", namespace=10, main_content="a{{Drift B}}", author=user)
+    create_page(title="Drift B", namespace=10, main_content="b{{Drift A}}", author=user)
+    page = create_page(title="Drifted Tracking", main_content="{{Drift A}}", author=user).value
+    key = TRACKING_TEMPLATE_LOOPS.casefold()
+    CategoryBinding.objects.filter(page=page, normalized_title=key).update(is_tracking=False)
+
+    check = rebuild_category_bindings(check_only=True)
+    assert check.released == 1
+    assert check.created == 1
+
+    rebuild_category_bindings()
+    binding = CategoryBinding.objects.get(
+        page=page,
+        normalized_title=key,
+        released_at__isnull=True,
+    )
+    assert binding.is_tracking is True
+    assert rebuild_category_bindings(check_only=True).released == 0
+
+
+def test_client_supplied_tracking_categories_are_stripped(user):
+    """Editors cannot forge the server-managed tracking_categories key."""
+    page = create_page(
+        title="Forger",
+        main_content="Clean text",
+        author=user,
+        properties={
+            "schema": 1,
+            "titles": {"primary": "Forger", "aliases": []},
+            "categories": [],
+            "tracking_categories": ["Pages with script errors"],
+        },
+    ).value
+
+    revision = page.current_revision
+    assert revision is not None
+    properties = get_revision_state(revision).get("properties")
+    assert properties is not None
+    assert "tracking_categories" not in properties.as_json()
+    assert not page.category_bindings.filter(released_at__isnull=True).exists()
+
+
+def test_system_hidden_category_keys_do_not_need_a_category_page(user):
+    """The built-in hidden set covers tracking categories with no page behind them."""
+    from apps.core.titles import normalize_title
+    from apps.property.constants import (
+        TRACKING_SCRIPT_ERRORS,
+        is_system_hidden_category,
+        system_hidden_category_keys,
+    )
+
+    key = normalize_title(TRACKING_SCRIPT_ERRORS, 14).key
+    assert is_system_hidden_category(key)
+    assert system_hidden_category_keys({key, "ordinary category"}) == {key}
+    # No Category: page was created, unlike __HIDDENCAT__ detection.
+    assert hidden_category_keys({key}) == set()

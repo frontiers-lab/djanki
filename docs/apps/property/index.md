@@ -38,10 +38,28 @@ shows its subcategories separately from its ordinary members.
 counts; `GET /api/v1/categories/members/` and
 `GET /api/v1/categories/bindings/` remain the member and history views.
 
+## Tracking categories
+
+`properties.tracking_categories` is a server-managed list written by the template
+expansion enricher before a revision is created. Its canonical values are
+`Pages with script errors` and `Pages with template loops`
+(`apps/property/constants.py`). Client-supplied properties are stripped of the key
+by `validate_properties`, so editors cannot forge or remove it; a main-text edit
+recomputes it and a properties-only edit preserves it. `sync_category_bindings`
+merges these titles with `properties.categories` and records
+`CategoryBinding.is_tracking`.
+
+The built-in normalized set in `apps/property/constants.py` hides tracking
+categories from ordinary page footers and MediaWiki `prop=categories` output
+independent of whether a `Category:` page exists or contains `__HIDDENCAT__`.
+Suppression reviewers see them by default; other callers can request them with
+`clshow=hidden`, and rows carry a `"hidden": ""` marker.
+
 ## `CategoryBinding`
 
 - `page` FK, `namespace` (default 14), `display_title`, `normalized_title`
 - `sort_key` (effective key; empty on rows created before sort keys and rebuilt lazily)
+- `is_tracking` (true for server-managed tracking memberships)
 - `created_revision`, `released_revision`, `created_at`, `released_at`
 - partial unique active `(page, namespace, normalized_title)`
 - indexes on `(namespace, normalized_title, released_at)` and `(page, released_at)`
@@ -60,7 +78,8 @@ category, so uniqueness is per page/category, not global.
   category-rename handler; category binding release history stays aligned with those
   revisions. The whole operation is atomic with the category page move.
 - `rebuild_category_bindings(check_only=False)` — reconciles every live page from its
-  current revision.
+  current revision, including `is_tracking` and tracking membership drift. Pages
+  written before tracking support acquire the key on their next main-text edit.
 - `selectors.category_members(normalized_title, namespace=14, include_deleted_pages=False)`
   — active members of a category ordered by effective sort key then page id; member
   page titles resolve via prefetch (O(1) queries per listing). Rows written before

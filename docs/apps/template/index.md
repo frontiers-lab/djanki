@@ -33,7 +33,14 @@ page. Modules see this documented subset of Scribunto:
 - `mw.ustring` (`len`, `sub`, `lower`, `upper`; Unicode-aware)
 - `mw.title.new` with `text`, `prefixedText`, `fullText`, `namespace`, `nsText`,
   `exists`, `id`, `isRedirect` and `getContent()`
-- `mw.site.siteName`, `mw.log` and `mw.logObject`
+- `mw.site.siteName`, `mw.site.stats` (`pages`, `articles`, `edits`, `files`,
+  `users`), `mw.log` and `mw.logObject`
+- `mw.language`: `getContentLanguage()`, `new(code)`/`getLanguage(code)`,
+  `isRTL(code)`, `getDir(code)`, `formatNum(value, nocommafy)`,
+  `plural(n, ...)` and `ucfirst`/`lcfirst`. Language objects expose the same
+  operations as methods. The content language is `settings.LANGUAGE_CODE`;
+  English uses `n == 1` for the first plural form, and `zh`-family languages use
+  the first form for every count.
 
 Module output is parsed as wikitext, so a module may return template calls.
 
@@ -42,6 +49,42 @@ The sandbox removes `io`, `os`, `package`, `debug`, `require`, `dofile`, `loadfi
 module after five million instructions. Any Lua or Python failure is logged and
 renders empty text. Without `lupa`, `#invoke` also renders empty text and
 `manage.py check` reports `template.W001`; install the extra to enable modules.
+
+### Render budget
+
+Every page expansion also has a wall-clock deadline shared by template
+transclusion, parser functions and Lua module invocation. The UTF-8 setting
+`DJANKI_TEMPLATE_CPU_SECONDS` (default `2.0`; `0` or less disables the wall-clock
+cap) is read from the environment. A Lua debug hook checks the deadline every
+1000 instructions and re-raises after a caught `pcall`, so `while true do end`
+cannot hold a request open. Exceeding the wall-clock or instruction budget logs a
+warning, renders the whole expansion as empty text, and marks the page with
+`Pages with script errors`.
+
+`mw.site.stats` is computed once per page expansion with aggregate-only queries.
+When tracking is computed while a revision is being written, the counts are a
+best-effort snapshot that includes the transaction's own uncommitted rows; the
+render path recomputes them independently.
+
+`mw.html` is deliberately not exposed. The renderer escapes all non-generated
+markup, and a raw-HTML channel requires a sanitizer, a render-v2 contract and Rust
+parity; see ADR 0027.
+
+### Tracking categories
+
+`expand_templates_with_tracking()` returns a `TemplateExpansion` with the expanded
+text and the tracking categories the expansion implies. `expand_templates()` is
+the text-only wrapper. Template cycles and the nesting limit add
+`Pages with template loops`; Lua errors, a missing `lupa` runtime and budget aborts
+add `Pages with script errors`.
+
+The template app registers a properties enricher, so these keys are written to
+`properties.tracking_categories` before each new revision is created. Client
+input cannot set the key, and a main-text edit recomputes it, so a page that stops
+erroring loses the tracking category on its next revision. The keys are merged
+into the category projection as `CategoryBinding.is_tracking` rows and hidden from
+ordinary category footers and `prop=categories` output; see
+[ADR 0027](../../arch/decisions/0027-scribunto-libraries-and-tracking-categories.md).
 
 Modules are trusted code: the sandbox bounds bugs rather than hostile editors, so
 grant Module-namespace editing only to trusted users.

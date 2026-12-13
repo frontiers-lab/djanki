@@ -13,7 +13,7 @@ from apps.api.mediawiki.serializers import MediaWikiActionSerializer
 from apps.core.constants import ContentModel
 from apps.core.models.revision import Revision
 from apps.core.models.title_binding import TitleBinding
-from apps.core.namespaces import MODULE, NAMESPACE_NAMES, namespace_name
+from apps.core.namespaces import CATEGORY, MODULE, NAMESPACE_NAMES, namespace_name
 from apps.core.permissions import (
     MW_RIGHTS,
     can,
@@ -38,6 +38,7 @@ from apps.core.services.parser import (
 from apps.core.services.patrol import patrol_revision
 from apps.core.services.protection import protect_page
 from apps.file.services.files import upload_file
+from apps.property.constants import is_system_hidden_category
 from apps.core.services.revisions import get_revision_state
 from apps.core.services.tags import (
     apply_revision_tags,
@@ -201,7 +202,10 @@ class MediaWikiActionView(APIView):
         if "revisions" in props:
             page_payload["revisions"] = self._revisions(request, page, values)
         if "categories" in props:
-            page_payload["categories"] = self._category_rows(slots["properties"].as_json())
+            page_payload["categories"] = self._category_rows(
+                slots["properties"].as_json(),
+                include_tracking=self._show_hidden_categories(request, values),
+            )
         if "links" in props:
             page_payload["links"] = self._link_rows(main_content.text)
         if "images" in props:
@@ -296,7 +300,8 @@ class MediaWikiActionView(APIView):
                 payload["missing"] = ""
             else:
                 payload["categories"] = self._category_rows(
-                    get_revision_state(page.current_revision)["properties"].as_json()
+                    get_revision_state(page.current_revision)["properties"].as_json(),
+                    include_tracking=self._show_hidden_categories(request, values),
                 )
         if "revisions" in props and page is not None:
             payload["revisions"] = self._revisions(request, page, values)
@@ -474,11 +479,25 @@ class MediaWikiActionView(APIView):
             rows.append({"ns": file_namespace, "title": title})
         return rows
 
-    def _category_rows(self, properties: object) -> list[dict]:
+    def _show_hidden_categories(self, request, values: dict) -> bool:
+        """Return whether tracking categories should appear in ``prop=categories``.
+
+        Ordinary readers do not see server-managed tracking categories. Privileged
+        callers (suppression reviewers) and callers that explicitly request hidden
+        categories with ``clshow=hidden`` receive them with a ``hidden`` marker.
+        """
+        if can_review_suppressed(request.user):
+            return True
+        clshow = str(values.get("clshow", "") or "")
+        tokens = {token.strip() for token in clshow.replace("|", ",").split(",")}
+        return "hidden" in tokens
+
+    def _category_rows(self, properties: object, *, include_tracking: bool = False) -> list[dict]:
         """Return the page's property categories as MediaWiki category links.
 
         Rows include the effective ``sortkey``: the entry's explicit key, else
-        ``default_sort_key``, else the page's primary title.
+        ``default_sort_key``, else the page's primary title. Server-managed tracking
+        categories are appended, marked hidden, only when ``include_tracking`` is set.
         """
         if not isinstance(properties, dict):
             return []
@@ -516,6 +535,37 @@ class MediaWikiActionView(APIView):
                     "sortkey": explicit_key or default_sort_key or primary_title,
                 }
             )
+        system_hidden = {
+            row["title"]
+            for row in rows
+            if is_system_hidden_category(normalize_title(row["title"], CATEGORY).key)
+        }
+        if not include_tracking:
+            rows = [row for row in rows if row["title"] not in system_hidden]
+        else:
+            for row in rows:
+                if row["title"] in system_hidden:
+                    row["hidden"] = ""
+        if include_tracking:
+            existing = {row["title"] for row in rows}
+            raw_tracking = properties.get("tracking_categories")
+            if isinstance(raw_tracking, list):
+                for raw_title in raw_tracking:
+                    if not isinstance(raw_title, str) or not raw_title.strip():
+                        continue
+                    target, namespace = _split_title(raw_title.strip(), default_namespace)
+                    full_title = _full_title(target, namespace)
+                    if full_title in existing:
+                        continue
+                    existing.add(full_title)
+                    rows.append(
+                        {
+                            "ns": namespace,
+                            "title": full_title,
+                            "sortkey": default_sort_key or primary_title,
+                            "hidden": "",
+                        }
+                    )
         return rows
 
     def _link_rows(self, text: str) -> list[dict]:

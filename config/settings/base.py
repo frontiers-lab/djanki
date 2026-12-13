@@ -38,6 +38,17 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _env_float(name: str, default: float) -> float:
+    """Read a floating-point environment variable, falling back to ``default``."""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
@@ -158,6 +169,10 @@ REST_FRAMEWORK = {
 }
 DJANKI_INTERNAL_TOKEN = os.environ.get("DJANKI_INTERNAL_TOKEN", "")
 """Shared token for ``/internal/v1/`` service calls; empty disables the routes."""
+
+DJANKI_TEMPLATE_CPU_SECONDS = _env_float("DJANKI_TEMPLATE_CPU_SECONDS", 2.0)
+"""Wall-clock budget for one page's template/Lua expansion. A value of ``0`` or less
+disables the wall-clock cap (the instruction cap still applies)."""
 DJANKI_OUTBOX_SINK = os.environ.get("DJANKI_OUTBOX_SINK", "apps.core.services.outbox.log_sink")
 """Dotted path to the callable that receives delivered outbox envelopes."""
 DJANKI_PARSER_SERVICE_URL = os.environ.get("DJANKI_PARSER_SERVICE_URL", "")

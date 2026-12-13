@@ -21,12 +21,42 @@ ProjectionRelease = Callable[..., None]
 CategoryRenameHandler = Callable[..., None]
 PageTitleHandler = Callable[..., None]
 CascadeProtectionResolver = Callable[..., tuple[str, ...]]
+PropertiesEnricher = Callable[..., dict]
 
 _REGISTRATIONS: dict[str, ProjectionSync] = {}
 _RELEASE_REGISTRATIONS: dict[str, ProjectionRelease] = {}
 _CATEGORY_RENAME_HANDLERS: dict[str, CategoryRenameHandler] = {}
 _PAGE_TITLE_HANDLERS: dict[str, PageTitleHandler] = {}
 _CASCADE_PROTECTION_RESOLVERS: dict[str, CascadeProtectionResolver] = {}
+_PROPERTIES_ENRICHERS: dict[str, PropertiesEnricher] = {}
+
+
+def register_properties_enricher(name: str, enricher: PropertiesEnricher) -> None:
+    """Register a server-managed properties decorator for new revisions.
+
+    An enricher receives ``page``, ``author``, ``properties`` and ``main_text`` and
+    returns the properties object to persist. It runs before the revision is
+    created, so it can add derived keys (for example tracking categories) that
+    clients are not allowed to forge. Registering the same name twice replaces the
+    previous entry.
+    """
+    _PROPERTIES_ENRICHERS[name] = enricher
+
+
+def enrich_properties(*, page, author, properties: dict, main_text: str) -> dict:
+    """Run every registered enricher over the properties of a page being written.
+
+    Callers are inside ``transaction.atomic()``. Enrichers must be deterministic for
+    the supplied text and page and must not mutate ``properties`` in place.
+    """
+    for enricher in _PROPERTIES_ENRICHERS.values():
+        properties = enricher(
+            page=page,
+            author=author,
+            properties=properties,
+            main_text=main_text,
+        )
+    return properties
 
 
 def register_projection_sync(name: str, sync: ProjectionSync) -> None:

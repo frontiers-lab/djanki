@@ -10,9 +10,13 @@ from apps.core.models.protection import PageProtection
 from apps.core.permissions import can
 from apps.core.services.pages import create_page, edit_page
 from apps.core.services.protection import protect_page
+from apps.core.services.parser import render_wikitext
 from apps.template.models import TemplateBinding
 from apps.template.services.projections import rebuild_template_bindings
-from apps.template.services.transclusion import expand_templates
+from apps.template.services.transclusion import (
+    expand_templates,
+    expand_templates_with_tracking,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -528,3 +532,220 @@ def test_ifexist_uses_page_visibility(user):
 
     assert expand_templates("{{#ifexist:Existing target|yes|no}}", user=user) == "yes"
     assert expand_templates("{{#ifexist:Missing target|yes|no}}", user=user) == "no"
+
+
+def test_mw_language_subset(user):
+    """mw.language exposes content language, RTL, formatting, plurals and casing."""
+    create_page(
+        title="Language Surface",
+        namespace=828,
+        main_content=(
+            "local p = {}\n"
+            "function p.run(frame)\n"
+            "  local lang = mw.language.getContentLanguage()\n"
+            '  local zh = mw.language.new("zh-hans")\n'
+            '  return lang.code .. "|" .. lang:getDir()\n'
+            '    .. "|" .. lang:formatNum(1234567)\n'
+            '    .. "|" .. lang:formatNum(1234567, true)\n'
+            '    .. "|" .. lang:plural(1, "one", "other")\n'
+            '    .. "|" .. lang:plural(2, "one", "other")\n'
+            '    .. "|" .. zh:plural(2, "one", "other")\n'
+            '    .. "|" .. lang:ucfirst("abc")\n'
+            '    .. "|" .. lang:lcfirst("ABC")\n'
+            '    .. "|" .. mw.language.getDir("ar")\n'
+            "end\n"
+            "return p\n"
+        ),
+        author=user,
+    )
+
+    assert expand_templates("{{#invoke:Language Surface|run}}", user=user) == (
+        "en-us|ltr|1,234,567|1234567|one|other|one|Abc|aBC|rtl"
+    )
+
+
+def test_mw_site_stats(user):
+    """mw.site.stats reports cheap aggregate counts matching the database."""
+    from apps.core.models.page import Page
+    from apps.core.models.revision import Revision
+    from apps.user.models import WikiUser
+
+    create_page(
+        title="Stats Surface",
+        namespace=828,
+        main_content=(
+            "local p = {}\n"
+            "function p.run(frame)\n"
+            "  local stats = mw.site.stats\n"
+            '  return stats.pages .. "|" .. stats.articles .. "|" .. stats.edits\n'
+            '    .. "|" .. stats.files .. "|" .. stats.users\n'
+            "end\n"
+            "return p\n"
+        ),
+        author=user,
+    )
+
+    result = expand_templates("{{#invoke:Stats Surface|run}}", user=user).split("|")
+
+    assert [int(value) for value in result] == [
+        Page.objects.filter(is_deleted=False).count(),
+        Page.objects.filter(
+            namespace=0,
+            is_deleted=False,
+            is_suppressed=False,
+            redirect_target__isnull=True,
+        ).count(),
+        Revision.objects.filter(deleted=False).count(),
+        0,
+        WikiUser.objects.filter(is_active=True, is_deleted=False).count(),
+    ]
+
+
+def test_instruction_budget_aborts_and_tracks_script_error(user, monkeypatch):
+    """The instruction cap stops a runaway module and marks the script error."""
+    import apps.template.services.lua as lua_module
+
+    monkeypatch.setattr(lua_module, "MAX_LUA_INSTRUCTIONS", 20_000)
+    create_page(
+        title="Infinite Instructions",
+        namespace=828,
+        main_content="local p = {}\nfunction p.run(frame) while true do end end\nreturn p\n",
+        author=user,
+    )
+
+    result = expand_templates_with_tracking(
+        "{{#invoke:Infinite Instructions|run}}",
+        user=user,
+    )
+
+    assert result.text == ""
+    assert "Pages with script errors" in result.tracking_categories
+
+
+def test_wall_clock_budget_aborts_and_tracks_script_error(user, monkeypatch, settings):
+    """The wall-clock deadline stops a runaway module even below the instruction cap."""
+    import apps.template.services.lua as lua_module
+
+    monkeypatch.setattr(lua_module, "MAX_LUA_INSTRUCTIONS", 10**9)
+    settings.DJANKI_TEMPLATE_CPU_SECONDS = 0.05
+    create_page(
+        title="Infinite Clock",
+        namespace=828,
+        main_content="local p = {}\nfunction p.run(frame) while true do end end\nreturn p\n",
+        author=user,
+    )
+
+    result = expand_templates_with_tracking(
+        "{{#invoke:Infinite Clock|run}}",
+        user=user,
+    )
+
+    assert result.text == ""
+    assert "Pages with script errors" in result.tracking_categories
+
+
+def test_template_cycle_tracks_template_loops(user):
+    """A circular template marks Pages with template loops."""
+    create_page(title="Tail A", namespace=10, main_content="A{{Tail B}}", author=user)
+    create_page(title="Tail B", namespace=10, main_content="B{{Tail A}}", author=user)
+
+    result = expand_templates_with_tracking("{{Tail A}}", user=user)
+
+    assert result.text == "AB"
+    assert result.tracking_categories == ("Pages with template loops",)
+
+
+def test_depth_limit_tracks_template_loops(user):
+    """Exhausting the nesting limit marks Pages with template loops."""
+    create_page(title="Depth One", namespace=10, main_content="{{Depth Two}}", author=user)
+    create_page(title="Depth Two", namespace=10, main_content="{{Depth Three}}", author=user)
+    create_page(title="Depth Three", namespace=10, main_content="end", author=user)
+
+    result = expand_templates_with_tracking("{{Depth One}}", user=user, max_depth=1)
+
+    assert "Pages with template loops" in result.tracking_categories
+
+
+def test_lua_error_and_missing_runtime_track_script_errors(user, monkeypatch):
+    """Lua errors and an absent lupa runtime mark Pages with script errors."""
+    create_page(
+        title="Tracking Boom",
+        namespace=828,
+        main_content="local p = {}\nfunction p.run(frame) error('boom') end\nreturn p\n",
+        author=user,
+    )
+
+    failed = expand_templates_with_tracking("{{#invoke:Tracking Boom|run}}", user=user)
+    assert failed.text == ""
+    assert failed.tracking_categories == ("Pages with script errors",)
+
+    monkeypatch.setattr("apps.template.services.lua.LuaRuntime", None)
+    missing = expand_templates_with_tracking("{{#invoke:Tracking Boom|run}}", user=user)
+    assert missing.text == ""
+    assert missing.tracking_categories == ("Pages with script errors",)
+
+
+def test_tracking_categories_are_not_duplicated(user):
+    """Repeated expansion returns one copy of each tracking key."""
+    create_page(title="Idem A", namespace=10, main_content="A{{Idem B}}", author=user)
+    create_page(title="Idem B", namespace=10, main_content="B{{Idem A}}", author=user)
+
+    first = expand_templates_with_tracking("{{Idem A}}{{Idem A}}", user=user)
+    second = expand_templates_with_tracking("{{Idem A}}{{Idem A}}", user=user)
+
+    assert first.tracking_categories == second.tracking_categories
+    assert first.tracking_categories == ("Pages with template loops",)
+
+
+def test_lua_output_is_escaped_by_the_renderer(user):
+    """Module output is still escaped by the HTML renderer."""
+    create_page(
+        title="Escaping Module",
+        namespace=828,
+        main_content=(
+            "local p = {}\n"
+            "function p.run(frame)\n"
+            '  return "<script>alert(1)</script>"\n'
+            "end\n"
+            "return p\n"
+        ),
+        author=user,
+    )
+
+    expanded = expand_templates("{{#invoke:Escaping Module|run}}", user=user)
+    html = render_wikitext(expanded)
+
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+
+
+def test_budget_abort_is_persisted_as_a_tracking_category(user, settings):
+    """A page whose expansion hits the budget stores Pages with script errors."""
+    from apps.core.services.revisions import get_revision_state
+    from apps.property.constants import TRACKING_SCRIPT_ERRORS
+    from apps.property.models import CategoryBinding
+
+    settings.DJANKI_TEMPLATE_CPU_SECONDS = 0.001
+    create_page(
+        title="Persisted Budget Loop",
+        namespace=828,
+        main_content="local p = {}\nfunction p.run(frame) while true do end end\nreturn p\n",
+        author=user,
+    )
+    page = create_page(
+        title="Budget Tracked Page",
+        main_content="{{#invoke:Persisted Budget Loop|run}}",
+        author=user,
+    ).value
+
+    revision = page.current_revision
+    assert revision is not None
+    properties = get_revision_state(revision).get("properties")
+    assert properties is not None
+    assert TRACKING_SCRIPT_ERRORS in properties.as_json()["tracking_categories"]
+    assert CategoryBinding.objects.filter(
+        page=page,
+        display_title=TRACKING_SCRIPT_ERRORS,
+        is_tracking=True,
+        released_at__isnull=True,
+    ).exists()

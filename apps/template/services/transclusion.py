@@ -6,9 +6,13 @@ import ast
 import logging
 import operator
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Literal
+
+from django.conf import settings
+from django.db import connection
 
 from apps.core.constants import SlotRole
 from apps.core.exceptions import InvalidTitle, PageNotFound, RedirectLoop
@@ -17,6 +21,10 @@ from apps.core.permissions import can
 from apps.core.services.revisions import get_revision_state
 from apps.core.services.titles import resolve_title
 from apps.core.titles import normalize_title
+from apps.property.constants import (
+    TRACKING_SCRIPT_ERRORS,
+    TRACKING_TEMPLATE_LOOPS,
+)
 from apps.template.services.lua import (
     LuaFrame,
     LuaModuleError,
@@ -28,23 +36,94 @@ logger = logging.getLogger(__name__)
 MAX_TEMPLATE_NESTING = 10
 MAX_TEMPLATE_EXPANSIONS = 200
 MAX_EXPANDED_CHARS = 500_000
+DEFAULT_CPU_SECONDS = 2.0
+
+
+@dataclass(frozen=True)
+class TemplateExpansion:
+    """Expanded text plus the tracking categories the expansion implies."""
+
+    text: str
+    tracking_categories: tuple[str, ...] = ()
+
+
+def _configured_cpu_seconds() -> float:
+    """Return the configured per-page expansion budget in seconds."""
+    value = getattr(settings, "DJANKI_TEMPLATE_CPU_SECONDS", DEFAULT_CPU_SECONDS)
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return DEFAULT_CPU_SECONDS
+    return seconds
 
 
 @dataclass
 class _ExpansionBudget:
-    """Mutable expansion counter and size cap preventing exponential template bombs."""
+    """Mutable counters, deadline and tracking state for one page expansion.
+
+    The instruction/size caps bound output; ``deadline`` bounds wall-clock time so a
+    Lua module such as ``while true do end`` cannot hold a request open. An abort
+    (CPU or instruction limit) marks the page with ``Pages with script errors`` and
+    makes the whole expansion fail closed to empty text.
+    """
 
     max_expansions: int = MAX_TEMPLATE_EXPANSIONS
     max_chars: int = MAX_EXPANDED_CHARS
+    cpu_seconds: float = field(default_factory=_configured_cpu_seconds)
     expansions: int = 0
     lua: LuaModuleRuntime | None = field(default=None)
+    deadline: float = field(init=False)
+    tracking: set[str] = field(default_factory=set)
+    aborted: bool = False
+    _stats: dict[str, int] | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        """Record the absolute wall-clock deadline for this expansion."""
+        self.deadline = (
+            time.monotonic() + self.cpu_seconds if self.cpu_seconds > 0 else float("inf")
+        )
+
+    def expired(self) -> bool:
+        """Return whether the CPU budget has been exceeded or the expansion aborted."""
+        return self.aborted or time.monotonic() >= self.deadline
 
     def consume_expansion(self) -> bool:
-        """Consume one expansion slot, returning ``False`` once exhausted."""
+        """Consume one expansion slot, returning ``False`` once exhausted or expired."""
+        if self.expired():
+            self.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
+            return False
         if self.expansions >= self.max_expansions:
+            self.abort("template expansion limit exceeded", TRACKING_SCRIPT_ERRORS)
             return False
         self.expansions += 1
         return True
+
+    def abort(self, reason: str, category: str) -> None:
+        """Fail the expansion closed and mark ``category`` once."""
+        self.tracking.add(category)
+        if not self.aborted:
+            self.aborted = True
+            logger.warning("Template expansion aborted: %s", reason)
+
+    def note(self, category: str) -> None:
+        """Record a tracking category without aborting the expansion."""
+        self.tracking.add(category)
+
+    def stats(self) -> dict[str, int]:
+        """Return the request/page-scoped site statistics, computed once."""
+        if self._stats is None:
+            try:
+                self._stats = _site_stats()
+            except Exception:  # noqa: BLE001 - stats must never break a render
+                logger.exception("Could not compute mw.site.stats")
+                self._stats = {
+                    "pages": 0,
+                    "articles": 0,
+                    "edits": 0,
+                    "files": 0,
+                    "users": 0,
+                }
+        return self._stats
 
 
 def expand_templates(
@@ -56,23 +135,49 @@ def expand_templates(
 ) -> str:
     """Expand readable templates and parser functions in ``wikitext``.
 
-    Unknown, unreadable and cyclic template invocations are omitted. Parameters
-    support positional values, named values and defaults. Common parser functions
-    (``#if``, ``#ifeq``, ``#switch``, ``#expr``, ``#ifexist``) and magic words
-    (page/site names, counts) are evaluated; ``context_title`` supplies the page
-    title for page-dependent magic words.
+    A text-only wrapper around :func:`expand_templates_with_tracking` for renderers
+    that do not persist tracking categories. Unknown, unreadable and cyclic template
+    invocations are omitted. Parameters support positional values, named values and
+    defaults. Common parser functions and magic words are evaluated;
+    ``context_title`` supplies the page title for page-dependent magic words.
+    """
+    return expand_templates_with_tracking(
+        wikitext,
+        user=user,
+        max_depth=max_depth,
+        context_title=context_title,
+    ).text
+
+
+def expand_templates_with_tracking(
+    wikitext: str,
+    *,
+    user,
+    max_depth: int = 10,
+    context_title: str | None = None,
+) -> TemplateExpansion:
+    """Expand ``wikitext`` and report the tracking categories the result implies.
+
+    Template cycles and depth exhaustion mark ``Pages with template loops``; Lua
+    errors, a missing ``lupa`` runtime and CPU/instruction budget aborts mark
+    ``Pages with script errors``. A budget abort returns empty text so a runaway
+    module cannot emit partial output.
     """
     if max_depth < 1:
-        return wikitext
-    return _expand(
+        return TemplateExpansion(wikitext)
+    budget = _ExpansionBudget()
+    text = _expand(
         _strip_comments(wikitext),
         user=user,
         stack=frozenset(),
         depth=0,
         max_depth=min(max_depth, MAX_TEMPLATE_NESTING),
         context_title=context_title,
-        budget=_ExpansionBudget(),
+        budget=budget,
     )
+    if budget.aborted:
+        text = ""
+    return TemplateExpansion(text=text, tracking_categories=tuple(sorted(budget.tracking)))
 
 
 def _strip_comments(text: str) -> str:
@@ -158,6 +263,7 @@ def _expand(
 ) -> str:
     """Expand one level, recursively resolving nested template invocations."""
     if depth >= max_depth:
+        budget.note(TRACKING_TEMPLATE_LOOPS)
         return wikitext
 
     output: list[str] = []
@@ -165,6 +271,9 @@ def _expand(
     cursor = 0
     index = 0
     while index < len(wikitext) - 1:
+        if budget.expired():
+            budget.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
+            return ""
         if wikitext.startswith("{{{", index):
             parameter_end = _find_construct_end(wikitext, index, "parameter")
             if parameter_end is None:
@@ -183,9 +292,11 @@ def _expand(
         chunk = wikitext[cursor:index]
         output.append(chunk)
         output_len += len(chunk)
-        if output_len >= budget.max_chars or not budget.consume_expansion():
+        if output_len >= budget.max_chars:
             output.append(wikitext[index:])
             return "".join(output)[: budget.max_chars]
+        if not budget.consume_expansion():
+            return ""
         body = wikitext[index + 2 : invocation_end - 2]
         expanded_piece = _expand_invocation(
             body,
@@ -205,6 +316,8 @@ def _expand(
         output_len += len(expanded_piece)
         cursor = invocation_end
         index = invocation_end
+    if budget.aborted:
+        return ""
     tail = wikitext[cursor:]
     remaining = max(0, budget.max_chars - output_len)
     output.append(tail[:remaining])
@@ -337,12 +450,18 @@ def _transclude_template(
     parent_frame: LuaFrame | None,
 ) -> str:
     """Resolve, substitute and expand one template by title."""
+    if budget.expired():
+        budget.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
+        return ""
     try:
         resolution = resolve_title(title.strip(), TEMPLATE)
     except (InvalidTitle, PageNotFound, RedirectLoop):
         return ""
     page = resolution.page
-    if page.pk in stack or not can(user, "read", page):
+    if page.pk in stack:
+        budget.note(TRACKING_TEMPLATE_LOOPS)
+        return ""
+    if not can(user, "read", page):
         return ""
     revision = page.current_revision
     if revision is None:
@@ -433,6 +552,9 @@ def _invoke_module(
     frame: LuaFrame | None,
 ) -> str:
     """Execute ``#invoke`` through the sandboxed Lua runtime."""
+    if budget.expired():
+        budget.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
+        return ""
     _, separator, module_title = name.partition(":")
     module_title = module_title.strip()
     if not separator or not module_title or not arguments:
@@ -445,7 +567,10 @@ def _invoke_module(
     except (InvalidTitle, PageNotFound, RedirectLoop):
         return ""
     page = resolution.page
-    if page.pk in stack or not can(user, "read", page):
+    if page.pk in stack:
+        budget.note(TRACKING_TEMPLATE_LOOPS)
+        return ""
+    if not can(user, "read", page):
         return ""
     revision = page.current_revision
     if revision is None:
@@ -472,9 +597,12 @@ def _invoke_module(
             budget.lua = LuaModuleRuntime(
                 title_api=lambda text, namespace: _lua_title_api(user, text, namespace),
                 site_name=_sitename(),
+                stats=budget.stats(),
+                deadline=budget.deadline,
             )
         except LuaModuleError as exc:
             logger.warning("Lua runtime unavailable: %s", exc)
+            budget.note(TRACKING_SCRIPT_ERRORS)
             return ""
     runtime = budget.lua
     parent = frame
@@ -503,9 +631,20 @@ def _invoke_module(
         )
     except LuaModuleError as exc:
         logger.warning("Lua module failed: %s", exc)
+        if budget.expired():
+            budget.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
+        else:
+            budget.note(TRACKING_SCRIPT_ERRORS)
         return ""
     except Exception:  # noqa: BLE001 - never let a module break a page render
         logger.exception("Unexpected Lua module failure")
+        if budget.expired():
+            budget.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
+        else:
+            budget.note(TRACKING_SCRIPT_ERRORS)
+        return ""
+    if budget.expired():
+        budget.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
         return ""
     if budget.expansions >= budget.max_expansions:
         return result[: budget.max_chars]
@@ -667,6 +806,9 @@ def _expand_function(
     frame: LuaFrame | None = None,
 ) -> str:
     """Evaluate one parser function invocation lazily with bounded recursion depth."""
+    if budget.expired():
+        budget.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
+        return ""
 
     def eval_text(raw: str) -> str:
         return _expand(
@@ -906,6 +1048,38 @@ def _file_count() -> str:
     from apps.file.models import File
 
     return str(File.objects.filter(is_deleted=False).count())
+
+
+def _site_stats() -> dict[str, int]:
+    """Return the cheap aggregate counts backing ``mw.site.stats``.
+
+    Computed at most once per page expansion. When this runs inside a write
+    transaction (for example while a revision is being saved), the aggregates
+    include that transaction's uncommitted rows and are a best-effort snapshot
+    rather than a consistent read view; keep the queries aggregate-only so a render
+    never materializes page rows.
+    """
+    if connection.in_atomic_block:
+        logger.debug(
+            "Computing mw.site.stats inside a transaction; counts are a best-effort snapshot"
+        )
+    from apps.core.models.page import Page
+    from apps.core.models.revision import Revision
+    from apps.file.models import File
+    from apps.user.models import WikiUser
+
+    return {
+        "pages": Page.objects.filter(is_deleted=False).count(),
+        "articles": Page.objects.filter(
+            namespace=MAIN,
+            is_deleted=False,
+            is_suppressed=False,
+            redirect_target__isnull=True,
+        ).count(),
+        "edits": Revision.objects.filter(deleted=False).count(),
+        "files": File.objects.filter(is_deleted=False).count(),
+        "users": WikiUser.objects.filter(is_active=True, is_deleted=False).count(),
+    }
 
 
 def _split_magic_title(title: str | None) -> tuple[str, str]:

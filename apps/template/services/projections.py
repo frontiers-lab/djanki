@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -16,7 +18,54 @@ from apps.core.services.parser import parse_markdown_facts, parse_wikitext
 from apps.core.services.revisions import get_revision_state
 from apps.core.services.titles import resolve_title
 from apps.template.models import TemplateBinding
-from apps.template.services.transclusion import module_targets
+from apps.template.services.transclusion import (
+    expand_templates_with_tracking,
+    module_targets,
+)
+
+logger = logging.getLogger(__name__)
+
+
+def enrich_tracking_categories(
+    *,
+    page,
+    author,
+    properties: dict,
+    main_text: str,
+) -> dict:
+    """Return properties with server-managed tracking categories recomputed.
+
+    Runs before the revision is created, so a page that stops erroring loses its
+    tracking key on its next revision. Module pages hold Lua source and are skipped.
+    Expansion failures and budget aborts degrade to the existing properties rather
+    than failing an edit; the render path still fails closed independently.
+    """
+    from apps.core.namespaces import MODULE, namespace_name
+    from apps.core.services.content import copy_properties
+
+    if page is None or page.namespace == MODULE:
+        return properties
+    titles = properties.get("titles")
+    primary = titles.get("primary") if isinstance(titles, dict) else ""
+    if not isinstance(primary, str) or not primary.strip():
+        return properties
+    prefix = namespace_name(page.namespace)
+    context_title = f"{prefix}:{primary}" if prefix else primary
+    try:
+        result = expand_templates_with_tracking(
+            main_text,
+            user=author,
+            context_title=context_title,
+        )
+    except Exception:  # noqa: BLE001 - expansion must never block a page write
+        logger.exception("Tracking category expansion failed")
+        return properties
+    updated = copy_properties(properties)
+    if result.tracking_categories:
+        updated["tracking_categories"] = list(result.tracking_categories)
+    else:
+        updated.pop("tracking_categories", None)
+    return updated
 
 
 def _resolved_templates(revision: Revision) -> dict[int, tuple[str, str]]:

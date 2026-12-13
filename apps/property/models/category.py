@@ -27,6 +27,9 @@ class CategoryBinding(models.Model):
     #: Effective sort key: explicit key, else properties.default_sort_key, else the
     #: member page's primary title. Kept denormalized so category listings order in SQL.
     sort_key = models.CharField(max_length=255, blank=True, default="", db_index=True)
+    #: True for server-managed tracking categories (``Pages with script errors`` /
+    #: ``Pages with template loops``), which ordinary readers never see in footers.
+    is_tracking = models.BooleanField(default=False, db_index=True)
     created_revision = models.ForeignKey(
         "core.Revision",
         on_delete=models.PROTECT,

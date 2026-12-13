@@ -44,6 +44,7 @@ from apps.core.titles import normalize_title
 from apps.file.exceptions import FileConflict
 from apps.file.services.description import build_file_properties
 from apps.file.services.files import image_url_map, upload_file
+from apps.property.constants import system_hidden_category_keys
 from apps.property.selectors import (
     HIDDEN_CATEGORY_MAGIC_WORD,
     category_members,
@@ -703,9 +704,15 @@ def _category_rows_from_properties(properties: dict) -> list[dict[str, str]]:
 
 
 def _visible_category_rows(properties: dict) -> list[dict[str, str]]:
-    """Return category links for a page, omitting hidden categories."""
+    """Return category links for a page, omitting hidden and tracking categories.
+
+    Server-managed tracking categories live in a separate properties key, so they
+    are normally absent here already; the built-in hidden set also covers legacy
+    rows that listed one explicitly.
+    """
     rows = _category_rows_from_properties(properties)
     hidden = hidden_category_keys(row["normalized"] for row in rows)
+    hidden |= system_hidden_category_keys(row["normalized"] for row in rows)
     return [row for row in rows if row["normalized"] not in hidden]
 
 

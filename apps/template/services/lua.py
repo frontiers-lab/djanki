@@ -14,14 +14,23 @@ Module namespace can publish them.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from typing import Any
+
+from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
 MAX_LUA_MEMORY_BYTES = 64 * 1024 * 1024
 MAX_LUA_INSTRUCTIONS = 5_000_000
+
+RTL_LANGUAGE_CODES = frozenset(
+    {"ar", "arc", "ckb", "dv", "fa", "he", "khw", "ks", "ku", "ps", "sd", "ug", "ur", "yi"}
+)
+"""Language codes written right-to-left, used by ``mw.language.isRTL``."""
 
 try:  # pragma: no cover - exercised through the optional dependency
     from lupa import LuaError, LuaRuntime
@@ -132,8 +141,15 @@ class LuaModuleRuntime:
         *,
         title_api: Callable[[str, int | None], dict[str, Any] | None] | None = None,
         site_name: str = "",
+        stats: Mapping[str, int] | None = None,
+        deadline: float | None = None,
     ) -> None:
-        """Create the runtime, apply the sandbox and install the ``mw`` table."""
+        """Create the runtime, apply the sandbox and install the ``mw`` table.
+
+        ``stats`` backs ``mw.site.stats`` and is computed once per page expansion;
+        ``deadline`` is a ``time.monotonic()`` value checked by the Lua debug hook
+        so a runaway module cannot outlive the render budget.
+        """
         if LuaRuntime is None:
             raise LuaModuleError("The optional lupa dependency is not installed")
         self._runtime = LuaRuntime(
@@ -143,6 +159,8 @@ class LuaModuleRuntime:
         self._modules: dict[str, Any] = {}
         self._title_api = title_api
         self._site_name = site_name
+        self._stats = stats
+        self._deadline = deadline
         self._index_default = self._runtime.eval(
             "function(t) return setmetatable(t, {__index = function() return '' end}) end"
         )
@@ -174,19 +192,43 @@ class LuaModuleRuntime:
         globals_.unpack = globals_.table.unpack
 
     def _install_hooks(self) -> None:
-        """Install an instruction-count hook so runaway modules stop."""
+        """Install instruction and wall-clock hooks so runaway modules stop.
+
+        The wall-clock check calls back into Python every thousand instructions. The
+        ``pcall`` wrapper re-raises a deadline error after a caught hook failure, so a
+        module cannot swallow the abort in a loop.
+        """
+        globals_ = self._runtime.globals()
+        globals_["__djanki_instruction_limit"] = MAX_LUA_INSTRUCTIONS
+        globals_["__djanki_deadline_expired"] = self._deadline_expired
         try:
             self._runtime.execute(
                 "local steps = 0\n"
+                "local limit = __djanki_instruction_limit\n"
                 "debug.sethook(function()\n"
+                "  if __djanki_deadline_expired() then\n"
+                "    error('module CPU limit exceeded')\n"
+                "  end\n"
                 "  steps = steps + 1000\n"
-                f"  if steps > {MAX_LUA_INSTRUCTIONS} then\n"
+                "  if steps > limit then\n"
                 "    error('module instruction limit exceeded')\n"
                 "  end\n"
                 'end, "", 1000)\n'
+                "local raw_pcall = pcall\n"
+                "local unpack_fn = table.unpack or unpack\n"
+                "local function pack(...) return {n = select('#', ...), ...} end\n"
+                "pcall = function(f, ...)\n"
+                "  local result = pack(raw_pcall(f, ...))\n"
+                "  if __djanki_deadline_expired() then error('module CPU limit exceeded') end\n"
+                "  return unpack_fn(result, 1, result.n)\n"
+                "end\n"
             )
         except (LuaError, AttributeError):  # pragma: no cover - build dependent
             logger.debug("Lua runtime does not support instruction hooks")
+
+    def _deadline_expired(self) -> bool:
+        """Return whether the render's wall-clock deadline has passed."""
+        return self._deadline is not None and time.monotonic() >= self._deadline
 
     def _install_mw(self) -> None:
         """Expose the documented ``mw`` subset as real Lua tables."""
@@ -198,8 +240,8 @@ class LuaModuleRuntime:
                 "upper": lambda value: str(value).upper(),
                 "len": lambda value: len(str(value)),
                 "sub": _lua_text_sub,
-                "ucfirst": lambda value: str(value)[:1].upper() + str(value)[1:],
-                "lcfirst": lambda value: str(value)[:1].lower() + str(value)[1:],
+                "ucfirst": lambda value: _ucfirst(str(value)),
+                "lcfirst": lambda value: _lcfirst(str(value)),
                 "split": lambda value, separator: runtime.table_from(
                     str(value).split(str(separator))
                 ),
@@ -213,23 +255,52 @@ class LuaModuleRuntime:
                 "upper": lambda value: str(value).upper(),
             }
         )
-        site_api = runtime.table_from(
-            {
-                "siteName": self._site_name,
-                "currentVersion": "Djanki",
-            }
-        )
+        site_api: dict[str, Any] = {
+            "siteName": self._site_name,
+            "currentVersion": "Djanki",
+        }
+        if self._stats is not None:
+            site_api["stats"] = runtime.table_from(
+                {
+                    "pages": int(self._stats.get("pages", 0)),
+                    "articles": int(self._stats.get("articles", 0)),
+                    "edits": int(self._stats.get("edits", 0)),
+                    "files": int(self._stats.get("files", 0)),
+                    "users": int(self._stats.get("users", 0)),
+                }
+            )
         mw = runtime.table_from(
             {
                 "text": text_api,
                 "ustring": ustring_api,
-                "site": site_api,
+                "site": runtime.table_from(site_api),
                 "log": lambda *values: logger.info("Lua: %s", " ".join(map(str, values))),
                 "logObject": lambda value: logger.info("Lua: %r", value),
                 "title": runtime.table_from({"new": self._title_new}),
             }
         )
         runtime.globals().mw = mw
+        self._install_language(globals_=runtime.globals())
+
+    def _install_language(self, *, globals_: Any) -> None:
+        """Expose the documented ``mw.language`` subset.
+
+        The table and language objects are built by a pure-Lua prelude; the language
+        rules themselves live in Python helpers so they can share ``settings`` and
+        Unicode behaviour with the rest of the server.
+        """
+        helpers = {
+            "__djanki_content_language": _content_language_code,
+            "__djanki_language_is_rtl": _language_is_rtl,
+            "__djanki_language_dir": _language_dir,
+            "__djanki_language_format_num": _language_format_num,
+            "__djanki_language_plural": _language_plural,
+            "__djanki_language_ucfirst": _language_ucfirst,
+            "__djanki_language_lcfirst": _language_lcfirst,
+        }
+        for name, helper in helpers.items():
+            globals_[name] = helper
+        self._runtime.execute(_LANGUAGE_PRELUDE)
 
     def _title_new(self, text: Any, namespace: Any = None) -> Any:
         """Implement ``mw.title.new`` using the caller-supplied title resolver."""
@@ -316,3 +387,143 @@ def _lua_text_sub(value: Any, start: Any, length: Any = None) -> str:
     if count < 0:
         return text[first : len(text) + count]
     return text[first : first + count]
+
+
+_LANGUAGE_PRELUDE = """
+local contentLanguageCode = __djanki_content_language()
+
+local language = {}
+
+local function makeLanguage(code)
+  local object = {code = code or contentLanguageCode}
+  function object:getCode() return self.code end
+  function object:isRTL() return __djanki_language_is_rtl(self.code) end
+  function object:getDir() return __djanki_language_dir(self.code) end
+  function object:formatNum(value, nocommafy)
+    return __djanki_language_format_num(self.code, value, nocommafy)
+  end
+  function object:plural(number, ...)
+    return __djanki_language_plural(self.code, number, ...)
+  end
+  function object:ucfirst(value) return __djanki_language_ucfirst(self.code, value) end
+  function object:lcfirst(value) return __djanki_language_lcfirst(self.code, value) end
+  return object
+end
+
+language.getContentLanguage = function() return makeLanguage(contentLanguageCode) end
+language.new = function(code) return makeLanguage(code) end
+language.getLanguage = function(code) return makeLanguage(code) end
+language.isRTL = function(code)
+  return __djanki_language_is_rtl(code or contentLanguageCode)
+end
+language.getDir = function(code)
+  return __djanki_language_dir(code or contentLanguageCode)
+end
+language.formatNum = function(value, nocommafy)
+  return __djanki_language_format_num(contentLanguageCode, value, nocommafy)
+end
+language.plural = function(number, ...)
+  return __djanki_language_plural(contentLanguageCode, number, ...)
+end
+language.ucfirst = function(value)
+  return __djanki_language_ucfirst(contentLanguageCode, value)
+end
+language.lcfirst = function(value)
+  return __djanki_language_lcfirst(contentLanguageCode, value)
+end
+
+mw.language = language
+"""
+"""Pure-Lua table for ``mw.language``; Python helpers implement the rules."""
+
+
+def _content_language_code() -> str:
+    """Return ``settings.LANGUAGE_CODE`` or ``en`` outside a configured project."""
+    try:
+        code = getattr(settings, "LANGUAGE_CODE", "") or "en"
+    except Exception:  # noqa: BLE001 - settings may be unconfigured in isolated tests
+        code = "en"
+    return str(code)
+
+
+def _base_language_code(code: Any) -> str:
+    """Return the primary subtag of a language code, lower-cased (``zh-hans`` → ``zh``)."""
+    value = str(code or "").strip().lower().replace("_", "-")
+    return value.split("-")[0]
+
+
+def _language_is_rtl(code: Any) -> bool:
+    """Return whether ``code`` is a right-to-left language."""
+    return _base_language_code(code) in RTL_LANGUAGE_CODES
+
+
+def _language_dir(code: Any) -> str:
+    """Return ``rtl`` or ``ltr`` for ``code``."""
+    return "rtl" if _language_is_rtl(code) else "ltr"
+
+
+def _ucfirst(value: str) -> str:
+    """Upper-case the first character without touching the rest."""
+    return value[:1].upper() + value[1:]
+
+
+def _lcfirst(value: str) -> str:
+    """Lower-case the first character without touching the rest."""
+    return value[:1].lower() + value[1:]
+
+
+def _language_format_num(code: Any, value: Any, nocommafy: Any = False) -> str:
+    """Group the integer part of ``value`` with thousands separators.
+
+    ``nocommafy`` suppresses grouping, matching Scribunto's ``formatNum``. The
+    language code is accepted for API compatibility; all supported languages use
+    Western digits and comma grouping.
+    """
+    del code
+    if isinstance(value, bool):
+        value = int(value)
+    try:
+        number = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        return str(value)
+    if nocommafy in (True, 1, "1", "true", "yes"):
+        return format(number, "f")
+    if number == number.to_integral_value():
+        return f"{int(number):,}"
+    return format(number, ",f")
+
+
+def _language_plural(code: Any, number: Any, *forms: Any) -> str:
+    """Choose a plural form for English, Chinese and simple one-form languages.
+
+    Forms are positional: ``plural(n, "one", "other")``. A single table argument is
+    also accepted. Chinese, Japanese, Korean, Vietnamese, Thai, Indonesian, Malay
+    and Turkish always use the first form; other languages use the first form when
+    ``n == 1`` and the second otherwise.
+    """
+    if len(forms) == 1 and not isinstance(forms[0], (str, bytes)):
+        forms = tuple(_string_list(forms[0]))
+    choices = [str(form) for form in forms]
+    if not choices:
+        return ""
+    try:
+        count = float(number)
+    except (TypeError, ValueError):
+        count = 0.0
+    if _base_language_code(code) in {"zh", "ja", "ko", "vi", "th", "id", "ms", "tr"}:
+        return choices[0]
+    if count == 1 or len(choices) == 1:
+        return choices[0]
+    return choices[1]
+
+
+def _language_ucfirst(code: Any, value: Any) -> str:
+    """Upper-case the first character of ``value``."""
+    del code
+    return _ucfirst(str(value))
+
+
+def _language_lcfirst(code: Any, value: Any) -> str:
+    """Lower-case the first character of ``value``."""
+    del code
+    return _lcfirst(str(value))

@@ -1126,3 +1126,125 @@ def test_create_page_defaults_to_markdown_and_mediawiki_creates_wikitext(api_cli
     )
     page_payload = page.data["query"]["pages"][str(compat.data["edit"]["pageid"])]
     assert "== H ==" in page_payload["revisions"][0]["*"]
+
+
+def test_mediawiki_tracking_categories_are_hidden_from_readers(user, api_client):
+    """prop=categories hides server tracking rows from readers but flags them for staff."""
+    from django.contrib.auth.models import Group
+    from rest_framework.test import APIClient
+
+    from tests.factories import make_user
+
+    create_page(
+        title="API Tracking Boom",
+        namespace=828,
+        main_content="local p = {}\nfunction p.run(frame) error('boom') end\nreturn p\n",
+        author=user,
+    )
+    tracked = create_page(
+        title="Tracked API Page",
+        main_content="{{#invoke:API Tracking Boom|run}}",
+        author=user,
+    ).value
+
+    reader = make_user(username="tracking-reader")
+    reader.groups.add(Group.objects.get(name="user"))
+    reader_client = APIClient()
+    reader_client.force_authenticate(reader)
+    params = {"action": "query", "title": "Tracked API Page", "prop": "categories"}
+
+    hidden = reader_client.get("/api.php", params)
+    assert hidden.status_code == 200
+    assert hidden.data["query"]["pages"][str(tracked.pk)]["categories"] == []
+
+    requested = reader_client.get("/api.php", {**params, "clshow": "hidden"})
+    assert requested.status_code == 200
+    assert requested.data["query"]["pages"][str(tracked.pk)]["categories"] == [
+        {
+            "ns": 14,
+            "title": "Category:Pages with script errors",
+            "sortkey": "Tracked API Page",
+            "hidden": "",
+        }
+    ]
+
+    privileged = api_client.get("/api.php", params)
+    assert privileged.status_code == 200
+    assert privileged.data["query"]["pages"][str(tracked.pk)]["categories"] == [
+        {
+            "ns": 14,
+            "title": "Category:Pages with script errors",
+            "sortkey": "Tracked API Page",
+            "hidden": "",
+        }
+    ]
+
+
+def test_mediawiki_prop_categories_hides_tracking_rows_in_ordinary_output(user, api_client):
+    """An ordinary, non-tracking category listing is unchanged by tracking support."""
+    page = create_page(
+        title="Ordinary Categorized",
+        main_content="Clean",
+        author=user,
+        properties={
+            "schema": 1,
+            "titles": {"primary": "Ordinary Categorized", "aliases": []},
+            "categories": ["Category:Ordinary"],
+        },
+    ).value
+
+    response = api_client.get(
+        "/api.php",
+        {"action": "query", "title": "Ordinary Categorized", "prop": "categories"},
+    )
+
+    assert response.status_code == 200
+    assert response.data["query"]["pages"][str(page.pk)]["categories"] == [
+        {"ns": 14, "title": "Category:Ordinary", "sortkey": "Ordinary Categorized"}
+    ]
+
+
+def test_mediawiki_explicit_tracking_category_is_hidden_from_readers(user):
+    """An editor-supplied tracking title is still treated as system-hidden."""
+    from django.contrib.auth.models import Group
+    from rest_framework.test import APIClient
+
+    from tests.factories import make_user
+
+    create_page(
+        title="Explicit Tracking API",
+        main_content="Clean",
+        author=user,
+        properties={
+            "schema": 1,
+            "titles": {"primary": "Explicit Tracking API", "aliases": []},
+            "categories": ["Category:Pages with template loops"],
+        },
+    )
+
+    reader = make_user(username="explicit-tracking-reader")
+    reader.groups.add(Group.objects.get(name="user"))
+    reader_client = APIClient()
+    reader_client.force_authenticate(reader)
+    params = {
+        "action": "query",
+        "title": "Explicit Tracking API",
+        "prop": "categories",
+    }
+
+    hidden = reader_client.get("/api.php", params)
+    assert hidden.status_code == 200
+    hidden_rows = next(iter(hidden.data["query"]["pages"].values()))
+    assert hidden_rows["categories"] == []
+
+    requested = reader_client.get("/api.php", {**params, "clshow": "hidden"})
+    assert requested.status_code == 200
+    rows = next(iter(requested.data["query"]["pages"].values()))["categories"]
+    assert rows == [
+        {
+            "ns": 14,
+            "title": "Category:Pages with template loops",
+            "sortkey": "Explicit Tracking API",
+            "hidden": "",
+        }
+    ]

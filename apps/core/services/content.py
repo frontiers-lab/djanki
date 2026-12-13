@@ -92,6 +92,10 @@ def validate_properties(value) -> dict:
     if value.get("schema") != 1:
         raise ContentValidationError("Unsupported properties schema")
 
+    # Server-managed: template expansion writes these after client validation, so a
+    # client can neither add nor remove tracking categories by editing properties.
+    value.pop("tracking_categories", None)
+
     titles = value.get("titles")
     if not isinstance(titles, dict):
         raise ContentValidationError("properties.titles must be an object")
