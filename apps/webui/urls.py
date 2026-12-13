@@ -57,6 +57,7 @@ from apps.webui.views.special import (
     special_nuke_view,
     special_page_info_view,
     special_random_view,
+    special_replace_text_view,
     special_statistics_view,
     special_version_view,
 )
@@ -167,6 +168,11 @@ urlpatterns = [
         "special/interwiki/",
         special_interwiki_view,
         name="wiki-special-interwiki",
+    ),
+    path(
+        "special/replace-text/",
+        special_replace_text_view,
+        name="wiki-special-replace-text",
     ),
     path("special/<slug:listing>/", special_listing_view, name="wiki-special-listing"),
     path("r/<str:lookup>", revision_view, name="wiki-revision"),

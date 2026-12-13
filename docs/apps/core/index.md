@@ -45,6 +45,7 @@ properties JSON.
 | `services/revisions.py` | `create_revision`, `get_revision_state`, `resolve_revision`, `edit_conflict` |
 | `services/pages.py` | `create_page`, `edit_page`, `delete_page`, `restore_page`, `suppress_revision` |
 | `services/nuke.py` | `nuke_preview`, `nuke_delete` — case-insensitive title-prefix mass deletion (ADR 0043) |
+| `services/replace_text.py` | `preview_text`, `apply_replacements`, `replace_text` — bounded literal/regex replacement across current page text (ADR 0066) |
 | `services/protection.py` | `protect_page` (re-exported from `services.pages` for compatibility) |
 | `services/titles.py` | `sync_title_bindings`, `resolve_title`, `rebuild_title_bindings` |
 | `services/links.py` | `sync_link_bindings`, `rebuild_link_bindings` |
@@ -227,6 +228,34 @@ successful deletions stay committed. Every page writes its ordinary
 `page.deleted` row, and a successful batch also writes one `page.nuked`
 operation-log summary with counts and the prefix (no titles or ids, so readers
 without the deleted-content right cannot learn what was removed).
+
+## ReplaceText-style bulk replacement
+
+`services/replace_text.py` implements MediaWiki ReplaceText-style bulk editing
+(ADR 0066). `preview_text()` scans the current revision's `main` slot of every live
+page, optionally filtered by namespace or active category membership, and returns
+one item per matching page with the occurrence count and an 80-character context
+excerpt. Matching is literal (with the search escaped, so metacharacters are not
+special) or a Python regular expression, and case-insensitive unless "match case"
+is requested. The replacement is verbatim in literal mode and a Python replacement
+template (`\1`, `\g<name>`) in regex mode.
+
+A run inspects at most 500 pages (default 100), accepts at most 500 search
+characters and 1,000 replacement characters, and refuses to rewrite a page with
+more than 1,000 matches (`skip_reason="too_many_matches"`). `preview_text()` and
+`apply_replacements()` require `core.edit_page`; each page is checked with
+`can(..., "edit")` and `can_reuse_current_content()`, so a protected, suppressed or
+blocked page is reported with `replaceable=False` and `skip_reason="permission"`
+instead of being attempted. The preview never writes.
+
+`apply_replacements()` reloads each selected page and calls `edit_page()` once per
+page with the previewed revision id as `base_revid`, the supplied summary, optional
+minor flag and change tags. A page that changed after the preview fails with the
+standard `edit_conflict`; every page keeps its own transaction, so expected
+failures are isolated while successful edits stay committed. Each page writes its
+ordinary `page.edited` operation-log row. `replace_text()` is a convenience wrapper
+that previews and immediately applies. The browser surface is described in the
+Web UI docs; there is no REST endpoint yet.
 
 ## XML export and import
 
@@ -466,6 +495,9 @@ titles/aliases and release history, moves/redirects/swaps, delete/restore, struc
 protection and expiry, blocked editors, rebuild idempotency, change tags
 (application, permission denial, inactive/unknown rollback and operation-log
 details), and MediaWiki-style rollback (single/contiguous runs, protection, blocks,
-deleted pages, bot flag, tag/log/hook output and query budget). Paragraph machinery
+deleted pages, bot flag, tag/log/hook output and query budget). Bulk text
+replacement (literal/regex matching, case sensitivity, namespace/category filters,
+dry runs, per-page isolation and `base_revid` conflicts) is covered by
+`test_replace_text.py`. Paragraph machinery
 is covered by `test_paragraph_merge.py` (segmentation + diff3), `test_paragraph_locks.py`
 (lock lifecycle) and `test_merge_edits.py` (submission, review, application).

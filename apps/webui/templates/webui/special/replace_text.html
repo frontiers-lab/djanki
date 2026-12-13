@@ -1,0 +1,206 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Replace text" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "Replace text" %}</h1>
+    <p class="doc-subtitle">{% ui "Find and replace text across the current revision of many pages." %}</p>
+  </header>
+
+  <form class="toolbar" method="post">
+    {% csrf_token %}
+    <div class="toolbar__row">
+      <div class="field">
+        <label class="field__label" for="{{ form.search.id_for_label }}">{{ form.search.label }}</label>
+        {{ form.search }}
+        {{ form.search.errors }}
+      </div>
+      <div class="field">
+        <label class="field__label" for="{{ form.replacement.id_for_label }}">{{ form.replacement.label }}</label>
+        {{ form.replacement }}
+        {{ form.replacement.errors }}
+      </div>
+    </div>
+    <div class="toolbar__row">
+      <div class="field">
+        <label class="field__label" for="{{ form.namespace.id_for_label }}">{{ form.namespace.label }}</label>
+        {{ form.namespace }}
+        {{ form.namespace.errors }}
+      </div>
+      <div class="field">
+        <label class="field__label" for="{{ form.category.id_for_label }}">{{ form.category.label }}</label>
+        {{ form.category }}
+        {{ form.category.errors }}
+        <p class="field__help">{{ form.category.help_text }}</p>
+      </div>
+      <div class="field">
+        <label class="field__label" for="{{ form.limit.id_for_label }}">{{ form.limit.label }}</label>
+        {{ form.limit }}
+        {{ form.limit.errors }}
+        <p class="field__help">{{ form.limit.help_text }}</p>
+      </div>
+    </div>
+    <div class="toolbar__row">
+      <div class="field">
+        <label class="checkbox">
+          {{ form.regex }}
+          {{ form.regex.label }}
+        </label>
+        <p class="field__help">{{ form.regex.help_text }}</p>
+      </div>
+      <div class="field">
+        <label class="checkbox">
+          {{ form.case_sensitive }}
+          {{ form.case_sensitive.label }}
+        </label>
+      </div>
+      <div class="field">
+        <label class="checkbox">
+          {{ form.minor }}
+          {{ form.minor.label }}
+        </label>
+      </div>
+      <div class="field">
+        <label class="checkbox">
+          {{ form.dry_run }}
+          {{ form.dry_run.label }}
+        </label>
+        <p class="field__help">{{ form.dry_run.help_text }}</p>
+      </div>
+    </div>
+    <div class="toolbar__row">
+      <div class="field">
+        <label class="field__label" for="{{ form.summary.id_for_label }}">{{ form.summary.label }}</label>
+        {{ form.summary }}
+        {{ form.summary.errors }}
+      </div>
+      <div class="field">
+        <label class="field__label" for="{{ form.tags.id_for_label }}">{{ form.tags.label }}</label>
+        {{ form.tags }}
+        {{ form.tags.errors }}
+        <p class="field__help">{{ form.tags.help_text }}</p>
+      </div>
+    </div>
+    {% if form.non_field_errors %}
+      <div class="notice notice--danger" role="alert">
+        <span class="notice__icon" aria-hidden="true">{% icon "x-circle" %}</span>
+        <span class="notice__text">{{ form.non_field_errors }}</span>
+      </div>
+    {% endif %}
+    <button class="button button--primary" type="submit">{% icon "edit" %}{% ui "Run" %}</button>
+  </form>
+
+  {% if preview %}
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">{% ui "Preview" %}</h2>
+      </div>
+      <div class="card__body">
+        <dl class="facts">
+          <dt>{% ui "Matched pages" %}</dt><dd>{{ preview.matches|length }}</dd>
+          <dt>{% ui "Replaceable" %}</dt><dd>{{ preview.replaceable_count }}</dd>
+          <dt>{% ui "Occurrences" %}</dt><dd>{{ preview.match_count }}</dd>
+        </dl>
+        {% if preview.truncated %}
+          <p class="muted">{% ui "The page limit was reached; narrow the filters or raise the limit to see more pages." %}</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <div class="table-card">
+      <div class="table-wrap">
+        <table class="table table--responsive">
+          <thead>
+            <tr>
+              <th scope="col">{% ui "Page" %}</th>
+              <th scope="col">{% ui "Namespace" %}</th>
+              <th scope="col">{% ui "Matches" %}</th>
+              <th scope="col">{% ui "Context" %}</th>
+              <th scope="col">{% ui "Status" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in preview.matches %}
+              <tr>
+                <td data-label="{% ui 'Page' %}">{{ item.title }}</td>
+                <td data-label="{% ui 'Namespace' %}">{{ item.namespace }}</td>
+                <td data-label="{% ui 'Matches' %}">{{ item.match_count }}</td>
+                <td data-label="{% ui 'Context' %}"><code>{{ item.context }}</code></td>
+                <td data-label="{% ui 'Status' %}">
+                  {% if item.replaceable %}
+                    <span class="chip chip--success">{% ui "Ready" %}</span>
+                  {% else %}
+                    <span class="faint"><code>{{ item.skip_reason }}</code></span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="5"><span class="faint">{% ui "No pages match this search." %}</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if result %}
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">{% ui "Replace result" %}</h2>
+      </div>
+      <div class="card__body">
+        <dl class="facts">
+          <dt>{% ui "Updated" %}</dt><dd>{{ result.updated_count }}</dd>
+          <dt>{% ui "Skipped" %}</dt><dd>{{ result.skipped_count }}</dd>
+          <dt>{% ui "Failed" %}</dt><dd>{{ result.failed_count }}</dd>
+          <dt>{% ui "Occurrences" %}</dt><dd>{{ result.match_count }}</dd>
+        </dl>
+      </div>
+    </section>
+
+    <div class="table-card">
+      <div class="table-wrap">
+        <table class="table table--responsive">
+          <thead>
+            <tr>
+              <th scope="col">{% ui "Page" %}</th>
+              <th scope="col">{% ui "Namespace" %}</th>
+              <th scope="col">{% ui "Status" %}</th>
+              <th scope="col">{% ui "Matches" %}</th>
+              <th scope="col">{% ui "Revision" %}</th>
+              <th scope="col">{% ui "Details" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in result.outcomes %}
+              <tr>
+                <td data-label="{% ui 'Page' %}">{{ item.title }}</td>
+                <td data-label="{% ui 'Namespace' %}">{{ item.namespace }}</td>
+                <td data-label="{% ui 'Status' %}">
+                  {% if item.status == "updated" %}
+                    <span class="chip chip--success">{% ui "Updated" %}</span>
+                  {% elif item.status == "skipped" %}
+                    <span class="chip">{% ui "Skipped" %}</span>
+                  {% else %}
+                    <span class="chip chip--danger">{% ui "Failed" %}</span>
+                  {% endif %}
+                </td>
+                <td data-label="{% ui 'Matches' %}">{{ item.match_count }}</td>
+                <td data-label="{% ui 'Revision' %}">{{ item.revision_id|default:"—" }}</td>
+                <td data-label="{% ui 'Details' %}">{{ item.message|default:"—" }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="6"><span class="faint">{% ui "No pages were selected." %}</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}
