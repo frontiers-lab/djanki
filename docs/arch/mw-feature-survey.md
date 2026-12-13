@@ -1,285 +1,501 @@
 # MediaWiki feature survey and Djanki gap analysis
 
-Date: 2026-12-06
+Date: 2026-12-13
 Status: living document
-Sources: MediaWiki.org help pages (`Help:Recent changes`, `Help:Preferences`,
-`Help:User rights`, `Help:Blocking users`, `Help:Watchlist`, `Help:Reset password`,
-`Help:Email confirmation`, `Manual:Autoconfirmed`), the MediaWiki API documentation,
-and an audit of this repository at `b38f5e8`.
+Baseline: `2bf3281` (`main`)
+Sources: MediaWiki.org manual and API documentation, and an audit of this repository.
+The MediaWiki.org pages could not be fetched from the audit environment; their
+content is represented from the previously recorded survey and the manual's
+stable feature set.
 
-This survey is the input to the user and user-rights module. It records the whole
-MediaWiki feature surface we compared against, marks what Djanki already does, and
-states what is still missing. It is deliberately broader than the module itself: the
-last section turns the gap list into priorities, and a feature is not "done" merely
-because the module below implements a related piece.
+This document records the MediaWiki feature surface, what Djanki implements and
+what remains missing. Earlier revisions tracked a "before/after module" rollout;
+that history now lives in [the ADRs](decisions/index.md) (0019–0037), so every
+row below describes the current tree.
 
 Legend:
 
 - **Implemented** — present and exercised by tests.
 - **Partial** — a working subset exists; the missing part is named.
 - **Gap** — absent.
-- **Out of scope** — needs a subsystem Djanki intentionally does not have.
+- **Out of scope** — needs a subsystem Djanki deliberately does not have.
+
+## 0. Summary: what is still missing
+
+Highest-value gaps, in rough priority order. The detailed evidence is in the
+sections below.
+
+1. **Browser administration actions.** Delete, undelete, protect, revision
+   suppression/delete and merge-history have services and (mostly) API routes but
+   no browser UI. File pages also lack version history, "upload a new version",
+   delete/protect and usage lists.
+2. **Action-API fidelity.** The adapter implements 16 actions and a small query
+   subset. It lacks `formatversion`, `maxlag`, `assert`, `meta=tokens`, `generator`,
+   `titles=`/`pageids=`/`revids=`, multi-module composition, XML/PHP formats and
+   MediaWiki's error envelope, and several entire modules (`compare`,
+   `expandtemplates`, `purge`, `opensearch`, `feedwatchlist`, `revisiondelete`,
+   `import`, `mergehistory`, `filerevert`, `imagerotate`, login family).
+3. **Parser and renderer coverage.** No `<ref>`/footnotes, `<nowiki>`/`<pre>`,
+   math, galleries, `<hr>`, blockquotes, raw HTML, heading anchors/TOC, section
+   transclusion or table `rowspan`/`colspan`/`style`; image sizing is `NNpx` only;
+   red links and the pipe trick are absent.
+4. **Search.** No did-you-mean, phrase/boolean/fuzzy/wildcard operators, namespace
+   filter in the search UI, highlighting markup, ranking profiles, `opensearch`, or
+   history/file indexing.
+5. **Files and media.** No server-side thumbnail generation/resizing, EXIF or
+   dimensions, galleries, audio/video playback, chunked/stash upload, upload by
+   URL, file revert/image rotation, or file-deletion UI.
+6. **Recent changes and watchlist.** No grouped-by-page view, live updates, saved
+   filter bookmarks, highlighting rules, `from`/`to`, `subpageof`,
+   `hidecategorization`, `$wgRCMaxAge`, raw watchlist editing, watchlist expiry,
+   watchlist feed, or watchlist "changes since last visit".
+7. **Missing special pages.** Around 30 core pages have no Djanki equivalent,
+   including Export/Import, MergeHistory, PrefixIndex, RandomInCategory,
+   TrackingCategories, UnpatrolledPages, UploadStash, ApiHelp and DeadendPages.
+8. **Platform services.** No job queue, parser cache, object cache, interwiki map,
+   CAPTCHA, per-action rate limits, AbuseFilter, CheckUser, 2FA, OAuth provider,
+   CentralAuth, Echo/thanks, gadgets, VisualEditor/Parsoid, Wikidata or Translate.
+9. **Smaller parity items.** User rename, watcher counts, per-row history byte
+   sizes, contributions month/top filters, `$wgRateLimits`, friendlier permission
+   errors, subsequent-IP autoblocks, interlanguage links, editable sidebar, plural
+   override syntax, RTL and alternate skins.
 
 ## 1. Reading, editing and content
 
 | Area | MediaWiki behaviour | Djanki status |
 | --- | --- | --- |
-| Page views | Namespaces, talk pages, redirects, section anchors, printable view | **Implemented** for read/render/redirects; printable view is a **Gap** |
-| Editing | Wikitext, edit summary, minor flag, preview, show changes, section editing | **Implemented** for separate content and property editors (aliases, categories, infobox rows), summary and minor; preview/show-changes and section editing are **Gaps** |
+| Namespaces | Standard namespaces, talk namespaces, aliases, custom namespaces | **Implemented** for 18 built-in namespaces (including Module 828) and `DJANKI_NAMESPACES` overrides; namespace **aliases** are a **Gap** (localized names are possible only through the config override) |
+| Talk pages | Article/user/project talk namespaces, signatures, discussion flow | Talk namespaces are ordinary editable pages and user-talk links exist; Flow/StructuredDiscussions is **out of scope** |
+| Redirects | Redirect pages, redirect-to-section, category redirects, double/broken redirects | Redirects, canonical aliases, move-created redirects, double/broken listings and file-page redirect chains are **implemented**; redirect-to-section and category redirects are **Gaps** |
+| Page views | Namespaces, section anchors, printable view, `action=render` | Read/render/redirect/permalink/`?oldid=` are **Implemented**; heading anchors, TOC and a dedicated printable view are **Gaps** (a print stylesheet exists) |
+| Editing | Wikitext, summary, minor flag, preview, show changes, section editing, edit notices | Main-slot editor with summary, minor, tags and server-rendered preview is **Implemented**; show-changes, section editing and edit notices/preload are **Gaps** |
+| Edit conflicts | Three-way merge UI, section-level conflict | `base_revid` conflicts with draft preservation are **Implemented**; a whole-page wikitext diff3 UI is a **Gap**; paragraph-level three-way merge with per-paragraph proposals is **implemented** as a Djanki-specific alternative |
+| History | Per-page history, byte sizes, tags, patrol markers, revision deletion | History with permalinks, tags, patrol/suppression chips and rollback is **Implemented**; per-row byte sizes, `cur`/`prev` pairs, date grouping and mass compare are **Gaps**; revision suppression exists only as a service flag (see below) |
+| Diffs | Wikitext diff, rendered diff, mobile diff | Unified text diffs and semantic property diffs are **Implemented**; rendered diff and mobile diff are **Gaps** |
+| Revision deletion | Per-field revision delete (content/comment/user), restore, log | A revision-level `suppressed` flag and `suppress_revision()` service exist, but there is no per-field revision delete, no REST/MediaWiki/UI surface, and page-level `is_suppressed` is never written — **Partial/Gap** |
+| Page props | `__NOINDEX__`, `__NOTOC__`, display title, default sort, page props API | `DISPLAYTITLE`/`DEFAULTSORT` are swallowed without projection, and there is no page-props table/API — **Gap** |
+| Content models | Wikitext, CSS, JS, JSON, Scribunto modules | Main slot supports markdown/wikitext/text; additional named slots accept any model, but CSS/JS/JSON are not editable page models and Lua modules are ordinary textual pages rather than a distinct `Scribunto` model — **Partial** |
 | Markdown | Not native in MediaWiki | **Implemented** as Djanki's default content model (ADR 0015) |
-| Edit conflicts | Three-way merge UI, section-level conflict | **Partial**: `base_revid` conflicts and paragraph merge proposals exist; wikitext three-way merge UI is a **Gap** |
-| History | Per-page history, byte sizes, tags, patrol markers, revision deletion | **Partial**: history, diffs and suppression exist; patrol markers and per-row byte sizes are **Gaps** |
-| Diffs | Wikitext diff, rendered diff, mobile diff | **Partial**: unified text and semantic property diffs; rendered diff is a **Gap** |
-| Categories | Category pages, sort keys, hidden categories, tracking categories | **Partial**: category projection, browser membership editing, subcategory listings, rename handling, member/history APIs, effective sort keys, `__HIDDENCAT__` and hidden script-error/template-loop tracking categories |
-| Templates | Transclusion, parameters, parser functions, Lua | **Partial**: bounded transclusion, include directives, nested parameter defaults, core parser functions, sandboxed Lua modules (`#invoke`), `mw.language`, `mw.site.stats` and a per-render CPU budget; `mw.html` and full parser parity are **Gaps** |
-| Files | Upload, description pages, licenses, categories, image maps, thumbnails, file history, usage | **Implemented** for storage, metadata, revisions, usage, thumbnails, description pages and file categories; non-numeric image sizing is a **Gap** |
-| Search | Full-text search, namespace filters, did-you-mean, prefix search | **Partial**: revision-synced search, prefix search and namespace-aware results; suggestions are a **Gap** |
-| Interlanguage links | Language links and language selector | **Gap** (interface language switching exists) |
-| Interface messages | `MediaWiki:` namespace, `editinterface`, language subpages, `Common.css`/`Common.js` | **Implemented** (ADR 0019); Sidebar/gadgets and plural override syntax are **Gaps** |
-| Extensions and hooks | `$wgHooks`/HookContainer, extension registration | **Implemented** as in-process typed action/filter contracts and a plugin host (ADR 0020); out-of-process extensions are **Out of scope** |
-| Page assessment / flagged revisions | Pending changes, stable versions | **Out of scope** (needs a review-queue subsystem) |
+| Category pages | Category pages, hidden/tracking categories, sort keys, intersection | Projection, sort keys, hidden/tracking categories, member editing, subcategory listings and moves are **Implemented**; category redirects, intersection and RC category-change rows are **Gaps** |
+| Files | Upload, description pages, thumbnails, history, usage | **Partial**; see §5 |
+| Search | Full-text, suggestions, namespace filters, prefix search | **Partial**; see §6 |
+| Interlanguage links | Language links and language selector | **Gap** (interface-language switching exists) |
+| Interwiki links | Interwiki prefixes and maps | **Gap** |
+| Interface messages | `MediaWiki:` namespace, `editinterface`, language subpages, Common CSS/JS | **Implemented** (ADR 0019); `MediaWiki:Sidebar`, gadgets and plural override syntax are **Gaps** |
+| Magic words / behaviour switches | Full magic-word and `__TOC__`/`__NOEDITSECTION__` set | A 14-word subset is **implemented**; the rest is a **Gap** (see §4) |
+| Extensions and hooks | `$wgHooks`/HookContainer, extension registration | In-process typed action/filter contracts and a plugin host are **Implemented** (ADR 0020); out-of-process extensions are **out of scope** |
+| Page assessment / flagged revisions | Pending changes, stable versions | **Out of scope** (needs a review queue) |
+| Visual editor | VisualEditor/Parsoid | **Out of scope** |
+| Structured discussion | Flow | **Out of scope** |
 
 ## 2. Page management
 
 | Feature | MediaWiki | Djanki |
 | --- | --- | --- |
-| Move/rename | Move with redirect, suppress redirect, swap | **Implemented** (`move_page`) |
-| Delete/undelete | Soft delete, revision restore, reason | **Implemented** |
-| Protect/unprotect | Edit/move/create cascading protection, expiry, log | **Implemented**; expiry notifications are a **Gap** |
-| Revision suppression | Hide revisions and log entries from readers | **Implemented** (`suppress_revision`) |
+| Move/rename | Move with redirect, suppress redirect, swap, move talk/subpages | **Implemented** for rename, optional redirect, suppress-redirect and swap at the service/API level; the browser does not expose swap, and moving talk/subpages together is a **Gap** |
+| Delete/undelete | Soft delete, selective revision restore, batch delete, reason | Soft delete/restore with reasons, `base_revid` and title-binding history are **Implemented**; whole-page only, no browser UI, no selective revision restore and no batch delete — **Partial** |
+| Protect/unprotect | Edit/move/create protection, cascading, expiry, log | Service, REST, action API, protection log and expiry notices are **Implemented**; cascading protection is bounded to template bindings, and there is no browser protect form — **Partial** |
+| Revision suppression | Hide revisions and log entries, per-field | Service flag only; no UI/API — **Partial** |
+| Merge history | Merge page histories | **Gap** |
+| Import/export | XML dumps, Special:Import/Export | **Gap** |
+| Page language / display title | `setpagelanguage`, `DISPLAYTITLE` | **Gap** |
+| Subpages | Subpage links, subpage protection/listing, `subpageof` | Subpage-shaped titles work as ordinary titles; subpage links, subpage protection and `subpageof` filtering are **Gaps** |
+| Page info | `action=info`, protection, watchers, page props | Special page and API info are **Implemented**; watcher counts and page props are **Gaps** |
 | Pending changes | Review before publication | **Out of scope** |
-| Page info | `action=info`, protection, watchers, page props | **Partial**: special page info and API info; watcher counts are a **Gap** |
+| Page assessments | Assessment badges | **Out of scope** |
 
-## 3. Recent changes — complete page checklist
+## 3. Parser and renderer
 
-MediaWiki's `Special:RecentChanges` is more than a chronological revision list. A
-complete implementation has the following pieces. The "Djanki" column describes the
-state before this module; the module then closes the items marked "module" in the
-implementation section of the design.
+### 3.1 Parsed facts
 
-### 3.1 Query parameters and filters
+`parse-v1` emits redirect targets, internal-link targets, template targets,
+section headings, category links, file links and external links. It does **not**
+emit template parameters, category sort keys, file captions/options, link
+fragments (fragments are left on the target), section levels or infobox data.
 
-| Parameter / filter | Meaning | Djanki before | After this module |
-| --- | --- | --- | --- |
-| `days` | Maximum age in days | **Gap** | Implemented |
-| `limit` | Maximum rows (500 default cap, 5000 by URL) | Fixed 50/page | Implemented (bounded) |
-| `namespace` | One or more namespaces | **Gap** | Implemented |
-| `hidebots` / `bots` | Hide/show bot edits | **Gap** | Implemented |
-| `hideminor` / `minor` | Hide/show minor edits | **Gap** | Implemented |
-| `hideanons` | Hide anonymous edits | **Gap** | Implemented |
-| `hideliu` | Hide logged-in edits | **Gap** | Implemented |
-| `hidemyself` | Hide the reader's own edits | **Gap** | Implemented |
-| `hidepatrolled` | Only unpatrolled edits | **Gap** (no patrol model) | Implemented with patrol |
-| `tagfilter` | Filter by change tag | **Gap** (no tags) | Implemented |
-| `hidecategorization` | Hide category membership changes | **Gap** | **Gap** (categories are a property slot, not separate RC rows) |
-| `hidelog` | Hide log actions | **Gap** | Implemented (`hidelog`/`rchide=hidelog`) |
-| `subpageof` | Only subpages of a page | **Gap** | **Gap** |
-| `from`/`to` | Timestamp window | **Gap** | Not exposed; `days` covers the common case |
-| Changes since last visit | Per-user watermark | **Gap** | Implemented |
+### 3.2 Wikitext constructs
 
-### 3.2 Row content
-
-| Row element | MediaWiki | Djanki before | After |
-| --- | --- | --- | --- |
-| `diff` link | Difference to the previous revision | **Gap** in recent changes | Implemented |
-| `hist` link | Page history | **Gap** | Implemented |
-| Page link | Current title | Implemented | Implemented |
-| Timestamp | User timezone | Implemented (server timezone) | User timezone via preferences |
-| Byte change | Green/red `(+N)`/`(-N)`, bold over 500 | **Gap** | Implemented |
-| New-page flag | `N` | **Gap** | Implemented |
-| Minor/bot flags | `m` / `b` | Implemented as chips | Implemented |
-| Unpatrolled flag | `!` | **Gap** | Implemented |
-| User page link | For registered editors | **Gap** (plain name) | Implemented |
-| Talk link | User talk page | **Gap** | Implemented |
-| Contributions link | For anonymous editors | **Gap** | Implemented |
-| Watchlist emphasis | Bold watched titles | **Gap** | Implemented |
-| Edit summary | Comment | Implemented | Implemented |
-| Tags | Change tags, rollback tags | **Gap** (no tag registry) | Implemented (registry, application, API, RC filtering and `action=rollback`) |
-| Log rows | Block/delete/protect/upload/move rows interleaved | **Gap** | Implemented (operation-log rows interleaved with shared visibility; see §9) |
-| Thanks / rollback links | Extension-level actions | Out of scope | Out of scope |
-| ORES / quality filters | Machine-learning predictions | Out of scope | Out of scope |
-
-### 3.3 Presentation and delivery
-
-| Feature | Djanki before | After |
-| --- | --- | --- |
-| Enhanced/grouped-by-page view | **Gap** | **Gap** (flat table remains) |
-| Live updates | **Gap** | **Gap** |
-| Filter bookmarks | **Gap** | **Gap** |
-| Highlighting rules | **Gap** | **Gap** |
-| RSS/Atom feeds | **Gap** | Implemented (basic feed) |
-| Transclusion (`{{Special:RecentChanges}}`) | **Gap** | **Gap** |
-| Mobile layout | Design-system responsive table | Same |
-
-### 3.4 Behavioural rules
-
-- Deleted pages and suppressed revisions never appear; suppression hides the row from
-  readers without the review right. **Implemented.**
-- Bot edits are included by default and can be hidden. **Implemented** after this module.
-- Moves and deletions update how old rows resolve. **Partial**: links resolve through
-  the title binding; operation-log rows are interleaved with revisions.
-- The list is bounded by a maximum age (`$wgRCMaxAge`, 90 days by default). **Gap**;
-  this module bounds `days` to 3650 and caps `limit`.
-
-## 4. Watchlist
-
-| Feature | Djanki before | After |
-| --- | --- | --- |
-| Watch/unwatch from a page | Implemented | Implemented |
-| Watchlist page | Implemented | Implemented |
-| Raw watchlist edit / clear | **Gap** | **Gap** |
-| Changes since last visit | **Gap** | **Gap** |
-| Hide minor/bot, days, limit | **Gap** | Implemented in preferences and on the page |
-| Email notification on change | **Gap** | **Gap** (no notification subsystem) |
-| Watch on edit / watch on create | **Gap** | Implemented as preferences |
-| Watchlist expiry | **Gap** | **Gap** |
-
-## 5. Users and accounts
-
-| Feature | MediaWiki | Djanki before | After |
-| --- | --- | --- | --- |
-| Account creation | `Special:CreateAccount`, optional email | Implemented `/register/` | Implemented; respects `no-create` blocks |
-| Sign in / sign out | Session, remember me, bot passwords | Implemented; bot passwords via API | Implemented: two login tiers (browser session or 30-day remembered), device list and revocation in preferences, bot-password self-service. Remembered lifetime is 90 days (MediaWiki commonly 180); configurable |
-| Password change | Current password + new password | **Gap** | Implemented |
-| Password reset | Email token, rate-limited | **Gap** | Implemented |
-| Email confirmation | Token sent to the address | **Gap** | Implemented |
-| Email this user | `Special:EmailUser`, opt-out | **Gap** | Implemented |
-| Preferences | Profile, i18n, signature, email, appearance, editing, RC, watchlist, search, gadgets, notifications | **Gap** | Implemented for profile, i18n, signature, email, RC, watchlist and password; appearance/gadgets/notifications remain gaps |
-| User page / talk page | Standard namespaces | Namespaces exist; no links or profile | Links and a contributions/profile page implemented |
-| Contributions | Per-user list, namespace/month filters, top edits | Listing exists, not linked | Per-user page with namespace filter; month/top-edit filters are gaps |
-| User profile | Not core (SocialProfile extension) | **Gap** | Basic profile page implemented |
-| Bot passwords | `Special:BotPasswords` | API only | API plus preferences self-service for users with `user.bot`; per-credential expiry and revocation |
-| 2FA | Extension | Out of scope | Out of scope |
-| Central/global accounts | CentralAuth | Out of scope | Out of scope |
-| Thanks / Echo notifications | Extensions | Out of scope | Out of scope |
-| User rename | `Special:RenameUser` | **Gap** | **Gap** (title/user history rewrite is a separate subsystem) |
-
-## 6. User rights and groups
-
-| Feature | MediaWiki | Djanki before | After |
-| --- | --- | --- | --- |
-| Rights bundled into groups | Yes | Implemented (`GROUP_PERMISSIONS`) | Implemented |
-| Implicit groups | `*`, user, autoconfirmed | `user` on registration; `autoconfirmed` never granted | Autoconfirmed promotion implemented |
-| Manually assigned groups | bot, sysop, bureaucrat, suppress, interface-admin | Seeded, no management UI | `Special:UserRights` + API |
-| `Special:ListGroupRights` | Group × right matrix | **Gap** (groups listing only) | Implemented |
-| `Special:ListUsers` filters | Group, prefix, creation | Listing exists, no filters | Group/prefix filters implemented |
-| `Special:UserRights` | Load user, check groups, reason, expiry, log | **Gap** | Implemented |
-| Group expiry | Relative/absolute, auto-expiry | **Gap** | Implemented (`GroupGrant.expires_at`, sync on login/command) |
-| Restrict who can add/remove a group | `addgroups`/`removegroups` | **Gap** | Implemented: administrators manage ordinary groups; bureaucrats manage privileged groups |
-| Self-rights restrictions | Cannot change own rights without the right config | **Gap** | Self-change refused |
-| User rights log | `Special:Log/rights` | **Gap** | Operation log event `user.rights_changed` |
-| Autoconfirmed thresholds | Age + edit count | **Gap** | Implemented (site-configurable) |
-| Autopatrol | `autopatrol` right | **Gap** | Implemented (`core.autopatrol_revision`) |
-| Patrol edits | `patrol` right, `!` marker | **Gap** | Implemented (`core.patrol_revision`) |
-| Rate limits for new users | `$wgRateLimits` | Throttling only (DRF) | **Gap** |
-| Permission errors | User-friendly block/protect messages | JSON/403 | Basic HTML messages; richer messages are a **Gap** |
-
-## 7. Blocking
-
-| Feature | MediaWiki | Djanki before | After |
-| --- | --- | --- | --- |
-| Block user / IP / range | Sitewide, partial, ID | Services + API; no UI | `Special:Block` + `Special:Unblock` |
-| Expiry | Presets and free text | Service accepts datetime | Form with datetime + presets |
-| Reason | Required/optional | Implemented | Implemented |
-| Autoblock | Last used IP + subsequent | Implemented (last used IP only) | Implemented; subsequent-IP autoblock remains a **Gap** |
-| Account creation block | `nocreate` | Model field; registration did not enforce | Enforced for account creation |
-| Email block | `noemail` | **Gap** | Implemented (`Block.noemail`, default on) |
-| Talk-page edit block | `allowusertalk` | **Gap** | Implemented (own `User talk:` page only) |
-| Partial blocks | Pages/namespaces/actions | **Gap** (soft IP blocks only) | Implemented for user targets; IP partial enforcement is method-level for anonymous requests |
-| Hide user | `hideuser` | **Gap** | Implemented (`user.hide_user`, redacted listings/logs) |
-| Block list | `Special:BlockList`, filters | Listing | Listing + restriction badges + unblock links |
-| Block log | `Special:Log/block` | Operation log filter | Operation log filter (hidden targets redacted) |
-| Unblock | `Special:Unblock` | Service + API | Form, target or `#id` |
-| Block ID lookup | `#123` | **Gap** | Implemented (REST, MediaWiki, browser) |
-
-## 8. Logs and moderation
-
-| Feature | Djanki before | After |
-| --- | --- | --- |
-| Unified operation log | Implemented | Implemented |
-| Dedicated log types (`delete`, `protect`, `block`, `rights`, `upload`, `move`) | Filter by event only | Implemented: `/special/log/<type>/` with target/performer/day filters, plus the protection log |
-| Log search by performer/target/time | Target/time filters | Target/time/event filters |
-| Revision patrol log | **Gap** | Implemented at `/special/log/patrol/` |
-| Abuse filter / spam blacklist | Out of scope | Out of scope |
-| CheckUser | Out of scope (privacy subsystem) | Out of scope |
-
-## 9. API and compatibility
-
-| Surface | Djanki |
+| Construct | Djanki status |
 | --- | --- |
-| REST `/api/v1/` | Implemented for pages, revisions, files, categories, blocks, watches, operations, search |
-| User rights REST | **Gap** → implemented |
-| Preferences REST | **Gap** → implemented |
-| Contributions REST | **Gap** → implemented |
-| MediaWiki `meta=userinfo` | Basic id/name/groups; rights and options are gaps → implemented |
-| MediaWiki `action=options` | **Gap** → implemented |
-| MediaWiki `action=userrights` | **Gap** → implemented |
-| MediaWiki `list=usercontribs` | **Gap** → implemented |
-| MediaWiki `list=blocks` | **Gap** → implemented |
-| MediaWiki `list=allusers` | Implemented; group/prefix filters added |
-| MediaWiki `action=block` / `unblock` | **Gap** (REST block endpoints only) → implemented |
-| MediaWiki `action=patrol` | **Gap** → implemented |
-| OpenAPI schema | Implemented |
+| Headings `==…==`, lists, definition lists, tables, captions | **Implemented**; headings have no `id` anchors and no TOC |
+| Internal links, external `[http(s)…]` links, category/file semantics | **Implemented**; red-link styling, pipe trick, link trails and broken-link tracking are **Gaps** |
+| Bold/italic apostrophes | **Implemented** |
+| Nested tables and `class`/`id` attributes | **Implemented**; `rowspan`, `colspan`, `style`, `scope` and other attributes are **Gaps** |
+| Templates, parameters, parser functions, `#invoke` | **Partial**; see §4 |
+| `<ref>`, `<references/>`, footnotes | **Gap** |
+| `<nowiki>`, `<pre>`, `<code>`, `<math>`, `<gallery>`, `<br>`, `<hr>`, `<sup>`/`<sub>` | **Gap** (all source HTML is escaped) |
+| Blockquotes, horizontal rules, signatures/timestamps | **Gap** |
+| Images | Mapped uploaded files render as `<img>`; `thumb`/caption and numeric `NNpx` are **Implemented**; `frame`, `frameless`, `upright`, border and alignment are parsed but ignored, and non-numeric sizing is a **Gap** |
+| Section transclusion (`#lst`, labelled-section transclusion) | **Gap** |
+| Raw HTML / sanitized HTML channel | **Gap** (requires render-v2; `mw.html` is deferred) |
 
-## 10. Special pages
+### 3.3 Renderer and contracts
 
-MediaWiki core's user-facing special pages and Djanki's coverage:
+The renderer escapes all source HTML and emits a fixed element set. The Python
+and Rust renderers pass the checked-in render-v1 fixture, but both share the
+same construct gaps above. Markdown rendering is CommonMark with raw HTML
+disabled, wiki links and CJK-safe emphasis; GFM tables, strikethrough and task
+lists are not enabled. There is no parser cache; every page render parses and
+expands templates again.
 
-| MediaWiki page | Djanki |
+## 4. Templates, parser functions and Lua
+
+**Transclusion limits:** nesting 10, 200 expansions, 500 000 expanded characters
+and a wall-clock budget (`DJANKI_TEMPLATE_CPU_SECONDS`, default 2 s). Cycles,
+depth exhaustion, Lua errors and budget aborts produce tracking categories;
+expansion/size exhaustion keeps partial output without a tracking category.
+
+**Parser functions implemented:** `#if`, `#ifeq`, `#switch`, `#expr`,
+`#ifexpr`, `#iferror`, `#titleparts`, `#time`, `#ifexist`, plus `#invoke`.
+`DEFAULTSORT` and `DISPLAYTITLE` are swallowed to empty text. Other
+`#functions` render empty.
+
+**Parser functions and constructs absent:** `#tag`, `#rel2abs`, `#language`,
+`#formatnum`, `#dateformat`, `#plural`, `#grammar`, `#gender`, `#int`, `#msg`,
+`#raw`, `#subst`/`safesubst`, `#section`/`#lst`, `#babel`, `#widget`, `#loop`
+and extension functions.
+
+**Magic words implemented:** `!`, `PAGENAME`, `FULLPAGENAME`, `NAMESPACE`,
+`BASEPAGENAME`, `SUBPAGENAME`, `SITENAME`, `NUMBEROFPAGES`, `NUMBEROFFILES`,
+`CURRENTYEAR`, `CURRENTMONTH`, `CURRENTMONTHNAME`, `CURRENTDAY`, `CURRENTTIME`.
+Absent include `NUMBEROFARTICLES`, `NUMBEROFEDITS`, `NUMBEROFUSERS`,
+`CURRENTDAYNAME`, `CURRENTTIMESTAMP`, all `LOCAL*` words, `REVISIONID`,
+`SUBJECTPAGENAME`, `TALKPAGENAME` and behaviour switches such as
+`__NOTOC__`/`__NOEDITSECTION__`.
+
+**Lua libraries implemented:** `mw.text` (trim/lower/upper/len/sub/ucfirst/
+lcfirst/split), a small `mw.ustring`, `mw.title.new` with a subset of fields,
+`mw.site` (siteName/currentVersion/stats), `mw.log`, `mw.language` (content
+language, `new`/`getLanguage`, RTL/direction, `formatNum`, `plural`,
+`ucfirst`/`lcfirst`), and the frame API (`args`, `getParent`, `getTitle`,
+`expandTemplate`, `callParserFunction`). `mw.html` is deferred. Absent:
+`mw.uri`, `mw.base64`, `mw.loadData`, `mw.getCurrentFrame`,
+`mw.incrementExpensiveFunctionCount`, `mw.clone`, most of `mw.ustring`
+(pattern functions), `mw.title.makeTitle`/`getCurrentTitle`, `mw.site.namespaces`
+and interwiki maps, and `require`/`libraryUtil`.
+
+Template `/doc`, `/sandbox` and `/testcases` subpages get no special handling;
+template substitution (`{{subst:…}}`) is not implemented; missing templates are
+silently omitted without a red link or tracking projection.
+
+## 5. Files and media
+
+| Feature | Djanki status |
 | --- | --- |
-| `Special:RecentChanges` | `/recent-changes/` (now filtered) |
-| `Special:RecentChangesLinked` | Related-changes listing exists |
-| `Special:Watchlist` | `/watchlist/` |
-| `Special:Preferences` | `/preferences/` |
-| `Special:CreateAccount` / `UserLogin` / `UserLogout` | `/register/`, `/login/`, `/logout/` |
-| `Special:PasswordReset` | `/password-reset/` |
-| `Special:ChangePassword` | Preferences section |
-| `Special:ConfirmEmail` | `/confirm-email/<token>/` |
-| `Special:EmailUser` | `/user/<name>/email` |
-| `Special:Contributions` | `/contributions/<name>` |
-| `Special:UserRights` | `/special/user-rights/` |
-| `Special:ListGroupRights` | `/special/group-rights/` |
-| `Special:ListUsers` | `/special/users/` |
-| `Special:ActiveUsers` | `/special/active-users/` |
-| `Special:Block` / `Unblock` / `BlockList` | `/special/block/`, `/special/unblock/`, `/special/blocks/` |
-| `Special:Log` | `/special/log/` and `/special/log/<type>/` |
-| `Special:ListFiles`, `NewFiles`, `UnusedFiles`, etc. | `/special/files/`, `/special/new-files/`, ... |
-| `Special:WhatLinksHere`, `WantedPages`, ... | `/special/what-links-here/`, ... |
-| `Special:Random`, `Statistics`, `Version`, `AllPages`, ... | Implemented |
-| `Special:Upload` | `/upload/` |
-| `Special:BotPasswords` | API only |
-| `Special:CentralAuth`, `GlobalBlockList`, `OAuth`, `Two-factor`, `Gadgets` | Out of scope |
+| Upload | Any file type, MIME guessed, 20 MiB default limit, SHA-1, opaque storage keys; **Implemented** |
+| Downloads | Attachment by default; inline only for PNG/JPEG/GIF/WebP/AVIF — **Implemented** |
+| Thumbnails and resizing | **Gap**: no server-side thumbnail generation; the renderer emits the original URL plus a `width` attribute |
+| EXIF, dimensions, media metadata | **Gap** |
+| File history | Immutable revisions and an API metadata list; no browser version list or "upload a new version" (the browser view omits the required base revision) — **Partial** |
+| File redirects | Description-page redirect chains are followed (5 hops); file title swaps are unsupported — **Partial** |
+| Licensing | Free-text description/license/author/source and license presets; no license templates, validation or machine-readable license URL — **Partial** |
+| Galleries | **Gap** |
+| Audio/video playback, TimedText | **Out of scope** |
+| Chunked/stash upload, upload by URL | **Gap** |
+| File revert / image rotation | **Gap** |
+| File delete / protect UI | **Gap** |
+| File usage | `FileUsageBinding`, `prop=fileusage`, special listings — **Implemented**; browser usage lists are a **Gap** |
+| Image maps | Linked files render as images through a filename map; the MediaWiki ImageMap extension is **out of scope** |
 
-## 11. Priority recommendations
+## 6. Search
 
-The module delivered with this survey implements the following, in priority order:
+| Feature | Djanki status |
+| --- | --- |
+| Index synchronization | Transactional on revision writes, excludes the MediaWiki namespace and hidden content; **Implemented** |
+| Query semantics | Case-insensitive substring over title, text and properties; **Implemented** (limited) |
+| Ranking | Title match first, then recency; contract does not fix order — **Implemented** |
+| Rebuild/check, remote Rust search service | **Implemented** |
+| Prefix, phrase, boolean, fuzzy, wildcard search | **Gap** |
+| Namespace filter in search UI/API | **Gap** (only the MediaWiki namespace is excluded) |
+| Did-you-mean / suggestions / `opensearch` | **Gap** |
+| Highlighting, snippets with `<mark>` | Plain-text snippets only — **Gap** |
+| Relevance scoring (TF-IDF/BM25), profiles, facets | **Gap** |
+| Historical revision and file-metadata indexing | **Gap** |
+| Interwiki search | **Gap** |
 
-1. **User and rights management** — `Special:UserRights`, group metadata, expiry,
-   audit log, API, autoconfirmed promotion, autopatrol/patrol.
-2. **Account self-service** — preferences, password change/reset, email confirmation,
-   email-to-user, registration honouring `no-create`.
-3. **Blocking UI** — block, unblock and block-list actions with expiry and reasons.
-4. **Identity links** — user pages, contributions/profile pages, user links in recent
-   changes and history.
-5. **Recent changes completion** — filters, byte deltas, diff/hist, flags, watch
-   emphasis, user/contributions links, feeds, "since last visit".
-6. **API compatibility** — rights, preferences, contributions, userinfo options,
-   blocks and patrol.
+## 7. Categories
 
-Still deferred, and deliberately documented rather than half-built:
+| Feature | Djanki status |
+| --- | --- |
+| Category pages and member listings | **Implemented**, including missing-category pages with members |
+| Sort keys and default sort key | **Implemented** (denormalized on `CategoryBinding`) |
+| Hidden and tracking categories | **Implemented** (`__HIDDENCAT__`, script-error/template-loop tracking) |
+| Subcategories and category tree | **Implemented** (tree depth 5) |
+| Member counts and category API | **Implemented** |
+| Category redirects | **Gap** |
+| Category intersection | **Gap** |
+| Category-change rows in recent changes (`hidecategorization`) | **Gap** (categories are a property slot, not separate RC rows) |
 
-- Grouped/enhanced recent changes, live updates and saved filters.
-- User renaming, 2FA, CentralAuth, Echo, Gadgets, AbuseFilter, CheckUser.
-- `mw.html`, sanitized raw HTML (render-v2) and full parser parity remain as recorded
-  in `docs/todo.md`.
+## 8. Recent changes
 
-## 12. Sources
+| Area | Djanki status |
+| --- | --- |
+| Filters | `days`, `limit`, namespace, user, tag, hide minor/bots/anons/logged-in/self/patrolled/log, since-last-visit, log type — **Implemented** |
+| Row content | diff/hist links, byte delta, new/minor/bot/unpatrolled flags, tags, user/talk/contributions links, watch emphasis, log rows — **Implemented**; per-row byte **size** is not shown |
+| Presentation | Flat table, responsive; RSS feed — **Implemented** |
+| Grouped-by-page / enhanced view | **Gap** |
+| Live updates | **Gap** |
+| Saved filter bookmarks | **Gap** |
+| Highlighting rules | **Gap** |
+| Atom feed | **Gap** (RSS only) |
+| `from`/`to` timestamp window | **Gap** (`days` covers the common case) |
+| `subpageof` | **Gap** |
+| `hidecategorization` | **Gap** |
+| `$wgRCMaxAge` bound | **Gap**; `days` is bounded to 3650 and `limit` to 500 |
+| `{{Special:RecentChanges}}` transclusion | **Gap** |
+| ORES / quality filters | **Out of scope** |
+| Thanks / rollback links | Rollback is **implemented**; Thanks is **out of scope** |
 
-- <https://www.mediawiki.org/wiki/Help:Recent_changes>
-- <https://www.mediawiki.org/wiki/Help:Preferences>
-- <https://www.mediawiki.org/wiki/Help:User_rights>
-- <https://www.mediawiki.org/wiki/Help:Blocking_users>
-- <https://www.mediawiki.org/wiki/Help:Watchlist>
-- <https://www.mediawiki.org/wiki/Help:Reset_password>
-- <https://www.mediawiki.org/wiki/Help:Email_confirmation>
-- <https://www.mediawiki.org/wiki/Manual:Autoconfirmed>
+## 9. Watchlist and notifications
+
+| Feature | Djanki status |
+| --- | --- |
+| Watch/unwatch from a page | **Implemented** |
+| Watchlist page with change rows | **Implemented** (`days`, `limit`, hide minor/bots) |
+| Watch-on-edit / watch-on-create preferences | **Implemented** |
+| Email notification on watched change | **Partial**: opt-in `notify_watchlist` cron sweep with dedupe (ADR 0036), not instant Echo-style delivery |
+| Raw watchlist edit / clear | **Gap** |
+| Watchlist "changes since last visit" | **Gap** (recent changes has it) |
+| Watchlist expiry | **Gap** |
+| Watchlist feed / feed token | **Gap** |
+| Watched-page remove controls | **Gap** (plain list only) |
+| Per-row watchlist actions (patrol/rollback) | **Gap** |
+| Echo / cross-wiki notifications | **Out of scope** |
+
+## 10. Users and accounts
+
+| Feature | Djanki status |
+| --- | --- |
+| Account creation | **Implemented**, gated by `SiteConfig.open_registration` and `no-create` blocks; **no CAPTCHA** and no username-policy/blacklist — **Gap** |
+| Sign-in/out | Two session tiers, device list/revocation, one-time tokens, bot passwords — **Implemented** |
+| Password change/reset | **Implemented** (rate-limited reset) |
+| Email confirmation / email this user | **Implemented** |
+| Preferences | Profile, language, timezone, signature, RC, watchlist, email, password, sessions, tokens — **Implemented**; appearance/skin, editing, search, gadgets and notification sections are **Gaps** |
+| User page / talk page | Links and redirects — **Implemented**; user CSS/JS and subpages are **Gaps** |
+| Contributions | Per-user/IP listing with namespace filter — **Implemented**; month/year, top-edit, tag, hide-minor and deleted-contribution filters are **Gaps** |
+| User profile | Basic profile and groups/edit count — **Implemented** |
+| User rename | **Gap** |
+| 2FA | **Out of scope** |
+| Central/global accounts | **Out of scope** |
+| Thanks / Echo | **Out of scope** |
+| Mass email / newsletters | **Out of scope** |
+| OAuth provider / consumer registration | **Out of scope** (the API can validate OAuth2 bearer tokens through introspection; it is not an OAuth provider) |
+
+## 11. User rights and groups
+
+| Feature | Djanki status |
+| --- | --- |
+| Groups and bundled rights | **Implemented** (`GROUP_PERMISSIONS`, seeded on `post_migrate`) |
+| Implicit groups, autoconfirmed promotion | **Implemented** (site-configurable thresholds) |
+| User rights UI/API/MediaWiki action | **Implemented** with reason, expiry and grant history |
+| Group expiry | **Implemented**; a cron/`sync_user_rights` job is tracked so expiry is exact rather than login-driven |
+| `addgroups`/`removegroups`, self-change restriction | **Implemented** |
+| Rights log | **Implemented** |
+| Patrol/autopatrol | **Implemented** |
+| `$wgRateLimits` / new-user action limits | **Gap** (DRF throttling covers API only) |
+| Namespace-restricted rights (`$wgNamespaceProtection`) | **Gap** |
+| Autopromote conditions beyond age/edit count | **Gap** |
+| Friendlier permission/block/protect error pages | **Partial**: HTML messages exist but remain terse |
+| Global groups / central auth | **Out of scope** |
+
+## 12. Blocking
+
+| Feature | Djanki status |
+| --- | --- |
+| Sitewide/partial blocks for users, IPs and CIDR ranges | **Implemented** |
+| Expiry, reason, block log, `#id` lookup | **Implemented** |
+| `nocreate`, `noemail`, `allowusertalk`, `hideuser`, soft IP blocks | **Implemented** |
+| Partial action/page/namespace restrictions | **Implemented** for users; IP partial enforcement is method-level for anonymous requests |
+| Autoblock | Last-used IP is **implemented**; subsequent-IP autoblock and cookie blocks are **Gaps** |
+| Block list filters and unblock UI | **Implemented** |
+| Block appeals / unblock requests | **Gap** |
+| Global blocks, IP info, CheckUser | **Out of scope** |
+
+## 13. Logs and moderation
+
+| Feature | Djanki status |
+| --- | --- |
+| Unified operation log and API | **Implemented** |
+| Dedicated logs | delete, block, rights, upload, move, patrol, protect — **Implemented**, with target/performer/day filters |
+| Missing log types | new-users/account creation, rename, merge, import, tag administration and suppression logs are **Gaps** |
+| Log search | Target/time/event filters — **Implemented** |
+| Hidden log entries / per-entry suppression | **Partial** (visibility rules exist; no per-entry suppression) |
+| AbuseFilter / SpamBlacklist | **Out of scope** |
+| CheckUser | **Out of scope** |
+| Nuke / mass delete | **Out of scope** |
+
+## 14. Special pages
+
+### Implemented equivalents
+
+AllMessages, AllPages, ActiveUsers, Block, BlockList, BotPasswords, BrokenRedirects,
+Categories, CategoryTree (extension-style), ChangePassword (preferences),
+ChangeEmail (preferences), ConfirmEmail, Contributions, Diff (page view),
+DoubleRedirects, EmailUser, FileDuplicateSearch, FileList, LinkSearch,
+ListFiles, ListGroupRights, ListRedirects, ListUsers, Log, LonelyPages,
+LongPages, MediaStatistics, MIMESearch, MostCategories, MostLinkedFiles,
+MostLinkedPages, MostLinkedTemplates, MostRevisions, MovePage, MyContributions,
+MyPage, MyTalk, NewFiles, NewPages, PageInfo, PasswordReset, PermanentLink,
+Preferences, ProtectedPages, ProtectedTitles, Random, RecentChanges,
+RecentChangesLinked, RelatedChanges, Search, ShortPages, SpecialPages,
+Statistics, Tags, Unblock, UncategorizedFiles, UncategorizedPages,
+UnusedCategories, UnusedFiles, UnusedImages, UnusedTemplates, Upload, UserLogin,
+UserLogout, UserRights, Version, WantedCategories, WantedFiles, WantedPages,
+WantedTemplates, Watchlist, WhatLinksHere.
+
+### Present but incomplete
+
+- **DeletePage, Protect, Undelete, RevisionDelete** — services and most API routes
+  exist, but there is no browser page.
+- **Upload** — works for new files; the browser cannot upload a new version.
+- **MovePage** — rename and redirect; browser swap is not exposed.
+- **Search** — no namespace filter or suggestions.
+- **BlockList/Log** — filters exist; per-entry suppression and global views do not.
+
+### Absent core special pages
+
+AncientPages, ApiHelp, AutoblockList, BookSources, ComparePages, DeadendPages,
+Export, FewestRevisions, Import, Interwiki, ListAdmins, ListBots, MergeHistory,
+MostImages, MostInterwikis, MostLinkedCategories, NewSection, PagesWithProp,
+PrefixIndex, Purge, RandomInCategory, RandomInNamespace, RandomRedirect, RunJobs,
+TrackingCategories, UncategorizedCategories, UncategorizedImages,
+UncategorizedTemplates, UnpatrolledPages, UploadStash, WithoutInterwiki.
+
+### Out of scope
+
+CentralAuth/global pages, CheckUser, AbuseFilter, Gadgets, TimedText, Lint,
+MassMessage, Wikidata, Translate, and similar extension-provided pages.
+
+## 15. Web UI, skin and localisation
+
+| Area | Djanki status |
+| --- | --- |
+| Skins | One built-in responsive skin; no skin chooser or `skin` preference — **Gap** |
+| Dark mode | System-following plus per-browser light/dark toggle — **Implemented** |
+| Responsive layout | Sidebar drawer, card tables — **Implemented**; no separate mobile skin/domain — **Gap** |
+| Printable view | Print CSS only; no printable route — **Partial** |
+| Sidebar | Static partial; `MediaWiki:Sidebar` parsing — **Gap** |
+| Common CSS/JS | `MediaWiki:Common.css`/`Common.js` injected — **Implemented** |
+| Gadgets | **Gap** |
+| User CSS/JS | **Gap** |
+| RTL layout | No `dir` handling or RTL styles — **Gap** |
+| Interface languages | English plus nine Chinese variants with script catalogues and render-time variant conversion — **Implemented** |
+| Content interlanguage links | **Gap** |
+| Plural overrides / per-message protection | **Gap** |
+| `Special:` aliases | Only AllMessages, BotPasswords and Tags; other `/wiki/Special:*` titles are not aliased — **Gap** |
+| `?action=` compatibility | Only `edit`, `history` and `watch`; `info`, `raw`, `delete`, `protect`, `purge` are 404s — **Gap** |
+
+## 16. MediaWiki Action API compatibility
+
+The `/api.php` adapter translates to the core services. It is deliberately a
+subset, but the subset is narrower than a MediaWiki client expects.
+
+**Implemented actions (16):** `query`, `parse`, `edit`, `move`, `delete`,
+`undelete`, `protect`, `upload`, `watch`, `options`, `userrights`, `block`,
+`unblock`, `patrol`, `maniptags` (Djanki-specific) and `rollback`.
+
+**Query modules:** properties `info|categories|links|images|imageinfo|fileusage`
+(no `revisions` continuation, no slots envelope); lists
+`allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist|usercontribs|blocks|tags`;
+meta `siteinfo|userinfo` only.
+
+**Absent modules:** actions `login`/`clientlogin`/`createaccount`/`logout`,
+`compare`, `expandtemplates`, `purge`, `opensearch`, `revisiondelete`, `import`,
+`mergehistory`, `filerevert`, `imagerotate`, `setpagelanguage`, `tag`,
+`managetags`, `emailuser`, `feedwatchlist`, `feedcontributions`, `paraminfo`,
+`help`; props `categoryinfo`, `contributors`, `deletedrevisions`,
+`duplicatefiles`, `extlinks`, `linkshere`, `pageprops`, `redirectedfrom`,
+`templates`, `transcludedin`, `coordinates`; lists `alllinks`, `allmessages`,
+`allrevisions`, `backlinks`, `categorymembers`, `embeddedin`, `exturlusage`,
+`filearchive`, `imageusage`, `logtypes`, `pageswithprop`, `protectedtitles`,
+`random`, `trackingcategories`, `users`, `watchlistraw`; meta `allmessages`,
+`filerepoinfo`, `tokens`.
+
+**Generic parameter gaps:** `formatversion`, `maxlag`, `assert`/`assertuser`,
+`uselang`, `variant`, `origin`, `curtimestamp`, `requestid`,
+`errorformat`/`erroruselang`, `s-maxage`/`maxage`, `generator`, `titles=`,
+`pageids=`, `revids=`, `redirects=`, `converttitles=`, `export`, and
+`continue` composition across modules. Only `format=json` is accepted; XML,
+PHP, JSONP, YAML, txt and raw formats are rejected.
+
+**Write-action gaps:** no section/`appendtext`/`prependtext`/`createonly`/
+`nocreate`/`md5`/`contentmodel`/`watchlist`/`basetimestamp`/`starttimestamp`/
+captcha parameters on `edit`; `summary` is accepted but ignored (`comment` is
+used); `baserevid` is mandatory where MediaWiki treats it as optional;
+`token` is accepted but never validated; watched-page changes are not triggered
+by edits; `action=delete`/`undelete`/`protect` are title-only; `action=query`
+ignores `pageid`; `action=parse` accepts no `text`, `oldid`, `section`, `prop`
+or `contentmodel`.
+
+**Protocol gaps:** MediaWiki's `{"error":{"code","info","*"}}` envelope and
+HTTP-200 error convention are not reproduced (Djanki returns its
+`{"error":{"code","message","details"}}` envelope and real HTTP statuses); many
+harmless MediaWiki parameters are rejected as unsupported rather than ignored.
+
+**Response-shape gaps:** `rollback` uses `old_revid`/`new_revid` instead of
+`revid`; `protect` returns a simplified protection list; `upload` returns no
+`imageinfo`, `filekey` or warnings; `delete`/`undelete` return only
+title/reason; `edit` omits `newtimestamp`, `watched` and `nochange`.
+
+## 17. REST API
+
+The first-party `/api/v1/` API is broader than the MediaWiki adapter and is
+documented in [the API app docs](../apps/api/index.md). It covers pages,
+revisions, slots, diffs, titles, namespaces, categories, files, tags,
+operations, watchlists, users, rights, blocks, preferences, tokens, bot
+credentials, paragraphs and merge proposals. Conventions differ from
+MediaWiki by design (`base_revid` conflict detection, Djanki error envelope,
+`PageNumberPagination`); trailing-slash conventions are inconsistent across
+write endpoints.
+
+## 18. Platform and deployment
+
+| Capability | Djanki status |
+| --- | --- |
+| Transactional outbox and `relay_outbox` | **Implemented** for revision events; not a general job queue |
+| Background job queue (`$wgJobQueue`) | **Gap**; work runs in request, commands or cron sweeps |
+| Parser cache / page cache / object cache | **Gap**; every render parses and expands again |
+| Interwiki map | **Gap** |
+| External storage (S3/Swift) | **Gap**; local `MEDIA_ROOT` only |
+| Server-side image scaling (thumbor/ImageMagick) | **Gap** |
+| Search backend | Pluggable database and remote Rust service — **Implemented** |
+| Parser/render service | Remote Rust service via `DJANKI_PARSER_SERVICE_URL` — **Implemented** |
+| Session and credential security | Two-tier sessions, device projection, API/bot tokens, OAuth2 introspection — **Implemented** |
+| CAPTCHA | **Gap** |
+| AbuseFilter / spam blacklist | **Out of scope** |
+| 2FA | **Out of scope** |
+| OAuth provider | **Out of scope** |
+| CentralAuth / global blocks / global groups | **Out of scope** |
+| Echo notifications | **Out of scope** (email sweeps exist) |
+| Gadgets / user scripts | **Out of scope** |
+| VisualEditor / Parsoid | **Out of scope** |
+| Wikidata / Translate / ContentTranslation | **Out of scope** |
+| XML dumps / import / export | **Gap** |
+| Web installer / update.php | **Out of scope** (Django management commands and migrations) |
+| Multi-DC / load-balanced read tier | **Gap** (the Go read tier is a deferred future goal) |
+
+## 19. Priorities
+
+If the goal is MediaWiki-client and editor parity rather than a full clone:
+
+1. **Browser moderation surface** — delete/undelete/protect/revision-delete,
+   file version history and upload-new-version, file delete/protect.
+2. **Action-API normalisation** — `formatversion`, `maxlag`, `assert`,
+   `meta=tokens`, `generator`, `titles/pageids/revids`, multi-module composition,
+   `continue` everywhere, MediaWiki error envelope, and the missing modules most
+   clients call (`compare`, `opensearch`, `expandtemplates`, `purge`,
+   `revisiondelete`, `import`/`export`).
+3. **Parser/renderer depth** — references, `<nowiki>`/`<pre>`, heading anchors/TOC,
+   galleries, `rowspan`/`colspan`, image options, a sanitized HTML channel
+   (render-v2) and Rust parity.
+4. **Search quality** — did-you-mean, operators, namespace filter, highlighting
+   and a ranking profile.
+5. **Media pipeline** — thumbnails/resizing, EXIF/dimensions, chunked upload,
+   file revert/rotate, galleries and playback.
+6. **Recent changes/watchlist finishing** — grouped view, live updates,
+   bookmarks, `from`/`to`, raw watchlist, expiry and feeds.
+7. **Remaining special pages and platform services** — the pages listed in §14,
+   then job queue/parser cache if scale demands it.
+
+This list is not a commitment to the current release. `docs/todo.md` remains the
+authoritative record of active and deferred work.

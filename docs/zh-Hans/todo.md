@@ -1,6 +1,6 @@
 # Djanki TODO
 
-状态截至 2026-12-05（已对照代码与测试审计）。最初的 P0/P1 缺陷清单已解决，或被核心重构取代。当前发布范围已完成；本文档记录已完成的工作、推迟的未来目标，以及仍未排期的小型后续事项。开发指南见 [development](development/index.md)。
+状态截至 2026-12-13（已对照代码与测试审计）。最初的 P0/P1 缺陷清单已解决，或被核心重构取代。当前发布范围已完成；本文档记录已完成的工作、推迟的未来目标，以及仍未排期的小型后续事项。开发指南见 [development](development/index.md)。当前状态的 MediaWiki 差距清单维护在[功能调研](arch/mw-feature-survey.md)中。
 
 ## 已完成
 
@@ -105,17 +105,70 @@
   Lua `#invoke` 运行时（可选 `lupa` extra）、模块依赖绑定与级联保护、分类排序键/
   默认排序键，以及隐藏分类（`__HIDDENCAT__`）。参见
   [ADR 0025](arch/decisions/0025-template-modules-and-category-sort-keys.md)。
+- 修订变更标签（2026-12-13）：`ChangeTag` 注册表与 `RevisionTag` 应用记录，内置
+  标签种子，在创建/编辑/移动/恢复/保护/上传时事务性应用，
+  `core.manage_change_tags` 与 `core.apply_change_tags`，REST 与 MediaWiki
+  `tags`/`rvprop=tags`/`action=maniptags`，最近更改标签筛选，Web UI 标签 chip
+  与筛选，以及 `revision.created` 中附加的 `tags` 字段。参见
+  [ADR 0026](arch/decisions/0026-change-tags.md)。
+- Scribunto 与追踪分类（2026-12-13）：逐次渲染的墙钟预算
+  （`DJANKI_TEMPLATE_CPU_SECONDS`）、`mw.language`、`mw.site.stats`，以及隐藏的
+  `Pages with script errors` / `Pages with template loops` 追踪分类，在主槽写入时
+  重算并通过 `CategoryBinding.is_tracking` 投影。`mw.html` 因缺少净化原始 HTML
+  通道而推迟。参见
+  [ADR 0027](arch/decisions/0027-scribunto-libraries-and-tracking-categories.md)。
+- 机器人密码、保护日志与到期提醒（2026-12-13）：
+  `Special:BotPasswords` 创建/列出/吊销并只展示一次密钥，带页面/动作/级别/过期/
+  执行者筛选的 `Special:Protection log`，以及幂等的
+  `notify_protection_expiry` 命令与
+  `DJANKI_PROTECTION_EXPIRY_WARNING_DAYS`。参见
+  [ADR 0028](arch/decisions/0028-bot-passwords-protection-log-and-notifications.md)。
+- 类型化钩子补全（2026-12-13）：hooks v1.1 覆盖 revision、page、block、
+  protection、tag、email、rollback、parser 和 render 边界；参数/返回值校验；
+  `manage.py plugins --check` 诊断未知 spec、错误签名、类型不匹配、重复替换和
+  缺失提供者；以及 `apps/core/services/hooks_helpers.py`。发射接线覆盖修订、
+  页面删除/恢复、保护、标签、邮件、封禁和回退；parser/render 过滤器仍待接入。
+  参见 [ADR 0030](arch/decisions/0030-typed-hook-completion.md)。
+- 专用操作日志页（2026-12-13）：`/special/log/<type>/` 覆盖 delete、block、
+  rights、upload、move 和 patrol，带目标/执行者/日期筛选、共享标签栏、统一日志的
+  事件单元格链接，以及隐藏已删除/隐藏目标和 IP 封禁行的可见性规则。参见
+  [ADR 0032](arch/decisions/0032-dedicated-log-pages.md)。
+- 回退（2026-12-13）：`core.rollback` 与 `rollback_page()` 将目标用户最新的连续
+  编辑回退到之前修订，应用 `rollback` 标签，记录 `page.rolled_back` 并发射
+  `rollback.perform`；通过 REST、MediaWiki `action=rollback` 和历史/最近更改按钮
+  暴露。参见 [ADR 0031](arch/decisions/0031-rollback.md)。
+- 封禁对齐（2026-12-13）：`noemail`、`allow_usertalk`、`hide_user`，并在
+  REST/MediaWiki/特殊列表/操作日志中脱敏，数字封禁 ID 查找与解除，动作/页面感知
+  的封禁求值器，以及类型化封禁钩子。参见
+  [ADR 0029](arch/decisions/0029-block-parity.md)。
+- 标签管理（2026-12-13）：`Special:Tags` 列出/定义/启用/停用，REST
+  `/api/v1/tags/` 与 `/api/v1/tags/{name}/revisions/`，以及 MediaWiki
+  `list=tags` 与 `tgprop`/`tgtag`/continuation。参见
+  [ADR 0034](arch/decisions/0034-tag-administration.md)。
+- 部分封禁（2026-12-13）：`BlockRestriction` 动作/页面/命名空间行，站点级覆盖
+  部分限制的求值，REST/MediaWiki/Web UI 界面和封禁列表徽章。IP 部分限制对匿名
+  请求是方法级执行；参见 [ADR 0035](arch/decisions/0035-partial-blocks.md)。
+- 最近更改日志行（2026-12-13）：delete/block/rights/upload/move/patrol 操作行与
+  修订在 Web 页面和 MediaWiki `list=recentchanges` 中交错，共享可见性规则与
+  `hidelog`/`logtype`/`rctype` 筛选。参见
+  [ADR 0037](arch/decisions/0037-recent-changes-log-rows.md)。
+- 监视列表变更通知（2026-12-13）：opt-in 的 `notify_watchlist` 命令为已确认且
+  选择接收的监视者发送 `revision.created` 事件邮件，用 `WatchlistNotice` 去重，
+  排除作者和隐藏内容。参见
+  [ADR 0036](arch/decisions/0036-watchlist-notifications.md)。
 
 ## 未来目标（推迟）
 
 当前发布范围已完成。以下为未来目标，属于推迟项或以待测量为门槛；它们不是对当前发布的承诺：
 
-- **其余 Scribunto 库**（`mw.html`、`mw.language`、完整 `mw.site.stats`）与逐次渲染的 CPU 预算，以及完整的 MediaWiki 解析器对等。已记录的子集与已签入语法是完整的。
-- **跟踪分类**（脚本错误与模板循环）；显式隐藏分类已实现。
-- **超出已记录子集的完整 MediaWiki action-API 对等**。适配器目前实现 [API 文档](apps/api/index.md) 中列出的模块；扩展它是未来目标。
+- **其余 Scribunto 库**（`mw.html`）与完整的 MediaWiki 解析器对等。`mw.language`、
+  `mw.site.stats`、逐次渲染 CPU 预算和追踪分类已实现；`mw.html` 需要净化原始
+  HTML 通道（render-v2）和 Rust 对齐。
+- **超出已记录子集的完整 MediaWiki action-API 对等**。适配器目前实现
+  [API 文档](apps/api/index.md) 中列出的模块；扩展它是未来目标。
 - **非 class/id 的表格属性**和非数字图片尺寸。
-- **文件分类**（`未分类的文件`）。
-- **Go 读取/网关层。**一个未来目标，待性能剖析表明源站读取 QPS 或框架 CPU 足以证明其必要时再评估（ADR 0014）。
+- **Go 读取/网关层。**一个未来目标，待性能剖析表明源站读取 QPS 或框架 CPU 足以
+  证明其必要时再评估（ADR 0014）。
 - **核心实现语言重写。**长期未来目标，未排期。
 
 ## 非当前目标
@@ -126,8 +179,12 @@
 
 小型的、未排期的后续事项。它们记录在应用文档/ADR 中，不阻碍上述功能完成状态：
 
-- 限流式软性（仅编辑）IP 封禁（ADR 0012）。
-- 保护到期通知，以及专用的保护日志搜索/特殊页面（ADR 0009；级联保护已实现）。
+- 从修订历史中完全移除隐藏用户名（oversight 级）仍是推迟项。
+- 修订隐藏只是 service 标志（`suppress_revision`），没有 REST、MediaWiki 或浏览器
+  入口；页面级 `Page.is_suppressed` 被可见性规则读取但从未写入。其审核界面未排期。
+- 如果过期组权限必须精确在到期时停止授予（而不是等到下次登录/权限变更），用
+  cron 运行 `manage.py sync_user_rights`。
+- 变更标签已实现（ADR 0026）；剩余工作是分组最近更改、保存过滤书签和实时更新。
 
 ## 历史说明
 

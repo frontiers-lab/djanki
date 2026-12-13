@@ -1,10 +1,11 @@
 # Djanki TODO
 
-Status as of 2026-12-05 (audited against the code and tests). The original P0/P1
+Status as of 2026-12-13 (audited against the code and tests). The original P0/P1
 defect list has been resolved or superseded by the core refactor. The current release
 scope is complete; this document records completed work, deferred future goals and
 the small follow-ups that remain unscheduled. Development guides are in
-[development](development/index.md).
+[development](development/index.md). The current-state MediaWiki gap list is
+maintained in [the feature survey](arch/mw-feature-survey.md).
 
 ## Completed
 
@@ -309,6 +310,9 @@ block the feature-complete status above:
 
 - Full oversight-style removal of hidden usernames from revision history remains
   deferred.
+- Revision suppression is a service flag (`suppress_revision`) with no REST,
+  MediaWiki or browser entry point; page-level `Page.is_suppressed` is read by
+  visibility rules but never written. A moderation surface for it is unscheduled.
 - Run `manage.py sync_user_rights` from cron if expiring group grants must stop
   granting exactly at their expiry rather than at the next login/rights change.
 - Change tags are implemented (ADR 0026); remaining work is grouped recent changes,
