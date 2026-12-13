@@ -174,12 +174,18 @@ is a separate project; document that decision in ADR 0027.
 
 - Merged: E (typed hooks, ADR 0030), D (bot passwords/protection log/notifications,
   ADR 0028), A (change tags, ADR 0026), C (Scribunto/tracking categories, ADR 0027),
-  G (dedicated log pages, ADR 0032), K (zh-Hans mirrors), F (rollback, ADR 0031),
-  B (block parity, ADR 0029).
-- Full suite after those merges: 765+ passed; targeted suites after each merge green.
-- In flight: CN (Chinese variant conversion, ADR 0033), E2 (hook emission wiring),
-  T (tag administration, ADR 0034), K2 (zh-Hans round 2), plus an independent
-  security/correctness review of the merged range.
+  G (dedicated log pages, ADR 0032), K/K2/K3 (zh-Hans mirrors), F (rollback,
+  ADR 0031), B (block parity, ADR 0029), E2 (hook emission wiring), T (tag
+  administration, ADR 0034), W (watchlist notifications, ADR 0036), CN (Chinese
+  variant conversion, ADR 0033), P (partial blocks, ADR 0035), RC (recent-changes
+  log rows, ADR 0037), plus review fixes (Lua guard/formatNum/expansion cap,
+  migration reverse, hook signature checks, N+1, tracking-category REST hiding,
+  protection-log visibility, cache headers, tag-count visibility).
+- Final verification: 1029 tests passed; ruff/black/mypy, Django checks, migration
+  drift, fresh DB with expected group counts, all rebuild checks, interface-message
+  extraction and Rust contract tests green.
+- Remaining candidates (not scheduled): render-v2/`mw.html`, grouped recent changes,
+  full action-API parity, Go read tier, core-language rewrite.
 
 ## Workstream D — Web UI completion (ADR 0028)
 
