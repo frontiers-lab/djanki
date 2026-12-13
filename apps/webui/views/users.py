@@ -84,6 +84,10 @@ from apps.user.services.tokens import (
     revoke_api_token,
     rotate_api_token,
 )
+from apps.user.services.watchlist import (
+    issue_watchlist_feed_token,
+    revoke_watchlist_feed_token,
+)
 from apps.webui.captcha import (
     captcha_enabled,
     captcha_question,
@@ -255,7 +259,11 @@ def _render_preferences(request: HttpRequest, context: dict) -> HttpResponse:
     browser's back/forward cache.
     """
     response = render(request, "webui/preferences.html", context)
-    if context.get("issued_token") or context.get("issued_bot_secret"):
+    if (
+        context.get("issued_token")
+        or context.get("issued_bot_secret")
+        or context.get("issued_feed_url")
+    ):
         response["Cache-Control"] = "no-store"
     return response
 
@@ -298,6 +306,7 @@ def preferences_view(request: HttpRequest) -> HttpResponse:
             "rights": user_rights_state(user),
             "email_available": email_available(),
             "confirmation_pending": bool(user.email and user.email_confirmed_at is None),
+            "feed_enabled": bool(preferences.watchlist_feed_token_hash),
         }
     )
     if section == "sessions":
@@ -307,6 +316,11 @@ def preferences_view(request: HttpRequest) -> HttpResponse:
 
     if request.method == "POST" and section == "tokens":
         return _handle_tokens_post(request, user, context)
+
+    if request.method == "POST" and section == "watchlist":
+        action = request.POST.get("action")
+        if action in {"generate_feed", "revoke_feed"}:
+            return _handle_watchlist_feed_post(request, user, context)
 
     if request.method == "POST":
         form = _handle_preferences_post(request, section, user, preferences)
@@ -320,6 +334,29 @@ def preferences_view(request: HttpRequest) -> HttpResponse:
         if not form.is_valid():
             context["section"] = section
 
+    return _render_preferences(request, context)
+
+
+def _handle_watchlist_feed_post(
+    request: HttpRequest,
+    user: WikiUser,
+    context: dict,
+) -> HttpResponse:
+    """Generate or revoke the private watchlist feed token.
+
+    A new URL is rendered exactly once with ``Cache-Control: no-store``; the
+    database keeps only its digest, so it cannot be shown again.
+    """
+    if request.POST.get("action") == "revoke_feed":
+        revoke_watchlist_feed_token(user=user)
+        context["feed_enabled"] = False
+        messages.success(request, _("Your watchlist feed was revoked."))
+        return redirect(f"{reverse('wiki-preferences')}?section=watchlist")
+
+    token = issue_watchlist_feed_token(user=user)
+    context["feed_enabled"] = True
+    context["issued_feed_url"] = _absolute(request, "wiki-watchlist-feed", token=token)
+    messages.success(request, _("Your watchlist feed URL was created."))
     return _render_preferences(request, context)
 
 

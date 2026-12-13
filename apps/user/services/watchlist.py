@@ -4,10 +4,15 @@ A ``Watch`` row may carry an ``expires_at``; ``None`` means it never expires.
 Expired rows are deliberately kept so a later watch reuses the same ``(user,
 page)`` row, but every read path (listing, notifications, recent-change
 emphasis and ``is_watching``) treats them as absent.
+
+This module also owns the private feed token (stored as a SHA-256 digest on
+``UserPreferences``) and bulk helpers for raw editing and linked pages.
 """
 
 from __future__ import annotations
 
+import hashlib
+import secrets
 from datetime import datetime, timedelta
 from typing import TypedDict
 
@@ -16,13 +21,15 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.exceptions import InvalidTitle
+from apps.core.models.link_binding import LinkBinding
 from apps.core.models.page import Page
+from apps.core.namespaces import namespace_name
 from apps.core.models.title_binding import TitleBinding
 from apps.core.permissions import can
 from apps.core.selectors import visible_pages
 from apps.core.titles import normalize_title
 from apps.user.exceptions import InvalidWatchExpiry, WatchNotFound
-from apps.user.models import Watch
+from apps.user.models import UserPreferences, Watch
 
 
 def unexpired_watch_q(*, prefix: str = "", now: datetime | None = None) -> Q:
@@ -155,6 +162,60 @@ def clear_watchlist(user) -> int:
     return removed
 
 
+def watchlist_feed_token_hash(token: str) -> str:
+    """Return the deterministic SHA-256 hex digest stored for a feed token.
+
+    The raw token appears only in the feed URL and is never persisted, so a
+    database leak cannot be replayed as a working feed address.
+    """
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def issue_watchlist_feed_token(*, user) -> str:
+    """Create (or replace) ``user``'s private feed token and return it once.
+
+    The preference row stores only the digest, so the caller must show the
+    returned token immediately. Issuing a new token invalidates the old URL.
+    """
+    token = secrets.token_urlsafe(32)
+    with transaction.atomic():
+        preferences, _ = UserPreferences.objects.get_or_create(user=user)
+        preferences.watchlist_feed_token_hash = watchlist_feed_token_hash(token)
+        preferences.save(update_fields=["watchlist_feed_token_hash", "updated_at"])
+    return token
+
+
+def revoke_watchlist_feed_token(*, user) -> bool:
+    """Clear ``user``'s feed token and return whether one was configured."""
+    with transaction.atomic():
+        updated = (
+            UserPreferences.objects.filter(user=user)
+            .exclude(watchlist_feed_token_hash="")
+            .update(watchlist_feed_token_hash="", updated_at=timezone.now())
+        )
+    return bool(updated)
+
+
+def watchlist_feed_user(token: str):
+    """Return the active account owning ``token``, or ``None``.
+
+    Deleted and inactive accounts keep their token row but must not expose a
+    feed, so both are filtered here rather than by the feed view.
+    """
+    if not token:
+        return None
+    preferences = (
+        UserPreferences.objects.select_related("user")
+        .filter(
+            watchlist_feed_token_hash=watchlist_feed_token_hash(token),
+            user__is_active=True,
+            user__is_deleted=False,
+        )
+        .first()
+    )
+    return preferences.user if preferences is not None else None
+
+
 class RawWatchlistResult(TypedDict):
     """Per-title outcome of :func:`edit_raw_watchlist`."""
 
@@ -173,7 +234,8 @@ def edit_raw_watchlist(*, user, titles: list[str], remove: bool = False) -> RawW
     successful writes commit together.
 
     Returns a mapping with ``added``, ``removed``, ``unchanged`` (full titles)
-    and ``invalid`` (``{"title": raw, "reason": message}`` entries).
+    and ``invalid`` (``{"title": raw, "normalized": candidate, "reason":
+    message}`` entries, where ``normalized`` is the best title the line produced).
     """
     result: RawWatchlistResult = {
         "added": [],
@@ -190,7 +252,7 @@ def edit_raw_watchlist(*, user, titles: list[str], remove: bool = False) -> RawW
             try:
                 normalized = normalize_title(line)
             except InvalidTitle as exc:
-                result["invalid"].append({"title": line, "reason": exc.message})
+                result["invalid"].append({"title": line, "normalized": line, "reason": exc.message})
                 continue
             identity = (normalized.namespace, normalized.key)
             if identity in seen:
@@ -206,12 +268,22 @@ def edit_raw_watchlist(*, user, titles: list[str], remove: bool = False) -> RawW
                 .first()
             )
             if binding is None or binding.page.is_deleted:
-                result["invalid"].append({"title": normalized.full_title, "reason": "No such page"})
+                result["invalid"].append(
+                    {
+                        "title": normalized.full_title,
+                        "normalized": normalized.full_title,
+                        "reason": "No such page",
+                    }
+                )
                 continue
             page = binding.page
             if not can(user, "read", page):
                 result["invalid"].append(
-                    {"title": normalized.full_title, "reason": "You cannot read that page"}
+                    {
+                        "title": normalized.full_title,
+                        "normalized": normalized.full_title,
+                        "reason": "You cannot read that page",
+                    }
                 )
                 continue
             if remove:
@@ -233,18 +305,91 @@ def edit_raw_watchlist(*, user, titles: list[str], remove: bool = False) -> RawW
     return result
 
 
+def _full_title(namespace: int, title: str) -> str:
+    """Return a ``Namespace:Title`` display string for a link target."""
+    name = namespace_name(namespace)
+    return f"{name}:{title}" if name else title
+
+
+def watch_linked_pages(*, user, source_page: Page) -> RawWatchlistResult:
+    """Watch every existing, readable page linked from ``source_page``.
+
+    Links come from the active ``LinkBinding`` projections, so the helper follows
+    the same link extraction as rendering without re-parsing content. Missing or
+    unreadable targets are reported per title and do not abort the batch; already
+    watched pages are reported as unchanged.
+    """
+    result: RawWatchlistResult = {
+        "added": [],
+        "removed": [],
+        "unchanged": [],
+        "invalid": [],
+    }
+    links = (
+        LinkBinding.objects.filter(
+            source_page=source_page,
+            kind=LinkBinding.KIND_LINK,
+            released_at__isnull=True,
+        )
+        .values_list("namespace", "normalized_title", "display_title")
+        .distinct()
+    )
+    with transaction.atomic():
+        for namespace, normalized_title, display_title in links:
+            full_title = _full_title(namespace, display_title or normalized_title)
+            binding = (
+                TitleBinding.objects.select_related("page")
+                .filter(
+                    namespace=namespace,
+                    normalized_title=normalized_title,
+                    released_at__isnull=True,
+                )
+                .first()
+            )
+            if binding is None or binding.page.is_deleted:
+                result["invalid"].append(
+                    {"title": full_title, "normalized": full_title, "reason": "No such page"}
+                )
+                continue
+            page = binding.page
+            if not can(user, "read", page):
+                result["invalid"].append(
+                    {
+                        "title": full_title,
+                        "normalized": full_title,
+                        "reason": "You cannot read that page",
+                    }
+                )
+                continue
+            _watch, created = Watch.objects.get_or_create(
+                user=user,
+                page=page,
+                defaults={"expires_at": None},
+            )
+            if created:
+                result["added"].append(full_title)
+            else:
+                result["unchanged"].append(full_title)
+    return result
+
+
 __all__ = [
     "RawWatchlistResult",
     "clear_watchlist",
     "edit_raw_watchlist",
     "is_watching",
+    "issue_watchlist_feed_token",
     "renew_watchlist",
+    "revoke_watchlist_feed_token",
     "set_watchlist_expiry",
     "toggle_watch",
     "unexpired_watch_q",
     "unwatch_page",
     "watch_expiry_for",
+    "watch_linked_pages",
     "watch_page",
     "watchlist_entries",
+    "watchlist_feed_token_hash",
+    "watchlist_feed_user",
     "watchlist_pages",
 ]

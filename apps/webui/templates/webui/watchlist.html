@@ -37,6 +37,22 @@
 
   <form class="toolbar" method="post">
     {% csrf_token %}
+    <div class="toolbar__row">
+      <div class="toolbar__grow">
+        {% if last_visit %}
+          {% if since_last %}
+            <a class="button button--quiet" href="{% url 'wiki-watchlist' %}">{% ui "All changes" %}</a>
+          {% else %}
+            <a class="button button--quiet" href="{% url 'wiki-watchlist' %}?since=last">{% ui "Since my last visit" %}</a>
+          {% endif %}
+        {% endif %}
+      </div>
+      <button class="button" type="submit" name="action" value="seen">{% ui "Mark all seen" %}</button>
+    </div>
+  </form>
+
+  <form class="toolbar" method="post">
+    {% csrf_token %}
     <input type="hidden" name="action" value="clear">
     <div class="toolbar__row">
       <div class="toolbar__grow"></div>
@@ -45,6 +61,12 @@
       </button>
     </div>
   </form>
+
+  {% if since_last %}
+    <div class="notice">
+      <span class="notice__text">{% ui "Showing only changes since your last visit." %}</span>
+    </div>
+  {% endif %}
 
   {% if rows %}
     <div class="table-card">
@@ -57,6 +79,7 @@
               <th scope="col" class="is-numeric">{% ui "Bytes" %}</th>
               <th scope="col">{% ui "Editor" %}</th>
               <th scope="col">{% ui "Summary" %}</th>
+              <th scope="col">{% ui "Actions" %}</th>
             </tr>
           </thead>
           <tbody>
@@ -72,14 +95,36 @@
                 <td data-label="{% ui 'Page' %}">
                   {% if row.page_url %}<a href="{{ row.page_url }}">{{ row.page_title }}</a>{% else %}{{ row.page_title }}{% endif %}
                   <span class="rc-badges">
+                    {% if row.unread %}<span class="chip chip--attention">{% ui "unread" %}</span>{% endif %}
                     {% if row.is_new %}<span class="chip chip--brand">{% ui "new" %}</span>{% endif %}
                     {% if row.revision.minor %}<span class="chip">{% ui "minor" %}</span>{% endif %}
                     {% if row.revision.bot %}<span class="chip">{% ui "bot" %}</span>{% endif %}
+                    {% if row.patrolled %}<span class="chip chip--success">{% ui "patrolled" %}</span>{% else %}<span class="chip chip--attention">{% ui "unpatrolled" %}</span>{% endif %}
                   </span>
                 </td>
                 <td class="is-numeric is-nowrap" data-label="{% ui 'Bytes' %}"><span class="{% if row.byte_change < 0 %}is-negative{% else %}is-positive{% endif %}">{{ row.byte_change|signed_bytes }}</span></td>
                 <td class="is-nowrap" data-label="{% ui 'Editor' %}">{% if row.author_name %}<a href="{% user_contributions_url row.author_name %}">{{ row.author_name }}</a>{% else %}<span class="faint">{% ui "Unknown" %}</span>{% endif %}</td>
                 <td data-label="{% ui 'Summary' %}">{% if row.revision.comment %}{{ row.revision.comment }}{% else %}<span class="faint">{% ui "No edit summary" %}</span>{% endif %}</td>
+                <td class="is-nowrap" data-label="{% ui 'Actions' %}">
+                  <span class="rc-links">
+                    {% if row.can_patrol %}
+                      <form class="inline-form" method="post" action="{% url 'wiki-patrol-revision' revision_id=row.revision.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button class="button button--link" type="submit">{% ui "mark patrolled" %}</button>
+                      </form>
+                    {% endif %}
+                    {% if row.can_rollback and row.rollback_title %}
+                      <form class="inline-form" method="post" action="{% url 'wiki-rollback' title=row.rollback_title %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="base_revid" value="{{ row.revision.pk }}">
+                        <input type="hidden" name="user" value="{{ row.rollback_user }}">
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button class="button button--link" type="submit">{% ui "rollback" %}</button>
+                      </form>
+                    {% endif %}
+                  </span>
+                </td>
               </tr>
             {% endfor %}
           </tbody>

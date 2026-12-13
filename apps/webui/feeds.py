@@ -1,18 +1,26 @@
-"""Syndication feed for recent changes."""
+"""Syndication feeds for recent changes and private watchlists."""
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.syndication.views import Feed
+from django.http import Http404
 from django.urls import reverse
+from django.utils import timezone
 
+from apps.core.models.revision import Revision
 from apps.core.namespaces import namespace_name
+from apps.core.selectors import active_primary_bindings_prefetch
 from apps.special.services.recent_changes import (
     REVISION_KIND,
     RecentChangeRow,
     RecentChangesFilters,
     merge_recent_changes,
 )
+from apps.user.services.preferences import watchlist_defaults
+from apps.user.services.watchlist import watchlist_feed_user, watchlist_pages
 
 
 class RecentChangesFeed(Feed):
@@ -52,3 +60,64 @@ class RecentChangesFeed(Feed):
     def item_pubdate(self, item: RecentChangeRow):
         """Return the row timestamp."""
         return item.timestamp
+
+
+class WatchlistFeed(Feed):
+    """RSS feed of one account's watched-page changes, authenticated by token.
+
+    The token is a bearer secret carried in the URL path so a feed reader can
+    poll it without a session. Both the owner's read visibility and their stored
+    watchlist display preferences are applied, so the feed never shows a page the
+    owner could not open in the browser.
+    """
+
+    title = "Djanki watchlist"
+    link = "/watchlist/"
+    description = "Recent changes to the pages on a private watchlist."
+
+    def get_object(self, request, token: str):
+        """Resolve ``token`` to its active owner, or raise ``Http404``."""
+        user = watchlist_feed_user(token)
+        if user is None:
+            raise Http404
+        return user
+
+    def items(self, obj):
+        """Return the newest visible revisions on the owner's watched pages."""
+        preferences = watchlist_defaults(obj)
+        queryset = Revision.objects.filter(
+            page_id__in=watchlist_pages(obj).values("pk"),
+            deleted=False,
+            suppressed=False,
+            created_at__gte=timezone.now() - timedelta(days=preferences["days"]),
+        )
+        if preferences["hide_minor"]:
+            queryset = queryset.filter(minor=False)
+        if preferences["hide_bots"]:
+            queryset = queryset.filter(bot=False)
+        limit = max(1, min(int(preferences["limit"]), 50))
+        return (
+            queryset.select_related("page", "author")
+            .prefetch_related(active_primary_bindings_prefetch("page__title_bindings"))
+            .order_by("-created_at", "-pk")[:limit]
+        )
+
+    def item_title(self, item: Revision):
+        """Return the page title for one watched revision."""
+        return item.page.primary_title or f"Page {item.page_id}"
+
+    def item_description(self, item: Revision):
+        """Return the edit summary, or an empty string when there is none."""
+        return item.comment
+
+    def item_link(self, item: Revision):
+        """Link the item to its revision permalink."""
+        return reverse("wiki-revision", kwargs={"lookup": item.pk})
+
+    def item_pubdate(self, item: Revision):
+        """Return the revision timestamp."""
+        return item.created_at
+
+    def item_author_name(self, item: Revision):
+        """Return the editor's displayed name or IP address."""
+        return item.author_name or item.author_ip or ""

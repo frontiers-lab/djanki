@@ -610,6 +610,151 @@ def test_webui_watch_toggle_and_pages_form_set_expiry(user):
     assert watch.expires_at is None
 
 
+def test_webui_watchlist_since_last_visit_and_mark_seen(user):
+    """The watermark toggle shows only newer rows and ``seen`` advances it."""
+    from apps.user.services.preferences import touch_watchlist_visit, watchlist_defaults
+
+    page = create_page(
+        title="Watermark Browser",
+        main_content="one",
+        author=user,
+        comment="first edit",
+    ).value
+    Watch.objects.filter(user=user).delete()
+    watch_page(user=user, page=page)
+    client = Client()
+    client.force_login(user)
+
+    initial = client.get("/watchlist/")
+    assert b"Since my last visit" not in initial.content
+
+    touch_watchlist_visit(user)
+    assert page.current_revision_id is not None
+    edit_page(
+        page_id=page.pk,
+        author=user,
+        base_revid=page.current_revision_id,
+        main="two",
+        comment="second edit",
+    )
+
+    since = client.get("/watchlist/?since=last")
+    assert b"second edit" in since.content
+    assert b"first edit" not in since.content
+
+    all_changes = client.get("/watchlist/")
+    assert b"first edit" in all_changes.content
+
+    seen = client.post("/watchlist/", {"action": "seen"})
+    assert seen.status_code == 302
+    assert watchlist_defaults(user)["last_visit"] is not None
+
+    after_seen = client.get("/watchlist/?since=last")
+    assert b"second edit" not in after_seen.content
+
+
+def test_webui_watchlist_feed_token_and_visibility(user):
+    """The token feed exposes watched pages only and stops after revocation."""
+    from apps.user.services.watchlist import (
+        issue_watchlist_feed_token,
+        revoke_watchlist_feed_token,
+    )
+
+    page = create_page(
+        title="Feed Browser",
+        main_content="feed body",
+        author=user,
+        comment="feed edit",
+    ).value
+    hidden = create_page(
+        title="Hidden Feed",
+        main_content="secret",
+        author=user,
+        comment="hidden edit",
+    ).value
+    create_page(
+        title="Unwatched Feed",
+        main_content="elsewhere",
+        author=user,
+        comment="unwatched edit",
+    )
+    Watch.objects.filter(user=user).delete()
+    watch_page(user=user, page=page)
+    watch_page(user=user, page=hidden)
+    hidden_revision = hidden.current_revision
+    assert hidden_revision is not None
+    hidden_revision.suppressed = True
+    hidden_revision.save(update_fields=["suppressed"])
+
+    token = issue_watchlist_feed_token(user=user)
+    client = Client()
+
+    feed = client.get(f"/watchlist/feed/{token}/")
+    assert feed.status_code == 200
+    assert b"Feed Browser" in feed.content
+    assert b"Hidden Feed" not in feed.content
+    assert b"Unwatched Feed" not in feed.content
+
+    assert client.get("/watchlist/feed/not-a-real-token/").status_code == 404
+    revoke_watchlist_feed_token(user=user)
+    assert client.get(f"/watchlist/feed/{token}/").status_code == 404
+
+
+def test_webui_watchlist_row_actions_follow_permissions(user, plain_user):
+    """Patrol and rollback controls render only for permitted readers."""
+    from django.contrib.auth.models import Group
+    from tests.factories import make_user
+
+    editor = make_user(username="action-editor")
+    editor.groups.add(Group.objects.get(name="user"))
+    page = create_page(
+        title="Action Browser",
+        main_content="action",
+        author=editor,
+        comment="action edit",
+    ).value
+    Watch.objects.filter(user=user).delete()
+    watch_page(user=user, page=page)
+    privileged = Client()
+    privileged.force_login(user)
+    privileged_body = privileged.get("/watchlist/").content
+    assert b"/patrol/" in privileged_body
+    assert b"/rollback/" in privileged_body
+
+    plain_user.groups.add(Group.objects.get(name="user"))
+    Watch.objects.filter(user=plain_user).delete()
+    watch_page(user=plain_user, page=page)
+    plain = Client()
+    plain.force_login(plain_user)
+    plain_body = plain.get("/watchlist/").content
+    assert b"/patrol/" not in plain_body
+    assert b"/rollback/" not in plain_body
+
+
+def test_webui_raw_watchlist_normalizes_failures_and_watches_linked_pages(user):
+    """Invalid lines show their normalized title and links can be watched in bulk."""
+    from tests.factories import make_page
+
+    target = make_page(title="Linked Target", author=user)
+    make_page(title="Linked Source", main="[[Linked Target]] [[Missing Target]]", author=user)
+    Watch.objects.filter(user=user).delete()
+    client = Client()
+    client.force_login(user)
+
+    invalid = client.post("/watchlist/raw/", {"titles": "missing target", "mode": "add"})
+    assert invalid.status_code == 200
+    assert b"Missing target" in invalid.content
+    assert b"No such page" in invalid.content
+
+    linked = client.post(
+        "/watchlist/raw/",
+        {"action": "watch_linked", "source": "Linked Source"},
+    )
+    assert linked.status_code == 200
+    assert b"Linked Target" in linked.content
+    assert is_watching(user=user, page=target) is True
+
+
 def test_missing_page_offers_creation_and_creates_markdown(user):
     """A missing title links to the editor, which creates a Markdown page."""
     client = Client()

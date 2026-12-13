@@ -35,7 +35,9 @@
           <span class="notice__title">{% ui "Not changed" %}</span>
           <ul class="list">
             {% for failure in result.invalid %}
-              <li>{{ failure.title }} — {{ failure.reason }}</li>
+              <li>
+                {{ failure.title }}{% if failure.normalized and failure.normalized != failure.title %} <span class="faint">→ {{ failure.normalized }}</span>{% endif %} — {{ failure.reason }}
+              </li>
             {% endfor %}
           </ul>
         {% endif %}
@@ -55,6 +57,23 @@
       <div class="toolbar__grow"></div>
       <button class="button button--primary" type="submit">{% ui "Save watchlist" %}</button>
     </div>
+  </form>
+
+  <form class="card form" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="watch_linked">
+    <div class="card__header"><h2 class="card__title">{% ui "Watch all pages linked from a page" %}</h2></div>
+    <div class="card__body form">
+      {% if linked_error %}
+        <div class="notice"><span class="notice__text">{{ linked_error }}</span></div>
+      {% endif %}
+      <div class="field">
+        <label class="field__label" for="raw-watchlist-source">{% ui "Page title" %}</label>
+        <input class="input" id="raw-watchlist-source" name="source" value="{{ source_title }}">
+      </div>
+      <p class="field__hint">{% ui "Only existing pages you can read are added." %}</p>
+    </div>
+    <div class="card__footer form-actions"><button class="button" type="submit">{% ui "Watch linked pages" %}</button></div>
   </form>
 </div>
 {% endblock %}

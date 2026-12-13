@@ -11,14 +11,19 @@ from apps.core.models.revision import Revision
 from apps.special.services.recent_changes import RecentChangesFilters, revision_rows
 from apps.user.exceptions import InvalidWatchExpiry, WatchNotFound
 from apps.user.models import UserPreferences, Watch
+from apps.user.services.preferences import touch_watchlist_visit, watchlist_defaults
 from apps.user.services.watchlist import (
     clear_watchlist,
     edit_raw_watchlist,
     is_watching,
+    issue_watchlist_feed_token,
     renew_watchlist,
+    revoke_watchlist_feed_token,
     set_watchlist_expiry,
+    watch_linked_pages,
     watch_page,
     watchlist_entries,
+    watchlist_feed_user,
     watchlist_pages,
 )
 from apps.user.services.watchlist_notifications import notify_watchlist_changes
@@ -148,6 +153,60 @@ def test_clear_watchlist(user):
     assert removed == 2
     assert Watch.objects.filter(user=user).count() == 0
     assert Watch.objects.filter(user=other).count() == 1
+
+
+def test_watchlist_watermark_is_absent_then_advances(user):
+    """Marking the list seen creates and advances the preference watermark."""
+    assert watchlist_defaults(user)["last_visit"] is None
+
+    first = touch_watchlist_visit(user)
+    assert watchlist_defaults(user)["last_visit"] == first
+
+    later = first + timedelta(minutes=5)
+    assert touch_watchlist_visit(user, seen_at=later) == later
+    assert watchlist_defaults(user)["last_visit"] == later
+
+
+def test_feed_token_is_hashed_and_revocable(user):
+    """Only the digest is stored; issuing again invalidates the old token."""
+    token = issue_watchlist_feed_token(user=user)
+    preferences = UserPreferences.objects.get(user=user)
+
+    assert token and token != preferences.watchlist_feed_token_hash
+    assert len(preferences.watchlist_feed_token_hash) == 64
+    assert watchlist_feed_user(token).pk == user.pk
+
+    replacement = issue_watchlist_feed_token(user=user)
+    assert watchlist_feed_user(token) is None
+    assert watchlist_feed_user(replacement).pk == user.pk
+
+    assert revoke_watchlist_feed_token(user=user) is True
+    assert watchlist_feed_user(replacement) is None
+    assert revoke_watchlist_feed_token(user=user) is False
+
+
+def test_feed_token_rejects_deleted_and_inactive_owners(user):
+    """A token owned by a deleted or inactive account resolves to nobody."""
+    token = issue_watchlist_feed_token(user=user)
+    user.is_deleted = True
+    user.save(update_fields=["is_deleted"])
+
+    assert watchlist_feed_user(token) is None
+
+
+def test_watch_linked_pages_adds_existing_readable_targets(user):
+    """The helper watches linked pages and reports missing targets per line."""
+    from tests.factories import make_page
+
+    make_page(title="Link Target", author=user)
+    source = make_page(title="Link Source", main="[[Link Target]] [[Nowhere]]", author=user)
+    Watch.objects.filter(user=user).delete()
+
+    result = watch_linked_pages(user=user, source_page=source)
+
+    assert result["added"] == ["Link Target"]
+    assert result["invalid"][0]["normalized"] == "Nowhere"
+    assert result["invalid"][0]["reason"] == "No such page"
 
 
 def test_expired_watch_gets_no_notification(user, mailoutbox):

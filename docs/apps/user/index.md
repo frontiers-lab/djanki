@@ -32,17 +32,21 @@ also require flipping `is_active`.
 - email: `email_allow`, `email_allow_new_users`
 - watchlist: `watch_on_edit`, `watch_on_create`, `watchlist_days`,
   `watchlist_limit`, `watchlist_hide_minor`, `watchlist_hide_bots`,
-  `watchlist_email`
+  `watchlist_email`, `watchlist_last_visit` (the "since last visit" watermark)
+  and `watchlist_feed_token_hash` (SHA-256 digest of the private feed token)
 - recent changes: `rc_days`, `rc_limit`, `rc_hide_minor`, `rc_hide_bots`,
   `rc_hide_anons`, `rc_hide_patrolled`, `rc_hide_myself`, `rc_last_visit`
 
 `apps.user.services.preferences` exposes `get_preferences(user)` (lazy creation),
 `update_preferences(user, **fields)`, `recent_changes_defaults(user)`,
-`watchlist_defaults(user)` and `touch_recent_changes_visit(user)`. Unknown fields are
+`watchlist_defaults(user)`, `touch_recent_changes_visit(user)` and
+`touch_watchlist_visit(user)`. Unknown fields are
 ignored; invalid languages, timezones and out-of-range values raise
 `InvalidPreferences`. Language and timezone are copied into the session at login and
 on save, so `LocaleMiddleware` and `UserTimezoneMiddleware` read the session instead
-of issuing a query per request.
+of issuing a query per request. `touch_watchlist_visit` creates the preference row
+when needed and returns the watermark it stored, so the browser can mark the
+watchlist seen without a prior preferences visit.
 
 ## User rights and grants
 
@@ -391,8 +395,9 @@ permissions, preference validation, grant/revoke/expiry/sync, account renaming
 promotion, `no-create` registration, the email flows, and protection-expiry notices
 (soon/expired windows, recipient gating, dedupe, cascades, disabled mail and failed
 delivery). Watchlist notifications are covered in the section above; watch expiry,
-renewal, raw add/remove/clear and inactive-read behaviour are covered by
-`apps/user/tests/test_watchlist.py`.
+renewal, raw add/remove/clear, inactive-read behaviour, the "since last visit"
+watermark, hashed feed-token issue/revoke/lookup and linked-page watching are
+covered by `apps/user/tests/test_watchlist.py`.
 
 
 ## Watchlist
@@ -416,7 +421,12 @@ inactive by every read path. A later watch reuses the same row (preserving
 | `set_watchlist_expiry` | Set/clear one watch's expiry; rejects past values (`InvalidWatchExpiry`) and missing rows (`WatchNotFound`) |
 | `renew_watchlist` | Extend one watch to `now + days` and return the expiry |
 | `clear_watchlist` | Delete every watch row for the caller and return the count |
-| `edit_raw_watchlist` | Atomic bulk add/remove by title, reporting `added`/`removed`/`unchanged`/`invalid` per line |
+| `edit_raw_watchlist` | Atomic bulk add/remove by title, reporting `added`/`removed`/`unchanged`/`invalid` per line; each invalid entry also carries the normalized title when one was produced |
+| `watch_linked_pages` | Watch every existing readable page linked from a source page through active `LinkBinding` rows |
+| `issue_watchlist_feed_token` | Generate a private feed token, store only its SHA-256 digest, and return the token once |
+| `revoke_watchlist_feed_token` | Clear the stored digest and return whether a token existed |
+| `watchlist_feed_user` | Resolve a presented token to an active, non-deleted owner (or `None`) |
+| `watchlist_feed_token_hash` | Deterministic SHA-256 digest used for storage and lookup |
 | `unexpired_watch_q` | Shared `Q` predicate (`expires_at IS NULL OR > now`) used by every read path |
 
 Expiry is evaluated at read time, so no cron job is needed to expire watches.
@@ -435,6 +445,31 @@ title before creation).
 - Web UI: a Watch/Unwatch button on pages, `/watchlist/`,
   `/watchlist/pages/` expiry controls, `/watchlist/raw/` bulk editing and a
   "Clear watchlist" action.
+
+### Changes since last visit
+
+`UserPreferences.watchlist_last_visit` is the per-account watermark for
+`/watchlist/?since=last`. `POST /watchlist/` with `action=seen` calls
+`touch_watchlist_visit` and advances it to the current instant; opening the list
+never advances it. When the watermark exists, `/watchlist/` renders a
+"Since my last visit" toggle (and returns to the full window with "All changes"),
+marks newer rows as unread, and `since=last` filters `created_at > watermark`
+instead of the day window. The first visit has no watermark, so the toggle is
+hidden until the reader marks the list seen.
+
+### Private watchlist feed
+
+`GET /watchlist/feed/<token>/` is an RSS feed authenticated only by a bearer
+token in the path. `issue_watchlist_feed_token` creates 32 random bytes encoded
+with `secrets.token_urlsafe` and stores only
+`SHA-256(token)` in `watchlist_feed_token_hash`; the URL is shown once with
+`Cache-Control: no-store`. `watchlist_feed_user` resolves the digest to an
+active, non-deleted account, so a revoked token, a deleted owner or an inactive
+owner returns `404`. Issuing a replacement invalidates the old URL. The feed
+reuses `watchlist_pages(user)` (owner read visibility), the owner's
+`watchlist_days`, `watchlist_limit`, `watchlist_hide_minor` and
+`watchlist_hide_bots`, and always excludes deleted and suppressed revisions.
+Comments become item descriptions and each item links to its revision permalink.
 
 ## Watchlist change notifications
 
