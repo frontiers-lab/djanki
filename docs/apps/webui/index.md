@@ -60,6 +60,7 @@ browser diff are display surfaces and are converted. See
 | `/special/tags/` | `tags.tags_view` | List the change-tag registry with usage, define/update tags, and activate/deactivate without deleting history; `/wiki/Special:Tags` redirects here |
 | `/special/bot-passwords/` | `users.bot_passwords_view` | Owner-scoped bot-password list/create/revoke; the generated secret is shown once with `no-store`; `/wiki/Special:BotPasswords` redirects here |
 | `/special/log/{type}/` | `special.special_log_view` | One dedicated MediaWiki log (`delete`, `block`, `rights`, `upload`, `move`, `patrol`); unknown types 404 |
+| `/special/nuke/` | `special.special_nuke_view` | Preview and mass-delete pages by case-insensitive title prefix; `core.delete_page` required (ADR 0043) |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
 | `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, license/description metadata, rendered body, categories and download link; a file with no page keeps the facts view |
 | `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks and change-tag chips |
@@ -130,6 +131,15 @@ suppressed pages follow the same read-permission rules as the REST API.
   the service re-checks page protection, blocks and history before writing.
 - Edit, create and upload forms accept comma-separated change tags. Unknown or
   inactive tags re-render the form with the domain error and write nothing.
+- `Special:Nuke` at `/special/nuke/` is available from the special-index Tools
+  section to callers holding `core.delete_page`. A GET form supplies a title
+  prefix, namespace, limit and reason; the preview lists every matched page and
+  marks non-deletable rows with their skip reason. The preview itself never
+  deletes. A CSRF-protected
+  POST either deletes the checked `page_ids` (`scope=selected`) or every
+  deletable match (`scope=all`) and renders a per-page success/failure table.
+  The service re-checks the permission, protection, suppression and `base_revid`
+  for every page; see [ADR 0043](../../arch/decisions/0043-nuke-mass-deletion.md).
 - `Special:Tags` lists the tag registry with name, display name, description,
   active state, usage count, definer and definition time, filtered by `q` and
   `active`. The listing is readable with `core.read`. For callers holding

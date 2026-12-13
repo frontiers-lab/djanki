@@ -13,6 +13,7 @@ from apps.api.serializers import (
     DeletePageSerializer,
     EditPageSerializer,
     MovePageSerializer,
+    NukePageSerializer,
     PageSerializer,
     ProtectPageSerializer,
     RestorePageSerializer,
@@ -30,6 +31,7 @@ from apps.core.selectors import (
     visible_pages,
 )
 from apps.core.services.moves import move_page
+from apps.core.services.nuke import nuke_delete, nuke_preview
 from apps.core.services.pages import (
     create_page,
     delete_page,
@@ -150,6 +152,77 @@ class PageDetailView(APIView):
             tags=serializer.validated_data.get("tags"),
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PageNukeView(APIView):
+    """Preview or run Nuke-style mass deletion by title prefix (ADR 0043)."""
+
+    serializer_class = NukePageSerializer
+
+    @extend_schema(operation_id="api_pages_nuke", request=NukePageSerializer)
+    def post(self, request):
+        """Return matching pages, or delete them when ``dry_run`` is false."""
+        serializer = NukePageSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if data.get("dry_run", True):
+            preview = nuke_preview(
+                pattern=data["pattern"],
+                namespace=data["namespace"],
+                limit=data.get("limit"),
+                performer=request.user,
+            )
+            return Response(
+                {
+                    "dry_run": True,
+                    "pattern": preview.pattern,
+                    "namespace": preview.namespace,
+                    "limit": preview.limit,
+                    "truncated": preview.truncated,
+                    "matched": len(preview.items),
+                    "deletable": preview.deletable_count,
+                    "pages": [
+                        {
+                            "page_id": item.page_id,
+                            "title": item.title,
+                            "namespace": item.namespace,
+                            "base_revid": item.base_revid,
+                            "deletable": item.deletable,
+                            "skip_reason": item.skip_reason,
+                        }
+                        for item in preview.items
+                    ],
+                }
+            )
+
+        result = nuke_delete(
+            pattern=data["pattern"],
+            namespace=data["namespace"],
+            limit=data.get("limit"),
+            performer=request.user,
+            reason=data.get("reason", ""),
+            page_ids=data.get("page_ids"),
+        )
+        return Response(
+            {
+                "dry_run": False,
+                "pattern": result.pattern,
+                "namespace": result.namespace,
+                "limit": result.limit,
+                "deleted": result.deleted_count,
+                "failed": result.failed_count,
+                "pages": [
+                    {
+                        "page_id": item.page_id,
+                        "title": item.title,
+                        "namespace": item.namespace,
+                        "deleted": item.deleted,
+                        "reason": item.reason,
+                    }
+                    for item in result.items
+                ],
+            }
+        )
 
 
 class PageEditView(APIView):

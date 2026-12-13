@@ -43,6 +43,7 @@ from apps.webui.views.special import (
     special_log_view,
     special_maintenance_view,
     special_namespaces_view,
+    special_nuke_view,
     special_page_info_view,
     special_random_view,
     special_statistics_view,
@@ -124,6 +125,7 @@ urlpatterns = [
         name="wiki-special-category-tree",
     ),
     path("special/statistics/", special_statistics_view, name="wiki-special-statistics"),
+    path("special/nuke/", special_nuke_view, name="wiki-special-nuke"),
     path("special/version/", special_version_view, name="wiki-special-version"),
     path(
         "special/namespaces/",
