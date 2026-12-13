@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -43,7 +44,7 @@ from apps.core.exceptions import (
 )
 from apps.core.models.revision import Revision
 from apps.core.models.slot import RevisionSlot
-from apps.core.namespaces import CATEGORY, namespaces_info
+from apps.core.namespaces import CATEGORY, is_known_namespace, namespaces_info
 from apps.core.permissions import can, can_review_suppressed
 from apps.core.selectors import (
     active_primary_bindings_prefetch,
@@ -68,7 +69,12 @@ from apps.user.services.watchlist import watchlist_pages
 from apps.interface.services.messages import ui
 from apps.webui.links import wiki_edit_url, wiki_history_url
 from apps.property.selectors import category_members
-from apps.search.services.index import search_documents, search_snippet
+from apps.search.services.index import (
+    SearchSuggestion,
+    search_documents,
+    search_snippet,
+    search_suggestions,
+)
 from apps.special.services.catalog.logs import LOG_TYPE_ORDER, LOG_TYPES, details_text
 from apps.special.services.operations import LOG_TYPE_EVENTS
 from apps.special.services.recent_changes import (
@@ -511,28 +517,78 @@ def recent_changes_view(request) -> HttpResponse:
 
 
 def search_view(request) -> HttpResponse:
-    """Render the search form and, when ``q`` is present, the result list."""
+    """Render the search form and, when ``q`` is present, the result list.
+
+    The optional ``namespace`` parameter filters hits and is preserved across
+    pagination. A query with fewer than three matches also offers close active
+    titles as did-you-mean links.
+    """
     query = (request.GET.get("q") or "").strip()
+    namespace_ids = [
+        namespace for namespace in _namespace_ids(request) if is_known_namespace(namespace)
+    ]
     results = []
+    suggestions = []
     page_obj = None
     if query:
         try:
-            documents = search_documents(query=query, user=request.user)
+            documents = search_documents(
+                query=query,
+                user=request.user,
+                namespaces=namespace_ids or None,
+            )
+            page_obj = Paginator(documents, 50).get_page(request.GET.get("page"))
+            results = [
+                {
+                    "document": document,
+                    "snippet": search_snippet(document, query),
+                    "page_url": reverse(
+                        "wiki-page",
+                        kwargs={
+                            "title": _full_title(document.page.namespace, document.title),
+                        },
+                    ),
+                }
+                for document in page_obj
+            ]
+            if page_obj.paginator.count < 3:
+                suggestions = [
+                    {
+                        "title": suggestion.title,
+                        "page_url": _suggestion_url(suggestion),
+                    }
+                    for suggestion in search_suggestions(query=query, user=request.user)
+                ]
         except CorePermissionDenied:
             return HttpResponseForbidden(ui("You do not have permission to search this wiki."))
-        page_obj = Paginator(documents, 50).get_page(request.GET.get("page"))
-        results = [
-            {
-                "document": document,
-                "snippet": search_snippet(document, query),
-                "page_url": reverse("wiki-page", kwargs={"title": document.title}),
-            }
-            for document in page_obj
-        ]
+    namespace_choices = [
+        {"id": entry["id"], "name": gettext(entry["name"]) if entry["name"] else ""}
+        for entry in namespaces_info()
+    ]
+    selected_namespace = namespace_ids[0] if len(namespace_ids) == 1 else None
+    page_params = {"q": query}
+    if namespace_ids:
+        page_params["namespace"] = ",".join(str(value) for value in namespace_ids)
     return render(
         request,
         "webui/search.html",
-        {"query": query, "results": results, "page_obj": page_obj},
+        {
+            "query": query,
+            "results": results,
+            "page_obj": page_obj,
+            "suggestions": suggestions,
+            "namespaces": namespace_choices,
+            "selected_namespace": selected_namespace,
+            "page_query_prefix": f"{urlencode(page_params)}&",
+        },
+    )
+
+
+def _suggestion_url(suggestion: SearchSuggestion) -> str:
+    """Return the canonical page URL for a suggestion, including its namespace."""
+    return reverse(
+        "wiki-page",
+        kwargs={"title": _full_title(suggestion.namespace, suggestion.title)},
     )
 
 

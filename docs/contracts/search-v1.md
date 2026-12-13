@@ -108,6 +108,21 @@ newest-first ranking or a future relevance engine without a contract change.
 Consumers must not depend on order. Changing the matching mode or
 a field's meaning requires a new contract version.
 
+### Outside the contract
+
+Namespace filtering and did-you-mean suggestions are read-path features layered
+above this contract; they do not change the query or response wire shape:
+
+- The Django REST and MediaWiki surfaces accept a namespace filter and pass it to
+  `search_documents(..., namespaces=[...])`, which applies it before ranking.
+  The `SearchBackend.search()` protocol and the Rust service keep their existing
+  signatures, so the conformance fixture is unchanged.
+- `GET /api/v1/search/suggestions/?q=...` is a separate Django endpoint that
+  derives bounded `difflib` candidates from visible titles. It is not part of
+  search-v1 and an alternative indexer does not need to implement it.
+
+See [ADR 0044](../arch/decisions/0044-search-namespace-and-suggestions.md).
+
 ## Conformance suite
 
 The canonical corpus and query cases are checked in at

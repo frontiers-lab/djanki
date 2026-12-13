@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
+from dataclasses import dataclass
+from difflib import get_close_matches
 
 from django.db import transaction
 from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
@@ -17,6 +20,37 @@ from apps.core.permissions import can
 from apps.core.services.revisions import get_revision_state
 from apps.search.models import SearchDocument
 from common.hooks import apply_filters
+
+SUGGESTION_SCAN_LIMIT = 500
+"""Maximum rows read by each bounded query behind did-you-mean suggestions."""
+
+SUGGESTION_CUTOFF = 0.6
+"""Minimum :func:`difflib.get_close_matches` similarity for a suggestion."""
+
+
+@dataclass(frozen=True)
+class SearchSuggestion:
+    """One close title match for a possibly misspelled query."""
+
+    page_id: int
+    title: str
+    namespace: int
+
+
+def _visible_documents(user: object) -> QuerySet[SearchDocument]:
+    """Return projection rows the reader may see, before query matching.
+
+    Raises:
+        PermissionDenied: If ``user`` does not hold the site read right.
+    """
+    if not can(user, "read"):
+        raise PermissionDenied("You may not search this wiki")
+    return (
+        SearchDocument.objects.select_related("page", "source_revision")
+        .exclude(page__namespace=MEDIAWIKI)
+        .filter(page__is_deleted=False, page__is_suppressed=False)
+        .filter(page__current_revision__suppressed=False)
+    )
 
 
 def _primary_title(properties: dict[str, object]) -> str:
@@ -55,38 +89,82 @@ def sync_search_document(
     )
 
 
-def search_documents(*, query: str, user: object) -> QuerySet[SearchDocument]:
+def search_documents(
+    *,
+    query: str,
+    user: object,
+    namespaces: Iterable[int] | None = None,
+) -> QuerySet[SearchDocument]:
     """Return visible indexed pages matching a case-insensitive substring query.
 
     Title matches rank before text and property matches; within a tier results are
-    newest first. Ordering is not part of the search-v1 contract.
+    newest first. Ordering is not part of the search-v1 contract. ``namespaces``
+    optionally limits matches to those namespace ids and is applied before ranking;
+    it never relaxes the visibility or read-permission rules. ``None`` means every
+    searchable namespace, while an empty iterable matches nothing.
     """
     normalized_query = query.strip()
     if not normalized_query:
         return SearchDocument.objects.none()
-    if not can(user, "read"):
-        raise PermissionDenied("You may not search this wiki")
+    documents = _visible_documents(user)
     normalized_query = str(apply_filters("search.query", normalized_query, user=user)).strip()
     if not normalized_query:
         return SearchDocument.objects.none()
-    return (
-        SearchDocument.objects.select_related("page", "source_revision")
-        .exclude(page__namespace=MEDIAWIKI)
-        .filter(page__is_deleted=False, page__is_suppressed=False)
-        .filter(page__current_revision__suppressed=False)
-        .filter(
-            Q(title__icontains=normalized_query) | Q(searchable_text__icontains=normalized_query)
-        )
-        .order_by(
-            Case(
-                When(title__icontains=normalized_query, then=Value(0)),
-                default=Value(1),
-                output_field=IntegerField(),
-            ),
-            "-updated_at",
-            "page_id",
-        )
+    if namespaces is not None:
+        documents = documents.filter(page__namespace__in=list(namespaces))
+    return documents.filter(
+        Q(title__icontains=normalized_query) | Q(searchable_text__icontains=normalized_query)
+    ).order_by(
+        Case(
+            When(title__icontains=normalized_query, then=Value(0)),
+            default=Value(1),
+            output_field=IntegerField(),
+        ),
+        "-updated_at",
+        "page_id",
     )
+
+
+def search_suggestions(query: str, user: object, limit: int = 5) -> list[SearchSuggestion]:
+    """Return close title matches for a possibly misspelled query.
+
+    Matching is case-insensitive and uses :func:`difflib.get_close_matches` over
+    visible indexed titles. To stay bounded, candidates come from two capped
+    queries — titles beginning with the query's first character and the most
+    recently updated titles — each limited to :data:`SUGGESTION_SCAN_LIMIT` rows.
+    The candidate queryset applies the same read and visibility predicates as
+    :func:`search_documents`, so hidden and unreadable pages never surface.
+
+    Raises:
+        PermissionDenied: If ``user`` does not hold the site read right.
+    """
+    normalized_query = query.strip()
+    if not normalized_query or limit <= 0:
+        return []
+    documents = _visible_documents(user)
+    ordered = documents.order_by("-updated_at", "page_id")
+    candidate_queries = (
+        ordered.filter(title__istartswith=normalized_query[:1]),
+        ordered,
+    )
+    candidates: dict[str, SearchSuggestion] = {}
+    for queryset in candidate_queries:
+        for document in queryset[:SUGGESTION_SCAN_LIMIT]:
+            candidates.setdefault(
+                document.title.casefold(),
+                SearchSuggestion(
+                    page_id=document.page_id,
+                    title=document.title,
+                    namespace=document.page.namespace,
+                ),
+            )
+    matches = get_close_matches(
+        normalized_query.casefold(),
+        list(candidates),
+        n=limit,
+        cutoff=SUGGESTION_CUTOFF,
+    )
+    return [candidates[match] for match in matches]
 
 
 def search_snippet(document: SearchDocument, query: str, *, radius: int = 70) -> str:

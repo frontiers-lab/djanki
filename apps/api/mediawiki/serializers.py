@@ -1,6 +1,6 @@
 """Input validation for the supported MediaWiki action API subset."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 from django.utils import timezone
@@ -154,6 +154,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
     aplimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
     srlimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
     srsearch = serializers.CharField(required=False, allow_blank=True, default="")
+    srnamespace = serializers.CharField(required=False, allow_blank=True, default="")
     rclimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
     pssearch = serializers.CharField(required=False, allow_blank=True, default="")
     pslimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
@@ -267,6 +268,25 @@ class MediaWikiActionSerializer(serializers.Serializer):
             parsed = timezone.make_aware(parsed)
         return parsed
 
+    def _parse_search_namespaces(self, raw: str) -> Sequence[int]:
+        """Parse a pipe- or comma-separated ``srnamespace`` id list.
+
+        Raises:
+            serializers.ValidationError: If any value is not a known namespace id.
+        """
+        namespaces: list[int] = []
+        invalid: list[str] = []
+        for token in _split_restriction_values(raw):
+            if token.isdigit() and is_known_namespace(int(token)):
+                namespaces.append(int(token))
+            else:
+                invalid.append(token)
+        if invalid:
+            raise serializers.ValidationError(
+                {"srnamespace": f"Unknown namespaces: {', '.join(sorted(set(invalid)))}"}
+            )
+        return sorted(set(namespaces))
+
     def validate(self, attrs):
         """Require the parameters appropriate to the selected action."""
         allowed_parameters = {*self.fields, "from", "to", "continue", "file"}
@@ -316,6 +336,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
             attrs["inprop_set"] = inprops
             attrs["meta_set"] = metas
             attrs["list_set"] = list_modules
+            attrs["srnamespace_set"] = self._parse_search_namespaces(attrs["srnamespace"])
         elif attrs["list"]:
             raise serializers.ValidationError({"list": "List modules are query-only."})
         if attrs["action"] == "parse" and "page" not in attrs and "title" not in attrs:

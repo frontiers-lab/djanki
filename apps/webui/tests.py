@@ -409,6 +409,68 @@ def test_search_view_renders_results_and_empty_form(user):
     assert b"lighthouse" in results.content
 
 
+def test_search_view_filters_by_namespace(user):
+    """The search form filters by namespace and reflects the selected option."""
+    create_page(
+        title="Ordinary article",
+        main_content="namespace web token",
+        author=user,
+    )
+    create_page(
+        title="Template:Namespace web template",
+        main_content="namespace web token",
+        author=user,
+    )
+    client = Client()
+    client.force_login(user)
+
+    response = client.get("/search/", {"q": "namespace web token", "namespace": "10"})
+
+    assert response.status_code == 200
+    assert b"Namespace web template" in response.content
+    assert b"Ordinary article" not in response.content
+    assert b'name="namespace"' in response.content
+    assert b'<option value="10" selected' in response.content
+
+
+def test_search_view_preserves_namespace_across_pages(user):
+    """Pagination links carry the active namespace filter."""
+    for index in range(51):
+        create_page(
+            title=f"Paginated {index}",
+            main_content="pagination token",
+            author=user,
+        )
+    client = Client()
+    client.force_login(user)
+
+    response = client.get(
+        "/search/",
+        {"q": "pagination token", "namespace": "0"},
+    )
+
+    assert response.status_code == 200
+    assert b"q=pagination+token&amp;namespace=0&amp;page=2" in response.content
+
+
+def test_search_view_offers_did_you_mean_for_misspelled_query(user):
+    """A query with no hits renders close active titles as suggestions."""
+    create_page(
+        title="Lighthouse keeper",
+        main_content="A title page",
+        author=user,
+    )
+    client = Client()
+    client.force_login(user)
+
+    response = client.get("/search/", {"q": "Lighhouse keeper"})
+
+    assert response.status_code == 200
+    assert b"Nothing matches" in response.content
+    assert b"Did you mean:" in response.content
+    assert b"Lighthouse keeper" in response.content
+
+
 def test_page_view_links_to_history_and_navigation(user):
     """Rendered pages expose history, search and recent-changes links."""
     create_page(title="Navigation Page", main_content="Text", author=user)
