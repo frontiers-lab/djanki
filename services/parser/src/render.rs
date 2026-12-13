@@ -1,19 +1,41 @@
 //! The render-v1 implementation: escaped HTML for headings, links, lists, tables,
-//! definition lists and emphasis. Behavior is pinned by
-//! `apps/parser/contracts/render-v1.json`.
+//! definition lists, emphasis, citations and highlighted code. Behavior is pinned
+//! by `apps/parser/contracts/render-v1.json`.
 //!
 //! Like the fact parser, every scan is linear and the renderer only emits the tags
-//! the contract allows; all source characters are HTML-escaped.
+//! the contract allows; all source characters are HTML-escaped. Cite and
+//! SyntaxHighlight are pre-processed into opaque tokens so the block renderer does
+//! not re-interpret their contents, and the Python reference implementation follows
+//! the same two-stage design.
 
 use std::collections::BTreeMap;
 use std::env;
 
 use crate::parser::parse_heading;
 
+const REFLIST_TOKEN: &str = "\u{0}REFLIST\u{0}";
+const CODE_TOKEN_PREFIX: &str = "CODE";
+const REF_TOKEN_PREFIX: &str = "REF";
+
+/// Expanded source after code and reference elements became opaque tokens.
+struct Prepared {
+    /// Source text with `\0CODE<n>\0`, `\0REF<n>\0` and `\0REFLIST\0` tokens.
+    text: String,
+    /// Rendered `pre`/`code` HTML for each code token, by index.
+    code_blocks: Vec<String>,
+    /// Footnote text in document order; the 1-based position is the number.
+    ref_entries: Vec<String>,
+    /// Entry index for each ref token, by token index.
+    token_numbers: Vec<usize>,
+    /// Whether the source contained a `<references/>` marker.
+    marker_seen: bool,
+}
+
 /// Render one wikitext document to escaped HTML.
 pub fn render_html(wikitext: &str, link_prefix: &str, images: &BTreeMap<String, String>) -> String {
     let text = wikitext.replace("\r\n", "\n").replace('\r', "\n");
-    let lines: Vec<&str> = text.split('\n').collect();
+    let prepared = prepare_document(&text);
+    let lines: Vec<&str> = prepared.text.split('\n').collect();
     let mut blocks: Vec<String> = Vec::new();
     let mut paragraph: Vec<String> = Vec::new();
     let mut list_lines: Vec<(usize, char, String)> = Vec::new();
@@ -27,6 +49,29 @@ pub fn render_html(wikitext: &str, link_prefix: &str, images: &BTreeMap<String, 
             flush_paragraph(&mut paragraph, link_prefix, images, &mut blocks);
             flush_list(&mut list_lines, link_prefix, images, &mut blocks);
             flush_definitions(&mut definition_lines, link_prefix, images, &mut blocks);
+            continue;
+        }
+
+        let stripped = line.trim();
+        if let Some(code_index) = token_index(stripped, CODE_TOKEN_PREFIX) {
+            if code_index < prepared.code_blocks.len() {
+                flush_paragraph(&mut paragraph, link_prefix, images, &mut blocks);
+                flush_list(&mut list_lines, link_prefix, images, &mut blocks);
+                flush_definitions(&mut definition_lines, link_prefix, images, &mut blocks);
+                blocks.push(prepared.code_blocks[code_index].clone());
+                continue;
+            }
+        }
+
+        if stripped == REFLIST_TOKEN {
+            flush_paragraph(&mut paragraph, link_prefix, images, &mut blocks);
+            flush_list(&mut list_lines, link_prefix, images, &mut blocks);
+            flush_definitions(&mut definition_lines, link_prefix, images, &mut blocks);
+            blocks.push(render_references_list(
+                &prepared.ref_entries,
+                link_prefix,
+                images,
+            ));
             continue;
         }
 
@@ -86,7 +131,398 @@ pub fn render_html(wikitext: &str, link_prefix: &str, images: &BTreeMap<String, 
     flush_paragraph(&mut paragraph, link_prefix, images, &mut blocks);
     flush_list(&mut list_lines, link_prefix, images, &mut blocks);
     flush_definitions(&mut definition_lines, link_prefix, images, &mut blocks);
-    blocks.join("\n")
+    let mut html = substitute_tokens(&blocks.join("\n"), &prepared, link_prefix, images);
+    if !prepared.marker_seen && !prepared.ref_entries.is_empty() {
+        let references = render_references_list(&prepared.ref_entries, link_prefix, images);
+        if !html.is_empty() {
+            html.push('\n');
+        }
+        html.push_str("<h2>References</h2>\n");
+        html.push_str(&references);
+    }
+    html
+}
+
+/// Extract code blocks and references into tokens, rendering their HTML once.
+fn prepare_document(text: &str) -> Prepared {
+    let mut code_blocks: Vec<String> = Vec::new();
+    let stripped = extract_code_blocks(text, &mut code_blocks);
+    let (text, ref_entries, token_numbers, marker_seen) = collect_references(&stripped);
+    Prepared {
+        text,
+        code_blocks,
+        ref_entries,
+        token_numbers,
+        marker_seen,
+    }
+}
+
+/// Return the index encoded in a standalone `\0PREFIX<n>\0` token.
+fn token_index(text: &str, prefix: &str) -> Option<usize> {
+    let inner = text.strip_prefix('\u{0}')?.strip_suffix('\u{0}')?;
+    inner.strip_prefix(prefix)?.parse().ok()
+}
+
+/// Return `(name, attributes, self_closing, end)` for a start tag at `index`.
+fn start_tag_at(text: &str, index: usize) -> Option<(String, String, bool, usize)> {
+    let bytes = text.as_bytes();
+    if bytes.get(index) != Some(&b'<') {
+        return None;
+    }
+    let mut cursor = index + 1;
+    if !bytes.get(cursor)?.is_ascii_alphabetic() {
+        return None;
+    }
+    while cursor < bytes.len() && bytes[cursor].is_ascii_alphanumeric() {
+        cursor += 1;
+    }
+    let name = text[index + 1..cursor].to_ascii_lowercase();
+    let attributes_start = cursor;
+    let mut quote: Option<u8> = None;
+    while cursor < bytes.len() {
+        let byte = bytes[cursor];
+        if let Some(open) = quote {
+            if byte == open {
+                quote = None;
+            }
+        } else if byte == b'"' || byte == b'\'' {
+            quote = Some(byte);
+        } else if byte == b'>' {
+            break;
+        }
+        cursor += 1;
+    }
+    if cursor >= bytes.len() {
+        return None;
+    }
+    let raw_attributes = &text[attributes_start..cursor];
+    let trimmed = raw_attributes.trim_end();
+    let self_closing = trimmed.ends_with('/');
+    let attributes = if self_closing {
+        trimmed[..trimmed.len() - 1].trim_end().to_string()
+    } else {
+        raw_attributes.to_string()
+    };
+    Some((name, attributes, self_closing, cursor + 1))
+}
+
+/// Return `(start, end)` offsets of the next closing tag named `name`.
+fn find_closing_tag(text: &str, start: usize, name: &str) -> Option<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let needle = format!("</{name}");
+    let needle_bytes = needle.as_bytes();
+    let mut cursor = start;
+    while cursor + needle_bytes.len() <= bytes.len() {
+        if bytes[cursor..cursor + needle_bytes.len()].eq_ignore_ascii_case(needle_bytes) {
+            let after = cursor + needle_bytes.len();
+            match bytes.get(after) {
+                Some(byte) if byte.is_ascii_whitespace() || *byte == b'>' => {
+                    let mut end = after;
+                    while end < bytes.len() && bytes[end] != b'>' {
+                        end += 1;
+                    }
+                    if end >= bytes.len() {
+                        return None;
+                    }
+                    return Some((cursor, end + 1));
+                }
+                Some(_) => {}
+                None => return None,
+            }
+        }
+        cursor += 1;
+    }
+    None
+}
+
+/// Return the value of an unquoted or quoted attribute, or `None`.
+fn tag_attribute(attributes: &str, key: &str) -> Option<String> {
+    let bytes = attributes.as_bytes();
+    let key_bytes = key.as_bytes();
+    let mut index = 0;
+    while index + key_bytes.len() <= bytes.len() {
+        if bytes[index..index + key_bytes.len()].eq_ignore_ascii_case(key_bytes) {
+            let before = if index == 0 { b' ' } else { bytes[index - 1] };
+            let after_index = index + key_bytes.len();
+            let after = bytes.get(after_index).copied().unwrap_or(b' ');
+            let boundary_before = before.is_ascii_whitespace() || before == b'/';
+            let boundary_after =
+                after.is_ascii_whitespace() || after == b'=' || after == b'>' || after == b'/';
+            if boundary_before && boundary_after {
+                let mut cursor = after_index;
+                while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+                    cursor += 1;
+                }
+                if bytes.get(cursor) != Some(&b'=') {
+                    index += 1;
+                    continue;
+                }
+                cursor += 1;
+                while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+                    cursor += 1;
+                }
+                let Some(&quote) = bytes.get(cursor) else {
+                    return None;
+                };
+                if quote == b'"' || quote == b'\'' {
+                    let value_start = cursor + 1;
+                    let mut end = value_start;
+                    while end < bytes.len() && bytes[end] != quote {
+                        end += 1;
+                    }
+                    if end >= bytes.len() {
+                        return None;
+                    }
+                    return Some(
+                        String::from_utf8_lossy(&bytes[value_start..end])
+                            .trim()
+                            .to_string(),
+                    );
+                }
+                let value_start = cursor;
+                let mut end = cursor;
+                while end < bytes.len()
+                    && !bytes[end].is_ascii_whitespace()
+                    && bytes[end] != b'/'
+                    && bytes[end] != b'>'
+                {
+                    end += 1;
+                }
+                return Some(
+                    String::from_utf8_lossy(&bytes[value_start..end])
+                        .trim()
+                        .to_string(),
+                );
+            }
+        }
+        index += 1;
+    }
+    None
+}
+
+/// Return whether a language attribute is safe to place in a class name.
+fn is_valid_language(language: &str) -> bool {
+    !language.is_empty()
+        && language
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'+' | b'.' | b'-'))
+}
+
+/// Render escaped code with an optional `language-*` class.
+fn render_code_block(code: &str, attributes: &str) -> String {
+    let language =
+        tag_attribute(attributes, "lang").or_else(|| tag_attribute(attributes, "language"));
+    let code_class = match language {
+        Some(language) if is_valid_language(&language) => {
+            format!(" class=\"language-{}\"", escape_html(&language))
+        }
+        _ => String::new(),
+    };
+    format!(
+        "<pre class=\"mw-highlight\"><code{code_class}>{}</code></pre>",
+        escape_html(code)
+    )
+}
+
+/// Replace `syntaxhighlight`/`source` elements with rendered-code tokens.
+fn extract_code_blocks(text: &str, blocks: &mut Vec<String>) -> String {
+    let mut output = String::new();
+    let mut index = 0;
+    while index < text.len() {
+        if text.as_bytes()[index] == b'<' {
+            if let Some((name, attributes, self_closing, end)) = start_tag_at(text, index) {
+                if name == "syntaxhighlight" || name == "source" {
+                    if self_closing {
+                        let token = blocks.len();
+                        blocks.push(render_code_block("", &attributes));
+                        output.push_str(&format!("\u{0}CODE{token}\u{0}"));
+                        index = end;
+                        continue;
+                    }
+                    if let Some((closing_start, closing_end)) = find_closing_tag(text, end, &name) {
+                        let token = blocks.len();
+                        blocks.push(render_code_block(&text[end..closing_start], &attributes));
+                        output.push_str(&format!("\u{0}CODE{token}\u{0}"));
+                        index = closing_end;
+                        continue;
+                    }
+                    output.push_str(&text[index..end]);
+                    index = end;
+                    continue;
+                }
+            }
+        }
+        let character = text[index..].chars().next().expect("index is in bounds");
+        output.push(character);
+        index += character.len_utf8();
+    }
+    output
+}
+
+/// Replace ref/references elements with tokens and collect footnote entries.
+fn collect_references(text: &str) -> (String, Vec<String>, Vec<usize>, bool) {
+    let mut output = String::new();
+    let mut entries: Vec<String> = Vec::new();
+    let mut numbers: BTreeMap<String, usize> = BTreeMap::new();
+    let mut token_numbers: Vec<usize> = Vec::new();
+    let mut marker_seen = false;
+    let mut index = 0;
+    while index < text.len() {
+        if text.as_bytes()[index] == b'<' {
+            if let Some((name, attributes, self_closing, end)) = start_tag_at(text, index) {
+                if name == "ref" {
+                    if self_closing {
+                        let token = token_numbers.len();
+                        token_numbers.push(register_reference(
+                            &mut entries,
+                            &mut numbers,
+                            tag_attribute(&attributes, "name"),
+                            String::new(),
+                        ));
+                        output.push_str(&format!("\u{0}REF{token}\u{0}"));
+                        index = end;
+                        continue;
+                    }
+                    if let Some((closing_start, closing_end)) = find_closing_tag(text, end, &name) {
+                        let body = text[end..closing_start].trim().to_string();
+                        let token = token_numbers.len();
+                        token_numbers.push(register_reference(
+                            &mut entries,
+                            &mut numbers,
+                            tag_attribute(&attributes, "name"),
+                            body,
+                        ));
+                        output.push_str(&format!("\u{0}REF{token}\u{0}"));
+                        index = closing_end;
+                        continue;
+                    }
+                    output.push_str(&text[index..end]);
+                    index = end;
+                    continue;
+                }
+                if name == "references" {
+                    marker_seen = true;
+                    output.push_str(REFLIST_TOKEN);
+                    index = if self_closing {
+                        end
+                    } else {
+                        find_closing_tag(text, end, &name)
+                            .map(|(_, closing_end)| closing_end)
+                            .unwrap_or(end)
+                    };
+                    continue;
+                }
+            }
+        }
+        let character = text[index..].chars().next().expect("index is in bounds");
+        output.push(character);
+        index += character.len_utf8();
+    }
+    (output, entries, token_numbers, marker_seen)
+}
+
+/// Return the 0-based footnote index for a reference, reusing a defined name.
+fn register_reference(
+    entries: &mut Vec<String>,
+    numbers: &mut BTreeMap<String, usize>,
+    name: Option<String>,
+    content: String,
+) -> usize {
+    match name.filter(|name| !name.is_empty()) {
+        Some(name) => {
+            if let Some(&existing) = numbers.get(&name) {
+                if entries[existing].is_empty() && !content.is_empty() {
+                    entries[existing] = content;
+                }
+                existing
+            } else {
+                entries.push(content);
+                let index = entries.len() - 1;
+                numbers.insert(name, index);
+                index
+            }
+        }
+        None => {
+            entries.push(content);
+            entries.len() - 1
+        }
+    }
+}
+
+/// Render one inline citation marker linking to its footnote.
+fn render_reference_sup(number: usize) -> String {
+    format!("<sup class=\"reference\"><a href=\"#cite_note-{number}\">[{number}]</a></sup>")
+}
+
+/// Render the numbered references list shown at a `references` marker.
+fn render_references_list(
+    entries: &[String],
+    link_prefix: &str,
+    images: &BTreeMap<String, String>,
+) -> String {
+    let mut html = String::from("<ol class=\"references\">");
+    for (index, content) in entries.iter().enumerate() {
+        let number = index + 1;
+        let rendered = if content.is_empty() {
+            String::new()
+        } else {
+            render_inline(content, link_prefix, images)
+        };
+        html.push_str(&format!(
+            "<li id=\"cite_note-{number}\"><span class=\"reference-text\">{rendered}</span></li>"
+        ));
+    }
+    html.push_str("</ol>");
+    html
+}
+
+/// Replace reference, references-marker and code tokens with rendered HTML.
+fn substitute_tokens(
+    html: &str,
+    prepared: &Prepared,
+    link_prefix: &str,
+    images: &BTreeMap<String, String>,
+) -> String {
+    let mut output = String::new();
+    let mut cursor = 0;
+    while let Some(offset) = html[cursor..].find('\u{0}') {
+        let start = cursor + offset;
+        output.push_str(&html[cursor..start]);
+        let Some(end_offset) = html[start + 1..].find('\u{0}') else {
+            output.push_str(&html[start..]);
+            return output;
+        };
+        let end = start + 1 + end_offset;
+        let inner = &html[start + 1..end];
+        if let Some(index) = inner
+            .strip_prefix(REF_TOKEN_PREFIX)
+            .and_then(|rest| rest.parse::<usize>().ok())
+        {
+            if let Some(&entry) = prepared.token_numbers.get(index) {
+                output.push_str(&render_reference_sup(entry + 1));
+            }
+        } else if let Some(index) = inner
+            .strip_prefix(CODE_TOKEN_PREFIX)
+            .and_then(|rest| rest.parse::<usize>().ok())
+        {
+            if let Some(block) = prepared.code_blocks.get(index) {
+                output.push_str(block);
+            }
+        } else if inner == "REFLIST" {
+            output.push_str(&render_references_list(
+                &prepared.ref_entries,
+                link_prefix,
+                images,
+            ));
+        } else {
+            output.push('\u{0}');
+            output.push_str(inner);
+            output.push('\u{0}');
+        }
+        cursor = end + 1;
+    }
+    output.push_str(&html[cursor..]);
+    output
 }
 
 fn flush_paragraph(

@@ -338,6 +338,89 @@ def test_render_image_parameters_and_thumbnails():
     )
 
 
+def test_render_citations_with_explicit_references_marker():
+    """A reference renders a numbered sup and the marker renders the list."""
+    engine = RegexWikitextParser()
+    assert engine.render_html("Text<ref>Source</ref>.\n\n<references/>") == (
+        '<p>Text<sup class="reference"><a href="#cite_note-1">[1]</a></sup>.</p>\n'
+        '<ol class="references"><li id="cite_note-1">'
+        '<span class="reference-text">Source</span></li></ol>'
+    )
+
+
+def test_render_citations_without_marker_append_a_references_section():
+    """Without a marker the renderer appends the documented heading and list."""
+    engine = RegexWikitextParser()
+    assert engine.render_html("Text<ref>Source</ref>") == (
+        '<p>Text<sup class="reference"><a href="#cite_note-1">[1]</a></sup></p>\n'
+        "<h2>References</h2>\n"
+        '<ol class="references"><li id="cite_note-1">'
+        '<span class="reference-text">Source</span></li></ol>'
+    )
+
+
+def test_render_named_references_are_reused_and_duplicates_keep_the_first():
+    """Named reuses share one number; a duplicate definition keeps the first text."""
+    engine = RegexWikitextParser()
+    html = engine.render_html(
+        'A<ref name="x">One</ref> B<ref name="x" /> C<ref name="x">Two</ref>\n\n<references/>'
+    )
+    assert html.count('href="#cite_note-1"') == 3
+    assert "[1]</a></sup>" in html
+    assert html.count("<li id=") == 1
+    assert '<span class="reference-text">One</span>' in html
+    assert "Two" not in html
+
+
+def test_render_undefined_named_reference_is_deterministic():
+    """A self-closing missing name still gets a numbered empty footnote."""
+    engine = RegexWikitextParser()
+    assert engine.render_html('A<ref name="missing" />\n\n<references/>') == (
+        '<p>A<sup class="reference"><a href="#cite_note-1">[1]</a></sup></p>\n'
+        '<ol class="references"><li id="cite_note-1">'
+        '<span class="reference-text"></span></li></ol>'
+    )
+
+
+def test_render_reference_content_is_rendered_and_escaped():
+    """Footnote text supports inline markup and never passes raw HTML through."""
+    engine = RegexWikitextParser()
+    html = engine.render_html("<ref>See [[Foo|the foo]] <b>x</b>.</ref>\n\n<references/>")
+    assert '<a href="/wiki/Foo">the foo</a>' in html
+    assert "&lt;b&gt;x&lt;/b&gt;" in html
+    assert "<b>" not in html
+
+
+def test_render_syntaxhighlight_escapes_code_and_keeps_language():
+    """Highlighted code is escaped and its language becomes a class."""
+    engine = RegexWikitextParser()
+    assert engine.render_html('<syntaxhighlight lang="python">if a < b:</syntaxhighlight>') == (
+        '<pre class="mw-highlight"><code class="language-python">' "if a &lt; b:</code></pre>"
+    )
+    assert engine.render_html("<syntaxhighlight>x & y</syntaxhighlight>") == (
+        '<pre class="mw-highlight"><code>x &amp; y</code></pre>'
+    )
+
+
+def test_render_source_alias_and_unsafe_language():
+    """``source`` is an alias; an unsafe language name never reaches the class."""
+    engine = RegexWikitextParser()
+    assert engine.render_html('<source lang="rust">let x = 1;</source>') == (
+        '<pre class="mw-highlight"><code class="language-rust">let x = 1;</code></pre>'
+    )
+    assert engine.render_html('<syntaxhighlight lang="a b">x</syntaxhighlight>') == (
+        '<pre class="mw-highlight"><code>x</code></pre>'
+    )
+
+
+def test_syntaxhighlight_code_is_not_scanned_for_references():
+    """Ref-like text inside a highlighted block is code, not a citation."""
+    engine = RegexWikitextParser()
+    html = engine.render_html("<syntaxhighlight><ref>x</ref></syntaxhighlight>")
+    assert html == ('<pre class="mw-highlight"><code>&lt;ref&gt;x&lt;/ref&gt;</code></pre>')
+    assert "references" not in html
+
+
 def test_boundary_renders_through_registered_parser():
     """core's render_wikitext dispatches to the parser app implementation."""
     assert render_wikitext("== Heading ==") == "<h2>Heading</h2>"

@@ -95,8 +95,9 @@ formats the expanded text, so module output still cannot inject raw HTML.
 
 `render.RegexWikitextParser.render_html` (reached through
 `apps.core.services.parser.render_wikitext`) renders headings, internal and
-`[https://…]` external links, nested `ul`/`ol` lists, `{| ... |}` tables, `;`/`:` definition lists and
-`'''bold'''`/`''italic''` to escaped HTML. Raw HTML is always
+`[https://…]` external links, nested `ul`/`ol` lists, `{| ... |}` tables, `;`/`:` definition lists,
+`'''bold'''`/`''italic''`, Cite references and SyntaxHighlight code blocks to
+escaped HTML. Raw HTML is always
 escaped, including in link captions. Templates are expanded by `apps.template`
 before rendering. The browser UI consumes this output. The contract is
 [render-v1](../../contracts/render-v1.md), with canonical cases in
@@ -106,6 +107,33 @@ images honour `thumb`, `NNpx` widths and captions. Empty category-only paragraph
 are omitted. Non-class/id table attributes, non-numeric image sizing and
 Scribunto/Lua semantics are not rendered; the supported grammar is complete for the
 checked-in contract.
+
+### Cite and SyntaxHighlight
+
+The renderer implements the MediaWiki bundled Cite and SyntaxHighlight
+extensions at the render-primitive level ([ADR 0039](../../arch/decisions/0039-cite-and-syntaxhighlight.md)):
+
+- `<ref>text</ref>`, `<ref name="x">text</ref>` and `<ref name="x" />` become
+  `<sup class="reference"><a href="#cite_note-N">[N]</a></sup>`. References are
+  collected in document order across the whole expanded document, so a
+  `<ref>` produced by a transcluded template shares the page's numbering. A
+  repeated name reuses its first number and a duplicate definition keeps the first
+  text. Footnote text is rendered with the normal inline rules and escaped.
+- `<references/>` (and `<references>…</references>`, whose body is ignored)
+  renders `<ol class="references">` with one
+  `<li id="cite_note-N"><span class="reference-text">…</span></li>` per footnote.
+  If the page defines references but has no marker, the renderer appends
+  `<h2>References</h2>` and the list at the end; this is a Djanki choice, not
+  MediaWiki behaviour.
+- `<syntaxhighlight lang="python">` and its `<source>` alias render
+  `<pre class="mw-highlight"><code class="language-python">escaped code</code></pre>`.
+  Only a safe `lang`/`language` value becomes a class; the code itself is
+  escaped and never parsed as wikitext. v1 does no syntax tokenization, so the
+  Python and Rust output is byte-identical (no Pygments dependency).
+
+Both constructs are pre-processed into opaque tokens before block rendering, then
+their HTML is substituted into the final document. This keeps raw HTML escaped and
+prevents reference or code text from creating block structure.
 
 ## Contract and conformance
 

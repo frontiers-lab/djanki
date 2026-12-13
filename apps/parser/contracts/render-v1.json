@@ -202,6 +202,51 @@
       "name": "table-id-attribute",
       "wikitext": "{| id=\"t1\"\n|-\n| A\n|}",
       "html": "<table id=\"t1\"><tr><td>A</td></tr></table>"
+    },
+    {
+      "name": "cite-basic-reference-with-marker",
+      "wikitext": "Text<ref>Source</ref>.\n\n<references/>",
+      "html": "<p>Text<sup class=\"reference\"><a href=\"#cite_note-1\">[1]</a></sup>.</p>\n<ol class=\"references\"><li id=\"cite_note-1\"><span class=\"reference-text\">Source</span></li></ol>"
+    },
+    {
+      "name": "cite-named-reference-is-reused",
+      "wikitext": "A<ref name=\"x\">One</ref> B<ref name=\"x\" />.",
+      "html": "<p>A<sup class=\"reference\"><a href=\"#cite_note-1\">[1]</a></sup> B<sup class=\"reference\"><a href=\"#cite_note-1\">[1]</a></sup>.</p>\n<h2>References</h2>\n<ol class=\"references\"><li id=\"cite_note-1\"><span class=\"reference-text\">One</span></li></ol>"
+    },
+    {
+      "name": "cite-unnamed-references-are-numbered-in-document-order",
+      "wikitext": "A<ref>First</ref> B<ref>Second</ref>\n\n<references/>",
+      "html": "<p>A<sup class=\"reference\"><a href=\"#cite_note-1\">[1]</a></sup> B<sup class=\"reference\"><a href=\"#cite_note-2\">[2]</a></sup></p>\n<ol class=\"references\"><li id=\"cite_note-1\"><span class=\"reference-text\">First</span></li><li id=\"cite_note-2\"><span class=\"reference-text\">Second</span></li></ol>"
+    },
+    {
+      "name": "cite-duplicate-name-keeps-the-first-definition",
+      "wikitext": "A<ref name=\"x\">First</ref>B<ref name=\"x\">Second</ref>\n\n<references/>",
+      "html": "<p>A<sup class=\"reference\"><a href=\"#cite_note-1\">[1]</a></sup>B<sup class=\"reference\"><a href=\"#cite_note-1\">[1]</a></sup></p>\n<ol class=\"references\"><li id=\"cite_note-1\"><span class=\"reference-text\">First</span></li></ol>"
+    },
+    {
+      "name": "cite-reference-content-renders-inline-markup",
+      "wikitext": "<ref>See [[Foo|the foo]].</ref>\n\n<references/>",
+      "html": "<p><sup class=\"reference\"><a href=\"#cite_note-1\">[1]</a></sup></p>\n<ol class=\"references\"><li id=\"cite_note-1\"><span class=\"reference-text\">See <a href=\"/wiki/Foo\">the foo</a>.</span></li></ol>"
+    },
+    {
+      "name": "syntaxhighlight-with-language",
+      "wikitext": "<syntaxhighlight lang=\"python\">if a < b:</syntaxhighlight>",
+      "html": "<pre class=\"mw-highlight\"><code class=\"language-python\">if a &lt; b:</code></pre>"
+    },
+    {
+      "name": "syntaxhighlight-source-alias",
+      "wikitext": "<source lang=\"rust\">let x = 1;</source>",
+      "html": "<pre class=\"mw-highlight\"><code class=\"language-rust\">let x = 1;</code></pre>"
+    },
+    {
+      "name": "syntaxhighlight-without-language",
+      "wikitext": "<syntaxhighlight>plain & text</syntaxhighlight>",
+      "html": "<pre class=\"mw-highlight\"><code>plain &amp; text</code></pre>"
+    },
+    {
+      "name": "syntaxhighlight-code-is-not-scanned-for-references",
+      "wikitext": "<syntaxhighlight><ref>x</ref></syntaxhighlight>",
+      "html": "<pre class=\"mw-highlight\"><code>&lt;ref&gt;x&lt;/ref&gt;</code></pre>"
     }
   ]
 }

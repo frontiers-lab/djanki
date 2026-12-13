@@ -10,6 +10,12 @@ templates. HTML comments are stripped before expansion. Transcluded template tex
 honours `<noinclude>`, `<includeonly>` and `<onlyinclude>`; if any onlyinclude blocks
 exist only their contents are transcluded. The source revision is never modified.
 
+Extension tags are not expanded or consumed: a `<ref>`, `<references/>`,
+`<syntaxhighlight>` or `<source>` element in a template reaches the renderer as
+ordinary expanded text. The renderer therefore collects citations across the
+page and every transcluded template in document order (ADR 0039); expansion does
+not need a separate reference collector or placeholder stage.
+
 ## Lua modules
 
 `Module:` (828) and `Module talk:` (829) are built-in namespaces. A module page stores

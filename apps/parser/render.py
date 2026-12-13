@@ -2,12 +2,14 @@
 
 The renderer is deliberately small and safe. It escapes every input character and
 only emits the tags it generates: ``p``, ``h1``-``h6``, ``ul``, ``ol``, ``li``,
-``a``, ``strong`` and ``em``. Raw HTML in the source is never passed through.
-Templates are expanded before rendering by ``apps.template``.
+``a``, ``strong``, ``em``, ``sup``, ``span``, ``pre`` and ``code``. Raw HTML in the
+source is never passed through. Templates are expanded before rendering by
+``apps.template``, so references defined inside transcluded templates reach this
+renderer and are collected with the page's own references.
 
 The contract is ``docs/contracts/render-v1.md``; the canonical cases are
-``apps/parser/contracts/render-v1.json``. Full MediaWiki rendering (tables,
-definitions, image/file links) is future work.
+``apps/parser/contracts/render-v1.json``. Full MediaWiki rendering (image/file
+links, general extension tags) is future work.
 """
 
 from __future__ import annotations
@@ -28,6 +30,29 @@ _INLINE_LINK_RE = re.compile(
     r"|\[(?P<url>https?://[^\s\]]+)(?:\s+(?P<external_label>[^\]]+))?\]"
 )
 _EMPHASIS_RE = re.compile(r"('''.*?'''|''.*?'')", re.DOTALL)
+
+_SYNTAX_HIGHLIGHT_TAGS = {"syntaxhighlight", "source"}
+_LANGUAGE_RE = re.compile(r"^[A-Za-z0-9_+.-]+$")
+_REFLIST_TOKEN = "\x00REFLIST\x00"
+_TOKEN_RE = re.compile(r"\x00REF(\d+)\x00|\x00CODE(\d+)\x00|\x00REFLIST\x00")
+
+
+@dataclass(frozen=True)
+class _PreparedDocument:
+    """Expanded source with highlighted code and references replaced by tokens.
+
+    ``token_numbers`` maps each ``\\x00REF<n>\\x00`` token to its 1-based footnote
+    number; repeated named references share one number. ``code_blocks`` holds the
+    rendered ``pre``/``code`` HTML for each ``\\x00CODE<n>\\x00`` token.
+    ``marker_seen`` records whether the page contained a ``<references/>`` marker,
+    so a page without one can get the documented trailing References section.
+    """
+
+    text: str
+    code_blocks: tuple[str, ...]
+    ref_entries: tuple[str, ...]
+    token_numbers: tuple[int, ...]
+    marker_seen: bool
 
 
 @dataclass
@@ -85,6 +110,8 @@ def render_wikitext_html(
     """
     image_map = image_map or {}
     text = (wikitext or "").replace("\r\n", "\n").replace("\r", "\n")
+    document = _prepare_document(text)
+    text = document.text
     blocks: list[str] = []
     paragraph: list[str] = []
     list_lines: list[tuple[str, str]] = []
@@ -118,6 +145,22 @@ def render_wikitext_html(
             flush_paragraph()
             flush_list()
             flush_definitions()
+            continue
+
+        stripped = line.strip()
+        code_index = _token_index(stripped, "CODE")
+        if code_index is not None and 0 <= code_index < len(document.code_blocks):
+            flush_paragraph()
+            flush_list()
+            flush_definitions()
+            blocks.append(document.code_blocks[code_index])
+            continue
+
+        if stripped == _REFLIST_TOKEN:
+            flush_paragraph()
+            flush_list()
+            flush_definitions()
+            blocks.append(_render_references_list(document.ref_entries, link_prefix, image_map))
             continue
 
         if line.strip().startswith("{|"):
@@ -172,7 +215,265 @@ def render_wikitext_html(
     flush_paragraph()
     flush_list()
     flush_definitions()
-    return "\n".join(blocks)
+    html = _substitute_tokens("\n".join(blocks), document, link_prefix, image_map)
+    if document.ref_entries and not document.marker_seen:
+        references = _render_references_list(document.ref_entries, link_prefix, image_map)
+        if html:
+            html = f"{html}\n<h2>References</h2>\n{references}"
+        else:
+            html = f"<h2>References</h2>\n{references}"
+    return html
+
+
+def _prepare_document(text: str) -> _PreparedDocument:
+    """Extract highlighted code blocks and references into opaque tokens.
+
+    Code is extracted first so ``<ref>`` text inside a highlighted block is never
+    collected as a citation. Reference collection then scans the whole expanded
+    document, which is why references transcluded from templates are included.
+    """
+    code_blocks: list[str] = []
+    text = _extract_code_blocks(text, code_blocks)
+    text, entries, token_numbers, marker_seen = _collect_references(text)
+    return _PreparedDocument(
+        text=text,
+        code_blocks=tuple(code_blocks),
+        ref_entries=tuple(entries),
+        token_numbers=tuple(token_numbers),
+        marker_seen=marker_seen,
+    )
+
+
+def _token_index(text: str, prefix: str) -> int | None:
+    """Return the index encoded in a standalone ``\\x00PREFIX<n>\\x00`` token."""
+    if not (text.startswith("\x00") and text.endswith("\x00")):
+        return None
+    inner = text[1:-1]
+    if not inner.startswith(prefix):
+        return None
+    try:
+        return int(inner[len(prefix) :])
+    except ValueError:
+        return None
+
+
+def _start_tag_at(text: str, index: int) -> tuple[str, str, bool, int] | None:
+    """Return ``(name, attributes, self_closing, end)`` for a start tag.
+
+    The parser is deliberately small and linear: tag names are ASCII, quoted
+    attribute values may contain ``>``, and an unterminated tag returns ``None``.
+    """
+    if index >= len(text) or text[index] != "<":
+        return None
+    cursor = index + 1
+    if cursor >= len(text) or not text[cursor].isascii() or not text[cursor].isalpha():
+        return None
+    while cursor < len(text) and text[cursor].isascii() and text[cursor].isalnum():
+        cursor += 1
+    name = text[index + 1 : cursor].casefold()
+    attributes_start = cursor
+    quote: str | None = None
+    while cursor < len(text):
+        char = text[cursor]
+        if quote is not None:
+            if char == quote:
+                quote = None
+        elif char in {'"', "'"}:
+            quote = char
+        elif char == ">":
+            break
+        cursor += 1
+    if cursor >= len(text):
+        return None
+    raw_attributes = text[attributes_start:cursor]
+    trimmed = raw_attributes.rstrip()
+    self_closing = trimmed.endswith("/")
+    attributes = trimmed[:-1].rstrip() if self_closing else raw_attributes
+    return name, attributes, self_closing, cursor + 1
+
+
+def _find_closing_tag(text: str, start: int, name: str) -> tuple[int, int] | None:
+    """Return ``(start, end)`` offsets of the next closing tag named ``name``."""
+    pattern = re.compile(r"</" + re.escape(name) + r"\s*>", re.IGNORECASE)
+    match = pattern.search(text, start)
+    if match is None:
+        return None
+    return match.start(), match.end()
+
+
+def _tag_attribute(attributes: str, key: str) -> str | None:
+    """Return the value of an unquoted or quoted attribute, or ``None``."""
+    pattern = re.compile(
+        r"(?<![\w-])" + re.escape(key) + r"\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s/>]+))",
+        re.IGNORECASE,
+    )
+    match = pattern.search(attributes)
+    if match is None:
+        return None
+    for group in (1, 2, 3):
+        value = match.group(group)
+        if value is not None:
+            return value.strip()
+    return None
+
+
+def _extract_code_blocks(text: str, blocks: list[str]) -> str:
+    """Replace ``syntaxhighlight``/``source`` elements with rendered-code tokens."""
+    output: list[str] = []
+    index = 0
+    while index < len(text):
+        if text[index] == "<":
+            tag = _start_tag_at(text, index)
+            if tag is not None:
+                name, attributes, self_closing, end = tag
+                if name in _SYNTAX_HIGHLIGHT_TAGS:
+                    if self_closing:
+                        token = len(blocks)
+                        blocks.append(_render_code_block("", attributes))
+                        output.append(f"\x00CODE{token}\x00")
+                        index = end
+                        continue
+                    closing = _find_closing_tag(text, end, name)
+                    if closing is None:
+                        output.append(text[index:end])
+                        index = end
+                        continue
+                    token = len(blocks)
+                    blocks.append(_render_code_block(text[end : closing[0]], attributes))
+                    output.append(f"\x00CODE{token}\x00")
+                    index = closing[1]
+                    continue
+        output.append(text[index])
+        index += 1
+    return "".join(output)
+
+
+def _render_code_block(code: str, attributes: str) -> str:
+    """Render escaped code with a language class when the attribute is valid."""
+    language = _tag_attribute(attributes, "lang") or _tag_attribute(attributes, "language")
+    code_class = ""
+    if language and _LANGUAGE_RE.fullmatch(language):
+        code_class = f' class="language-{escape(language)}"'
+    return f'<pre class="mw-highlight"><code{code_class}>{escape(code)}</code></pre>'
+
+
+def _collect_references(
+    text: str,
+) -> tuple[str, list[str], list[int], bool]:
+    """Replace ref/references elements with tokens and collect footnote entries.
+
+    Entries keep document order. A named reference is registered on its first
+    definition; later definitions and self-closing reuses map to that entry. A
+    self-closing reference whose name was never defined still gets an entry with
+    empty text, so numbering stays deterministic. ``<references/>`` bodies are
+    ignored; only the marker position matters.
+    """
+    output: list[str] = []
+    entries: list[str] = []
+    numbers: dict[str, int] = {}
+    token_numbers: list[int] = []
+    marker_seen = False
+    index = 0
+    while index < len(text):
+        if text[index] == "<":
+            tag = _start_tag_at(text, index)
+            if tag is not None:
+                name, attributes, self_closing, end = tag
+                if name == "ref":
+                    if self_closing:
+                        body = ""
+                        next_index = end
+                    else:
+                        closing = _find_closing_tag(text, end, name)
+                        if closing is None:
+                            output.append(text[index:end])
+                            index = end
+                            continue
+                        body = text[end : closing[0]].strip()
+                        next_index = closing[1]
+                    token = len(token_numbers)
+                    token_numbers.append(
+                        _register_reference(
+                            entries,
+                            numbers,
+                            _tag_attribute(attributes, "name"),
+                            body,
+                        )
+                    )
+                    output.append(f"\x00REF{token}\x00")
+                    index = next_index
+                    continue
+                if name == "references":
+                    marker_seen = True
+                    output.append(_REFLIST_TOKEN)
+                    if self_closing:
+                        index = end
+                    else:
+                        closing = _find_closing_tag(text, end, name)
+                        index = end if closing is None else closing[1]
+                    continue
+        output.append(text[index])
+        index += 1
+    return "".join(output), entries, token_numbers, marker_seen
+
+
+def _register_reference(
+    entries: list[str],
+    numbers: dict[str, int],
+    name: str | None,
+    content: str,
+) -> int:
+    """Return the 1-based footnote number for a reference, reusing names."""
+    if name:
+        existing = numbers.get(name)
+        if existing is not None:
+            if content and not entries[existing - 1]:
+                entries[existing - 1] = content
+            return existing
+        entries.append(content)
+        numbers[name] = len(entries)
+        return len(entries)
+    entries.append(content)
+    return len(entries)
+
+
+def _render_reference_sup(number: int) -> str:
+    """Render one inline citation marker linking to its footnote."""
+    return f'<sup class="reference"><a href="#cite_note-{number}">[{number}]</a></sup>'
+
+
+def _render_references_list(
+    entries: tuple[str, ...] | list[str],
+    link_prefix: str,
+    image_map: Mapping[str, str],
+) -> str:
+    """Render the numbered references list shown at a ``references`` marker."""
+    items: list[str] = []
+    for number, content in enumerate(entries, start=1):
+        rendered = _render_inline(content, link_prefix, image_map) if content else ""
+        items.append(
+            f'<li id="cite_note-{number}"><span class="reference-text">{rendered}</span></li>'
+        )
+    return f'<ol class="references">{"".join(items)}</ol>'
+
+
+def _substitute_tokens(
+    html: str,
+    document: _PreparedDocument,
+    link_prefix: str,
+    image_map: Mapping[str, str],
+) -> str:
+    """Replace reference, references-marker and code tokens with rendered HTML."""
+
+    def replace(match: re.Match[str]) -> str:
+        if match.group(1) is not None:
+            number = document.token_numbers[int(match.group(1))]
+            return _render_reference_sup(number)
+        if match.group(2) is not None:
+            return document.code_blocks[int(match.group(2))]
+        return _render_references_list(document.ref_entries, link_prefix, image_map)
+
+    return _TOKEN_RE.sub(replace, html)
 
 
 def _render_table(lines: list[str], link_prefix: str, image_map: Mapping[str, str]) -> str:
