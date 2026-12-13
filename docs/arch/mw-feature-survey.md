@@ -72,7 +72,7 @@ implementation section of the design.
 | `hidepatrolled` | Only unpatrolled edits | **Gap** (no patrol model) | Implemented with patrol |
 | `tagfilter` | Filter by change tag | **Gap** (no tags) | Implemented |
 | `hidecategorization` | Hide category membership changes | **Gap** | **Gap** (categories are a property slot, not separate RC rows) |
-| `hidelog` | Hide log actions | **Gap** | **Gap** |
+| `hidelog` | Hide log actions | **Gap** | Implemented (`hidelog`/`rchide=hidelog`) |
 | `subpageof` | Only subpages of a page | **Gap** | **Gap** |
 | `from`/`to` | Timestamp window | **Gap** | Not exposed; `days` covers the common case |
 | Changes since last visit | Per-user watermark | **Gap** | Implemented |
@@ -95,7 +95,7 @@ implementation section of the design.
 | Watchlist emphasis | Bold watched titles | **Gap** | Implemented |
 | Edit summary | Comment | Implemented | Implemented |
 | Tags | Change tags, rollback tags | **Gap** (no tag registry) | Implemented (registry, application, API, RC filtering and `action=rollback`) |
-| Log rows | Block/delete/protect/upload/move rows interleaved | **Gap** | **Gap** (unified operation log exists; see §9) |
+| Log rows | Block/delete/protect/upload/move rows interleaved | **Gap** | Implemented (operation-log rows interleaved with shared visibility; see §9) |
 | Thanks / rollback links | Extension-level actions | Out of scope | Out of scope |
 | ORES / quality filters | Machine-learning predictions | Out of scope | Out of scope |
 
@@ -117,7 +117,7 @@ implementation section of the design.
   readers without the review right. **Implemented.**
 - Bot edits are included by default and can be hidden. **Implemented** after this module.
 - Moves and deletions update how old rows resolve. **Partial**: links resolve through
-  the title binding; log rows are not interleaved.
+  the title binding; operation-log rows are interleaved with revisions.
 - The list is bounded by a maximum age (`$wgRCMaxAge`, 90 days by default). **Gap**;
   this module bounds `days` to 3650 and caps `limit`.
 
