@@ -222,6 +222,19 @@ DJANKI_LOGIN_NOTIFY_NEW_DEVICE = _env_bool("DJANKI_LOGIN_NOTIFY_NEW_DEVICE", Tru
 """Send an e-mail when an account signs in from a new device."""
 DJANKI_REVOKE_SESSIONS_ON_BLOCK = _env_bool("DJANKI_REVOKE_SESSIONS_ON_BLOCK", False)
 """Revoke every session when an account is blocked."""
+DJANKI_AUTOBLOCK_LOOKBACK_HOURS = _env_int("DJANKI_AUTOBLOCK_LOOKBACK_HOURS", 24)
+"""How far back the private auth/session projections are read for autoblock IPs.
+
+Autoblocks are derived only from addresses observed for the blocked account in
+this window. ``0`` disables subsequent-IP derivation entirely; the most recent
+address is still taken from ``WikiUser.last_used_ip`` at block time when the
+feature is enabled.
+"""
+DJANKI_AUTOBLOCK_MAX_IPS = _env_int("DJANKI_AUTOBLOCK_MAX_IPS", 5)
+"""Maximum distinct recent addresses covered by one autoblock source.
+
+The service also applies a hard ceiling of 50 so a large configured value cannot
+make block placement unbounded. ``0`` disables IP derivation."""
 DJANKI_PROTECTION_EXPIRY_WARNING_DAYS = _env_int("DJANKI_PROTECTION_EXPIRY_WARNING_DAYS", 7)
 """Days before a page-protection expiry to warn protectors and watchers."""
 _CAPTCHA_MODE = os.environ.get("DJANKI_CAPTCHA", "off").strip().lower()

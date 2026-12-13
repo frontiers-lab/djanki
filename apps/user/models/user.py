@@ -37,14 +37,22 @@ class WikiUser(AbstractUser):
 
         return Block.active_for(self).exists()
 
-    def record_last_used_ip(self, value: str | None) -> None:
-        """Store a valid request IP when it differs from the previously recorded IP."""
+    def record_last_used_ip(self, value: str | None) -> bool:
+        """Store a valid request IP when it differs from the previously recorded IP.
+
+        Returns:
+            ``True`` when a new address was stored. The request middleware uses
+            that signal to derive subsequent-IP autoblocks only when the caller's
+            address actually changed, instead of writing on every request.
+        """
         if not self.pk or not value:
-            return
+            return False
         try:
             address = str(ipaddress.ip_address(value))
         except ValueError:
-            return
+            return False
         if self.last_used_ip != address:
             type(self).objects.filter(pk=self.pk).update(last_used_ip=address)
             self.last_used_ip = address
+            return True
+        return False

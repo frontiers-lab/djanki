@@ -9,7 +9,6 @@ from django.http import (
     Http404,
     HttpResponse,
     HttpResponseBadRequest,
-    HttpResponseForbidden,
     HttpResponseNotAllowed,
     HttpResponsePermanentRedirect,
     HttpResponseRedirect,
@@ -92,6 +91,7 @@ from apps.webui.captcha import (
     captcha_question,
     validate_captcha_form,
 )
+from apps.webui.errors import page_not_found, permission_denied
 from apps.webui.forms import (
     CreatePageForm,
     DeletePageForm,
@@ -350,7 +350,7 @@ def create_view(request) -> HttpResponse:
             title=request.user.get_username() if request.user.is_authenticated else "",
         )
     ):
-        return HttpResponseForbidden(ui("You do not have permission to create pages."))
+        return permission_denied(request, "edit")
 
     captcha_required = captcha_enabled() and request.user.is_anonymous
     form = CreatePageForm(request.POST or None, captcha_required=captcha_required)
@@ -419,7 +419,7 @@ def edit_view(request, title: str) -> HttpResponse:
     if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
         return HttpResponsePermanentRedirect(wiki_edit_url(canonical_title))
     if not can(request.user, "edit", page):
-        return HttpResponseForbidden(ui("You do not have permission to edit this page."))
+        return permission_denied(request, "edit", page, target_title=canonical_title)
 
     revision = page.current_revision
     if revision is None:
@@ -486,7 +486,7 @@ def edit_view(request, title: str) -> HttpResponse:
             content_model=content_model,
         )
     except PermissionDenied:
-        return HttpResponseForbidden(ui("You do not have permission to edit this page."))
+        return permission_denied(request, "edit", page, target_title=canonical_title)
 
     return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": canonical_title}))
 
@@ -554,7 +554,9 @@ def properties_view(request, title: str) -> HttpResponse:
 
     try:
         resolution = resolve_title(title)
-    except (InvalidTitle, PageNotFound, RedirectLoop) as exc:
+    except PageNotFound:
+        return page_not_found(request, action="edit", title=title)
+    except (InvalidTitle, RedirectLoop) as exc:
         raise Http404 from exc
 
     page = resolution.page
@@ -565,7 +567,7 @@ def properties_view(request, title: str) -> HttpResponse:
     if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
         return HttpResponsePermanentRedirect(wiki_properties_url(canonical_title))
     if not can(request.user, "edit", page):
-        return HttpResponseForbidden(ui("You do not have permission to edit this page."))
+        return permission_denied(request, "edit", page, target_title=canonical_title)
 
     revision = page.current_revision
     if revision is None:
@@ -642,7 +644,7 @@ def properties_view(request, title: str) -> HttpResponse:
             status=400,
         )
     except PermissionDenied:
-        return HttpResponseForbidden(ui("You do not have permission to edit this page."))
+        return permission_denied(request, "edit", page, target_title=canonical_title)
 
     return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": canonical_title}))
 
@@ -659,7 +661,9 @@ def templatedata_view(request, title: str) -> HttpResponse:
 
     try:
         resolution = resolve_title(title)
-    except (InvalidTitle, PageNotFound, RedirectLoop) as exc:
+    except PageNotFound:
+        return page_not_found(request, action="edit", title=title)
+    except (InvalidTitle, RedirectLoop) as exc:
         raise Http404 from exc
 
     page = resolution.page
@@ -672,7 +676,7 @@ def templatedata_view(request, title: str) -> HttpResponse:
     if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
         return HttpResponsePermanentRedirect(wiki_templatedata_url(canonical_title))
     if not can(request.user, "edit", page):
-        return HttpResponseForbidden(ui("You do not have permission to edit this page."))
+        return permission_denied(request, "edit", page, target_title=canonical_title)
 
     revision = page.current_revision
     if revision is None:
@@ -745,7 +749,7 @@ def templatedata_view(request, title: str) -> HttpResponse:
             status=400,
         )
     except PermissionDenied:
-        return HttpResponseForbidden(ui("You do not have permission to edit this page."))
+        return permission_denied(request, "edit", page, target_title=canonical_title)
 
     return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": canonical_title}))
 
@@ -1409,13 +1413,21 @@ def watch_view(request, title: str) -> HttpResponse:
         return HttpResponseNotAllowed(["POST"])
     try:
         resolution = resolve_title(title)
-    except (InvalidTitle, PageNotFound, RedirectLoop) as exc:
+    except PageNotFound:
+        return page_not_found(request, action="read", title=title)
+    except (InvalidTitle, RedirectLoop) as exc:
         raise Http404 from exc
     page = resolution.page
     if not can(request.user, "read", page):
         raise Http404
     if not request.user.is_authenticated:
-        return HttpResponseForbidden(ui("Sign in to manage your watchlist"))
+        return permission_denied(
+            request,
+            "edit",
+            page,
+            target_title=title,
+            message=ui("Sign in to manage your watchlist"),
+        )
     if request.POST.get("action") == "unwatch":
         unwatch_page(user=request.user, page=page)
     else:
@@ -1443,7 +1455,9 @@ def move_view(request, title: str) -> HttpResponse:
 
     try:
         resolution = resolve_title(title)
-    except (InvalidTitle, PageNotFound, RedirectLoop) as exc:
+    except PageNotFound:
+        return page_not_found(request, action="move", title=title)
+    except (InvalidTitle, RedirectLoop) as exc:
         raise Http404 from exc
 
     page = resolution.page
@@ -1454,7 +1468,7 @@ def move_view(request, title: str) -> HttpResponse:
     if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
         return HttpResponsePermanentRedirect(wiki_move_url(canonical_title))
     if not can(request.user, "move", page):
-        return HttpResponseForbidden(ui("You do not have permission to move this page."))
+        return permission_denied(request, "move", page, target_title=canonical_title)
     if page.current_revision_id is None:
         raise Http404
 
@@ -1522,10 +1536,10 @@ def move_view(request, title: str) -> HttpResponse:
             {"title": canonical_title, "form": form, "is_file": is_file},
             status=400,
         )
-    except PageNotFound as exc:
-        raise Http404 from exc
+    except PageNotFound:
+        return page_not_found(request, action="move", title=canonical_title)
     except PermissionDenied:
-        return HttpResponseForbidden(ui("You do not have permission to move this page."))
+        return permission_denied(request, "move", page, target_title=canonical_title)
 
     return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": new_title}))
 
@@ -1550,10 +1564,10 @@ def delete_view(request, title: str) -> HttpResponse:
         except InvalidTitle as exc:
             raise Http404 from exc
         if normalized.namespace != FILE:
-            raise Http404
+            return page_not_found(request, action="delete", title=title)
         file_record = _file_record_for_title(normalized.full_title, deleted=False)
         if file_record is None:
-            raise Http404
+            return page_not_found(request, action="delete", title=title)
         canonical_title = normalized.full_title
     except (InvalidTitle, RedirectLoop) as exc:
         raise Http404 from exc
@@ -1571,16 +1585,21 @@ def delete_view(request, title: str) -> HttpResponse:
             file_record = _file_record_for_title(canonical_title, deleted=False)
 
     if file_record is not None:
-        if not can(request.user, "delete"):
-            return HttpResponseForbidden(ui("You do not have permission to delete this page."))
+        if not can(request.user, "delete", page):
+            return permission_denied(
+                request,
+                "delete",
+                page,
+                target_title=canonical_title,
+            )
         base_revid = page.current_revision_id if page is not None else 0
         if base_revid is None:
             base_revid = 0
     else:
         if page is None:
-            raise Http404
+            return page_not_found(request, action="delete", title=title)
         if not can(request.user, "delete", page):
-            return HttpResponseForbidden(ui("You do not have permission to delete this page."))
+            return permission_denied(request, "delete", page, target_title=canonical_title)
         base_revid = page.current_revision_id
         if base_revid is None:
             raise Http404
@@ -1629,7 +1648,7 @@ def delete_view(request, title: str) -> HttpResponse:
             status=409,
         )
     except PermissionDenied:
-        return HttpResponseForbidden(ui("You do not have permission to delete this page."))
+        return permission_denied(request, "delete", page, target_title=canonical_title)
     except DomainError as exc:
         form.add_error(None, exc.message)
         return render(
@@ -1664,21 +1683,22 @@ def undelete_view(request, title: str) -> HttpResponse:
         else None
     )
     if binding is None and file_record is None:
-        raise Http404
+        return page_not_found(request, action="restore", title=title)
 
     page = binding.page if binding is not None else None
     if page is not None and not page.is_deleted:
-        raise Http404
+        return page_not_found(request, action="restore", title=title)
 
     if page is not None:
         assert binding is not None
         if not can(request.user, "restore", page):
-            return HttpResponseForbidden(ui("You do not have permission to restore this page."))
+            deleted_title = _full_title(binding.namespace, binding.display_title)
+            return permission_denied(request, "restore", page, target_title=deleted_title)
         deleted_title = _full_title(binding.namespace, binding.display_title)
         base_revid = page.current_revision_id
     else:
         if file_record is None or not can(request.user, "restore"):
-            return HttpResponseForbidden(ui("You do not have permission to restore this page."))
+            return permission_denied(request, "restore", target_title=normalized.full_title)
         deleted_title = normalized.full_title
         base_revid = 0
     if base_revid is None:
@@ -1734,7 +1754,7 @@ def undelete_view(request, title: str) -> HttpResponse:
             status=409,
         )
     except PermissionDenied:
-        return HttpResponseForbidden(ui("You do not have permission to restore this page."))
+        return permission_denied(request, "restore", page, target_title=deleted_title)
     except DomainError as exc:
         form.add_error(None, exc.message)
         return render(
@@ -1755,7 +1775,9 @@ def protect_view(request, title: str) -> HttpResponse:
 
     try:
         resolution = resolve_title(title)
-    except (InvalidTitle, PageNotFound, RedirectLoop) as exc:
+    except PageNotFound:
+        return page_not_found(request, action="protect", title=title)
+    except (InvalidTitle, RedirectLoop) as exc:
         raise Http404 from exc
 
     page = resolution.page
@@ -1768,7 +1790,7 @@ def protect_view(request, title: str) -> HttpResponse:
             reverse("wiki-protect", kwargs={"title": canonical_title})
         )
     if not can(request.user, "protect", page):
-        return HttpResponseForbidden(ui("You do not have permission to protect this page."))
+        return permission_denied(request, "protect", page, target_title=canonical_title)
     revision = page.current_revision
     if revision is None:
         raise Http404
@@ -1821,7 +1843,7 @@ def protect_view(request, title: str) -> HttpResponse:
             status=409,
         )
     except PermissionDenied:
-        return HttpResponseForbidden(ui("You do not have permission to protect this page."))
+        return permission_denied(request, "protect", page, target_title=canonical_title)
     except DomainError as exc:
         form.add_error(None, exc.message)
         return render(
@@ -1865,9 +1887,23 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
         namespace=normalized.namespace,
         title_key=normalized.key,
     ):
-        return HttpResponseForbidden(ui("You do not have permission to create pages."))
+        return permission_denied(
+            request,
+            "edit",
+            title=normalized.display,
+            namespace=normalized.namespace,
+            title_key=normalized.key,
+            target_title=normalized.full_title,
+        )
     if normalized.namespace == MEDIAWIKI and not can(request.user, "edit_interface"):
-        return HttpResponseForbidden(ui("You do not have permission to edit the interface."))
+        return permission_denied(
+            request,
+            "edit_interface",
+            title=normalized.display,
+            namespace=normalized.namespace,
+            title_key=normalized.key,
+            target_title=normalized.full_title,
+        )
 
     captcha_required = captcha_enabled() and request.user.is_anonymous
     if request.method == "GET":
@@ -1914,7 +1950,14 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
             captcha_question=captcha_question(request, required=captcha_required),
         )
     except PermissionDenied:
-        return HttpResponseForbidden(ui("You do not have permission to create pages."))
+        return permission_denied(
+            request,
+            "edit",
+            title=normalized.display,
+            namespace=normalized.namespace,
+            title_key=normalized.key,
+            target_title=normalized.full_title,
+        )
     return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": normalized.full_title}))
 
 
@@ -1953,7 +1996,7 @@ def upload_view(request) -> HttpResponse:
     if request.method not in ("GET", "POST"):
         return HttpResponseNotAllowed(["GET", "POST"])
     if not request.user.is_authenticated or not can(request.user, "upload"):
-        return HttpResponseForbidden(ui("You do not have permission to upload files."))
+        return permission_denied(request, "upload")
 
     if request.method == "GET":
         title_param = request.GET.get("title", "").strip()
@@ -2023,7 +2066,19 @@ def upload_view(request) -> HttpResponse:
             status=400,
         )
     except PermissionDenied:
-        return HttpResponseForbidden(ui("You do not have permission to create a description page."))
+        file_title = (
+            _full_title(FILE, existing.title)
+            if existing is not None
+            else _full_title(FILE, form.cleaned_data.get("title", ""))
+        )
+        return permission_denied(
+            request,
+            "edit",
+            title=file_title,
+            namespace=FILE,
+            target_title=file_title,
+            message=ui("You do not have permission to create a description page."),
+        )
     return HttpResponseRedirect(
         reverse(
             "wiki-page",
