@@ -6,42 +6,49 @@ from django.contrib.auth.models import AnonymousUser
 from django.contrib.syndication.views import Feed
 from django.urls import reverse
 
-from apps.core.models.revision import Revision
-from apps.core.selectors import visible_pages
+from apps.core.namespaces import namespace_name
+from apps.special.services.recent_changes import (
+    REVISION_KIND,
+    RecentChangeRow,
+    RecentChangesFilters,
+    merge_recent_changes,
+)
 
 
 class RecentChangesFeed(Feed):
-    """RSS feed of the newest revisions visible to an anonymous reader."""
+    """RSS feed of the newest revisions and log events visible to an anonymous reader."""
 
     title = "Djanki recent changes"
     link = "/recent-changes/"
-    description = "Newest page saves across the wiki."
+    description = "Newest page saves and logged actions across the wiki."
 
     def items(self):
-        """Return the newest 50 visible revisions."""
-        page_ids = visible_pages(AnonymousUser()).values("pk")
-        return (
-            Revision.objects.filter(
-                page_id__in=page_ids,
-                deleted=False,
-                suppressed=False,
-            )
-            .select_related("page")
-            .order_by("-created_at", "-pk")[:50]
-        )
+        """Return the newest 50 merged revision and log rows."""
+        result = merge_recent_changes(AnonymousUser(), RecentChangesFilters(), 50, 1)
+        return result.rows
 
-    def item_title(self, item):
-        """Return the page title for one feed item."""
-        return item.page.primary_title or f"Page {item.page_id}"
+    def item_title(self, item: RecentChangeRow):
+        """Return the page or target title for one feed item."""
+        return item.title or f"Page {item.page_id or ''}".strip()
 
-    def item_description(self, item):
-        """Return the edit summary as the item description."""
-        return item.comment or ""
+    def item_description(self, item: RecentChangeRow):
+        """Return the edit summary or log action for one feed item."""
+        if item.comment:
+            return item.comment
+        return item.log_action if item.kind != REVISION_KIND else ""
 
-    def item_link(self, item):
-        """Link one item to its revision permalink."""
-        return reverse("wiki-revision", kwargs={"lookup": item.pk})
+    def item_link(self, item: RecentChangeRow):
+        """Link a revision to its permalink and a log row to its target page."""
+        if item.kind == REVISION_KIND and item.revision_id is not None:
+            return reverse("wiki-revision", kwargs={"lookup": item.revision_id})
+        if item.title:
+            name = namespace_name(item.namespace)
+            title = item.title
+            if name and not title.casefold().startswith(f"{name}:".casefold()):
+                title = f"{name}:{title}"
+            return reverse("wiki-page", kwargs={"title": title})
+        return self.link
 
-    def item_pubdate(self, item):
-        """Return the revision timestamp."""
-        return item.created_at
+    def item_pubdate(self, item: RecentChangeRow):
+        """Return the row timestamp."""
+        return item.timestamp

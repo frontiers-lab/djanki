@@ -86,10 +86,10 @@ def visible_operation_history(user, **filters) -> QuerySet[OperationLog]:
     return queryset
 
 
-def visible_log_history(
-    user, *, log_type: str, since: datetime | None = None
+def visible_log_operations(
+    user, *, log_type: str | None = None, since: datetime | None = None
 ) -> QuerySet[OperationLog]:
-    """Return one dedicated log type with deleted and suppressed targets hidden.
+    """Return visible operation rows for every log type or one dedicated type.
 
     The delete log reuses ``visible_operation_history`` so delete/restore rows stay
     hidden from callers without the deleted-content right. Every log additionally
@@ -98,10 +98,19 @@ def visible_log_history(
     stay hidden from callers without the deleted-content right. Block rows that
     target an IP or range are hidden from callers without ``user.block_user``.
 
+    Args:
+        user: The requesting user.
+        log_type: A registered dedicated log type, or ``None`` for every type.
+        since: Optional lower bound for ``created_at``.
+
     Raises:
-        KeyError: If ``log_type`` is not a registered dedicated log type.
+        KeyError: If ``log_type`` is given and is not a registered log type.
     """
-    events = LOG_TYPE_EVENTS[log_type]
+    events: set[str] | frozenset[str]
+    if log_type is None:
+        events = {event for group in LOG_TYPE_EVENTS.values() for event in group}
+    else:
+        events = LOG_TYPE_EVENTS[log_type]
     queryset = visible_operation_history(user, since=since).filter(event__in=events)
     if not can_review_suppressed(user):
         queryset = queryset.exclude(
@@ -132,3 +141,17 @@ def visible_log_history(
     if not can(user, "block"):
         queryset = queryset.exclude(target_type__in=("ip", "ip_range"))
     return queryset
+
+
+def visible_log_history(
+    user, *, log_type: str, since: datetime | None = None
+) -> QuerySet[OperationLog]:
+    """Return one dedicated log type with deleted and suppressed targets hidden.
+
+    Thin compatibility wrapper over :func:`visible_log_operations` for the
+    dedicated ``Special:Log/<type>`` pages and the MediaWiki ``logevents`` module.
+
+    Raises:
+        KeyError: If ``log_type`` is not a registered dedicated log type.
+    """
+    return visible_log_operations(user, log_type=log_type, since=since)

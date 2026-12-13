@@ -54,6 +54,15 @@
         <label class="field__label" for="rc-tag">{% ui "Tag" %}</label>
         <input class="input" id="rc-tag" name="tag" value="{{ filters.tag }}" placeholder="{% ui 'Change tag name' %}">
       </div>
+      <div class="field">
+        <label class="field__label" for="rc-logtype">{% ui "Log type" %}</label>
+        <select class="select" id="rc-logtype" name="logtype">
+          <option value=""{% if not filters.logtype %} selected{% endif %}>{% ui "All log types" %}</option>
+          {% for entry in log_types %}
+            <option value="{{ entry.value }}"{% if entry.value == filters.logtype %} selected{% endif %}>{{ entry.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
     </div>
 
     <div class="rc-filters__footer">
@@ -70,6 +79,7 @@
           <label class="checkbox"><input type="checkbox" name="hideliu" value="1"{% if filters.hide_logged_in %} checked{% endif %}> {% ui "Hide signed-in" %}</label>
           <label class="checkbox"><input type="checkbox" name="hidemyself" value="1"{% if filters.hide_myself %} checked{% endif %}> {% ui "Hide mine" %}</label>
           <label class="checkbox"><input type="checkbox" name="hidepatrolled" value="1"{% if filters.hide_patrolled %} checked{% endif %}> {% ui "Hide patrolled" %}</label>
+          <label class="checkbox"><input type="checkbox" name="hidelog" value="1"{% if filters.hide_log %} checked{% endif %}> {% ui "Hide log events" %}</label>
         </fieldset>
       </details>
 
@@ -107,10 +117,15 @@
             {% for row in rows %}
               <tr>
                 <td class="rc-time" data-label="{% ui 'Time' %}">
-                  <a href="{{ row.revision_url }}"><time datetime="{{ row.revision.created_at|date:'c' }}">{{ row.revision.created_at|date:"Y-m-d H:i" }}</time></a>
+                  {% if row.revision_url %}
+                    <a href="{{ row.revision_url }}"><time datetime="{{ row.timestamp|date:'c' }}">{{ row.timestamp|date:"Y-m-d H:i" }}</time></a>
+                  {% else %}
+                    <time datetime="{{ row.timestamp|date:'c' }}">{{ row.timestamp|date:"Y-m-d H:i" }}</time>
+                  {% endif %}
                   <span class="rc-links">
                     {% if row.diff_url %}<a href="{{ row.diff_url }}">{% ui "diff" %}</a>{% endif %}
                     {% if row.history_url %}<a href="{{ row.history_url }}">{% ui "hist" %}</a>{% endif %}
+                    {% if row.log_type_url %}<a href="{{ row.log_type_url }}">{% ui "log" %}</a>{% endif %}
                   </span>
                 </td>
                 <td data-label="{% ui 'Page' %}">
@@ -120,15 +135,28 @@
                     <span class="rc-page">{{ row.page_title }}</span>
                   {% endif %}
                   <span class="rc-badges">
-                    {% if row.is_new %}<span class="chip chip--brand">{% ui "new" %}</span>{% endif %}
-                    {% if row.revision.minor %}<span class="chip">{% ui "minor" %}</span>{% endif %}
-                    {% if row.revision.bot %}<span class="chip">{% ui "bot" %}</span>{% endif %}
-                    {% if not row.revision.patrolled %}<span class="chip chip--attention">{% ui "unpatrolled" %}</span>{% endif %}
+                    {% if row.is_log %}
+                      {% if row.log_type_url %}
+                        <a class="chip chip--tag" href="{{ row.log_type_url }}">{{ row.log_type_label }}</a>
+                      {% elif row.log_type_label %}
+                        <span class="chip chip--tag">{{ row.log_type_label }}</span>
+                      {% endif %}
+                      <span class="chip">{{ row.log_action }}</span>
+                    {% else %}
+                      {% if row.is_new %}<span class="chip chip--brand">{% ui "new" %}</span>{% endif %}
+                      {% if row.minor %}<span class="chip">{% ui "minor" %}</span>{% endif %}
+                      {% if row.bot %}<span class="chip">{% ui "bot" %}</span>{% endif %}
+                      {% if not row.patrolled %}<span class="chip chip--attention">{% ui "unpatrolled" %}</span>{% endif %}
+                    {% endif %}
                     {% for tag in row.tags %}<a class="chip chip--tag" href="{% url 'wiki-recent-changes' %}?tag={{ tag|urlencode }}">{{ tag }}</a>{% endfor %}
                   </span>
                 </td>
                 <td class="is-numeric is-nowrap" data-label="{% ui 'Δ bytes' %}">
-                  <span class="{% if row.byte_change > 0 %}is-positive{% elif row.byte_change < 0 %}is-negative{% endif %}">{{ row.byte_change|signed_bytes }}</span>
+                  {% if row.is_log %}
+                    <span class="faint">—</span>
+                  {% else %}
+                    <span class="{% if row.byte_change > 0 %}is-positive{% elif row.byte_change < 0 %}is-negative{% endif %}">{{ row.byte_change|signed_bytes }}</span>
+                  {% endif %}
                 </td>
                 <td class="is-nowrap" data-label="{% ui 'Editor' %}">
                   {% if row.author_name %}
@@ -141,22 +169,25 @@
                   {% endif %}
                 </td>
                 <td class="rc-summary" data-label="{% ui 'Summary' %}">
-                  {% if row.revision.comment %}{{ row.revision.comment }}{% else %}<span class="faint">{% ui "No edit summary" %}</span>{% endif %}
-                  {% if can_patrol and not row.revision.patrolled %}
-                    <form class="inline-form" method="post" action="{% url 'wiki-patrol-revision' revision_id=row.revision.pk %}">
-                      {% csrf_token %}
-                      <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                      <button class="button button--link" type="submit">{% ui "mark patrolled" %}</button>
-                    </form>
-                  {% endif %}
-                  {% if row.can_rollback and row.rollback_title %}
-                    <form class="inline-form" method="post" action="{% url 'wiki-rollback' title=row.rollback_title %}">
-                      {% csrf_token %}
-                      <input type="hidden" name="base_revid" value="{{ row.revision.pk }}">
-                      <input type="hidden" name="user" value="{{ row.rollback_user }}">
-                      <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                      <button class="button button--link" type="submit">{% ui "rollback" %}</button>
-                    </form>
+                  {% if row.comment %}{{ row.comment }}{% elif row.is_log %}<span class="faint">{{ row.log_action }}</span>{% else %}<span class="faint">{% ui "No edit summary" %}</span>{% endif %}
+                  {% if row.details_text %}<span class="rc-details faint">{{ row.details_text }}</span>{% endif %}
+                  {% if not row.is_log %}
+                    {% if can_patrol and not row.patrolled %}
+                      <form class="inline-form" method="post" action="{% url 'wiki-patrol-revision' revision_id=row.revision_id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button class="button button--link" type="submit">{% ui "mark patrolled" %}</button>
+                      </form>
+                    {% endif %}
+                    {% if row.can_rollback and row.rollback_title %}
+                      <form class="inline-form" method="post" action="{% url 'wiki-rollback' title=row.rollback_title %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="base_revid" value="{{ row.revision_id }}">
+                        <input type="hidden" name="user" value="{{ row.rollback_user }}">
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button class="button button--link" type="submit">{% ui "rollback" %}</button>
+                      </form>
+                    {% endif %}
                   {% endif %}
                 </td>
               </tr>

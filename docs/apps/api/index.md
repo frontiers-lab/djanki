@@ -348,10 +348,22 @@ produced by `expand_templates` + `render_wikitext` under the caller's read right
 as an alternative to `title`. `allpages` returns active primary titles ordered by
 namespace and title (with `aplimit`); `search` uses the search service with
 `srsearch`/`srlimit` and returns page ids, titles and snippets; `recentchanges`
-returns newest-first edit rows (`rclimit`) with revid, old_revid, user, timestamp,
-comment, flags, patrol state and `tags`; it accepts `rchide`/`rcshow` (`minor`,
-`bot`, `anons`, `liu`, `patrolled`, `myself`, plus change-tag names), `rctag` /
-`tagfilter`, `rcnamespace` and `rcuser`; `prefixsearch`
+returns a newest-first interleaved stream of edit and operation-log rows
+(`rclimit`). `rctype=all|revision|log` defaults to `all`; `revision` reproduces
+the historical edit-only rows. Edit rows carry `type=edit`, revid, old_revid,
+user, timestamp, comment, flags, patrol state and `tags`. Log rows carry
+`type=log`, `logid`, `logtype`, `logaction`, `details`, `revid: null`, and
+`pageid` when the target is a page or revision. `rclogtype` narrows log rows to
+`delete`, `block`, `rights`, `upload`, `move` or `patrol` and an unknown value
+is a `400`. The module accepts `rchide`/`rcshow` (`minor`, `bot`, `anons`,
+`liu`, `patrolled`, `myself`, `hidelog`, plus change-tag names), `rctag` /
+`tagfilter`, `rcnamespace` and `rcuser`. Delete/restore rows require the
+deleted-content review right, every block row requires `user.block_user`, and
+hidden block targets render `(hidden)`. A change-tag filter applies to revision
+applications and omits log rows. Continuation remains offset based:
+`rccontinue` is the number of merged rows already returned. See
+[ADR 0037](../../arch/decisions/0037-recent-changes-log-rows.md).
+`prefixsearch`
 matches active titles by normalized prefix (`pssearch`/`pslimit`); `watchlist` lists
 the signed-in caller's watched pages (`wllimit`); `allusers` accepts `augroup`,
 `auprefix` and `auprop=groups|editcount|registration`; `allcategories` enumerates

@@ -8,12 +8,10 @@ from datetime import timedelta
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import (
-    Exists,
     ExpressionWrapper,
     F,
     IntegerField,
     OuterRef,
-    Q,
     Subquery,
     Value,
 )
@@ -51,7 +49,6 @@ from apps.core.selectors import (
     active_primary_bindings_prefetch,
     page_history,
     revision_tags_prefetch,
-    visible_pages,
 )
 from apps.core.services.parser import render_markdown_text, render_wikitext
 from apps.core.services.patrol import patrol_revision
@@ -61,7 +58,7 @@ from apps.core.services.tags import revision_tag_names
 from apps.core.titles import normalize_title
 from apps.core.services.titles import resolve_title
 from apps.file.services.files import image_url_map
-from apps.user.models import Watch, WikiUser
+from apps.user.models import WikiUser
 from apps.user.services.preferences import (
     recent_changes_defaults,
     touch_recent_changes_visit,
@@ -72,6 +69,13 @@ from apps.interface.services.messages import ui
 from apps.webui.links import wiki_edit_url, wiki_history_url
 from apps.property.selectors import category_members
 from apps.search.services.index import search_documents, search_snippet
+from apps.special.services.catalog.logs import LOG_TYPE_ORDER, LOG_TYPES, details_text
+from apps.special.services.operations import LOG_TYPE_EVENTS
+from apps.special.services.recent_changes import (
+    RecentChangeRow,
+    RecentChangesFilters,
+    merge_recent_changes,
+)
 from apps.template.services.transclusion import expand_templates
 from common.hooks import apply_filters
 from common.zh_variant import convert_html, convert_markup, variant_for_request
@@ -287,8 +291,123 @@ def _revision_rows(revisions, *, can_rollback: bool = False) -> list[dict]:
     return rows
 
 
+def _title_url(namespace: int, title: str) -> str | None:
+    """Return the canonical page URL for a display title, or ``None``."""
+    if not title:
+        return None
+    return reverse("wiki-page", kwargs={"title": _full_title(namespace, title)})
+
+
+def _log_target_url(row: RecentChangeRow) -> str | None:
+    """Return the target link for one log row, hiding redacted targets."""
+    title = row.target_title
+    if not title or title == "(hidden)":
+        return None
+    if row.target_type in {"page", "file"}:
+        return _title_url(row.namespace, title)
+    if row.target_type == "revision" and row.target_id is not None:
+        return reverse("wiki-revision", kwargs={"lookup": row.target_id})
+    if row.target_type == "user":
+        return reverse("wiki-contributions", kwargs={"username": title})
+    return None
+
+
+def _revision_row_dict(row: RecentChangeRow, *, can_rollback: bool) -> dict:
+    """Return one revision row as the recent-changes template expects it."""
+    page_url = _title_url(row.namespace, row.title)
+    revision_id = row.revision_id or 0
+    return {
+        "kind": row.kind,
+        "timestamp": row.timestamp,
+        "revision_id": revision_id,
+        "revision_url": reverse("wiki-revision", kwargs={"lookup": revision_id}),
+        "page_url": page_url,
+        "page_title": row.title or f"Page {row.page_id or ''}".strip(),
+        "diff_url": f"{page_url}?diff=prev&oldid={revision_id}" if page_url else None,
+        "history_url": (
+            wiki_history_url(_full_title(row.namespace, row.title)) if row.title else None
+        ),
+        "author_name": row.actor_name,
+        "author_is_ip": row.actor_is_ip,
+        "comment": row.comment,
+        "is_new": row.is_new,
+        "minor": row.minor,
+        "bot": row.bot,
+        "patrolled": row.patrolled,
+        "byte_change": row.byte_change,
+        "tags": row.tags,
+        "watched": row.watched,
+        "is_log": False,
+        "can_rollback": can_rollback and row.is_current and bool(row.actor_username),
+        "rollback_title": _full_title(row.namespace, row.title) if row.title else None,
+        "rollback_user": row.actor_username,
+    }
+
+
+def _log_row_dict(row: RecentChangeRow) -> dict:
+    """Return one operation-log row as the recent-changes template expects it."""
+    target_url = _log_target_url(row)
+    return {
+        "kind": row.kind,
+        "timestamp": row.timestamp,
+        "revision_id": None,
+        "revision_url": None,
+        "page_url": target_url,
+        "page_title": row.title or row.target_title or f"Page {row.page_id or ''}".strip(),
+        "diff_url": None,
+        "history_url": None,
+        "author_name": row.actor_name,
+        "author_is_ip": row.actor_is_ip,
+        "comment": row.comment,
+        "is_new": False,
+        "minor": False,
+        "bot": False,
+        "patrolled": True,
+        "byte_change": None,
+        "tags": row.tags,
+        "watched": False,
+        "is_log": True,
+        "can_rollback": False,
+        "rollback_title": None,
+        "rollback_user": "",
+        "log_type": row.log_type,
+        "log_type_url": (
+            reverse("wiki-special-log", kwargs={"log_type": row.log_type})
+            if row.log_type in LOG_TYPES
+            else None
+        ),
+        "log_type_label": (
+            gettext(LOG_TYPES[row.log_type].title) if row.log_type in LOG_TYPES else ""
+        ),
+        "log_action": gettext(row.log_action),
+        "details_text": details_text(row),
+        "target_url": target_url,
+        "target_title": row.title,
+    }
+
+
+def _recent_rows(rows, *, can_rollback: bool) -> list[dict]:
+    """Render shared recent-change rows into template dictionaries."""
+    return [
+        (
+            _revision_row_dict(row, can_rollback=can_rollback)
+            if row.kind == "revision"
+            else _log_row_dict(row)
+        )
+        for row in rows
+    ]
+
+
+def _page_number(request) -> int:
+    """Return the requested page number, defaulting to the first page."""
+    try:
+        return max(1, int(request.GET.get("page") or "1"))
+    except ValueError:
+        return 1
+
+
 def recent_changes_view(request) -> HttpResponse:
-    """Render recent changes with MediaWiki-style filters and row details."""
+    """Render recent changes with MediaWiki-style filters and mixed rows."""
     defaults = recent_changes_defaults(request.user)
     days = _int_param(request, "days", defaults["days"], 1, 3650)
     limit = _int_param(request, "limit", defaults["limit"], 1, 500)
@@ -299,57 +418,33 @@ def recent_changes_view(request) -> HttpResponse:
     hide_logged_in = _flag_param(request, "hideliu", False)
     hide_myself = _flag_param(request, "hidemyself", defaults["hide_myself"])
     hide_patrolled = _flag_param(request, "hidepatrolled", defaults["hide_patrolled"])
+    hide_log = _flag_param(request, "hidelog", False)
     user_filter = (request.GET.get("user") or "").strip()
     tag_filter = (request.GET.get("tag") or "").strip()
+    raw_log_type = (request.GET.get("logtype") or "").strip()
+    log_type = raw_log_type if raw_log_type in LOG_TYPE_EVENTS else ""
     since_last = (
         request.GET.get("since") == "last"
         and request.user.is_authenticated
         and defaults["last_visit"] is not None
     )
 
-    queryset = Revision.objects.filter(
-        page_id__in=visible_pages(request.user).values("pk"),
-        deleted=False,
-        suppressed=False,
-        created_at__gte=timezone.now() - timedelta(days=days),
-    ).select_related("page", "author")
-    if namespace_ids:
-        queryset = queryset.filter(page__namespace__in=namespace_ids)
-    if user_filter:
-        queryset = queryset.filter(
-            Q(author__username__iexact=user_filter)
-            | Q(author_name__iexact=user_filter)
-            | Q(author_ip=user_filter)
-        )
-    if tag_filter:
-        queryset = queryset.filter(revision_tags__tag__name=tag_filter).distinct()
-    if hide_minor:
-        queryset = queryset.filter(minor=False)
-    if hide_bots:
-        queryset = queryset.filter(bot=False)
-    if hide_anons:
-        queryset = queryset.filter(author__isnull=False)
-    if hide_logged_in:
-        queryset = queryset.filter(author__isnull=True)
-    if hide_myself and request.user.is_authenticated:
-        queryset = queryset.exclude(author=request.user)
-    if hide_patrolled:
-        queryset = queryset.filter(patrolled=False)
-    if since_last:
-        queryset = queryset.filter(created_at__gt=defaults["last_visit"])
-
-    queryset = _annotate_byte_change(queryset).prefetch_related(
-        active_primary_bindings_prefetch("page__title_bindings"),
-        revision_tags_prefetch(),
+    filters = RecentChangesFilters(
+        since=(defaults["last_visit"] if since_last else timezone.now() - timedelta(days=days)),
+        namespaces=tuple(namespace_ids),
+        user=user_filter,
+        required_tags=(tag_filter,) if tag_filter else (),
+        hide_minor=hide_minor,
+        hide_bots=hide_bots,
+        hide_anons=hide_anons,
+        hide_logged_in=hide_logged_in,
+        hide_myself=hide_myself,
+        hide_patrolled=hide_patrolled,
+        hide_log=hide_log,
+        log_type=log_type,
     )
-    if request.user.is_authenticated:
-        queryset = queryset.annotate(
-            watched=Exists(Watch.objects.filter(user=request.user, page_id=OuterRef("page_id")))
-        )
-    page_obj = Paginator(queryset.order_by("-created_at", "-pk"), limit).get_page(
-        request.GET.get("page")
-    )
-    rows = _revision_rows(page_obj, can_rollback=can(request.user, "rollback"))
+    page_obj = merge_recent_changes(request.user, filters, limit, _page_number(request))
+    rows = _recent_rows(page_obj.rows, can_rollback=can(request.user, "rollback"))
 
     if request.user.is_authenticated:
         touch_recent_changes_visit(request.user)
@@ -365,6 +460,8 @@ def recent_changes_view(request) -> HttpResponse:
             bool(hide_logged_in),
             bool(hide_myself),
             bool(hide_patrolled),
+            bool(hide_log),
+            bool(log_type),
             bool(user_filter),
             bool(tag_filter),
             bool(namespace_ids),
@@ -373,6 +470,9 @@ def recent_changes_view(request) -> HttpResponse:
     namespace_choices = [
         {"id": namespace["id"], "name": gettext(namespace["name"])}
         for namespace in namespaces_info()
+    ]
+    log_type_choices = [
+        {"value": value, "label": gettext(LOG_TYPES[value].title)} for value in LOG_TYPE_ORDER
     ]
 
     return render(
@@ -388,18 +488,21 @@ def recent_changes_view(request) -> HttpResponse:
                 "namespace": ",".join(str(value) for value in namespace_ids),
                 "user": user_filter,
                 "tag": tag_filter,
+                "logtype": log_type,
                 "hide_minor": hide_minor,
                 "hide_bots": hide_bots,
                 "hide_anons": hide_anons,
                 "hide_logged_in": hide_logged_in,
                 "hide_myself": hide_myself,
                 "hide_patrolled": hide_patrolled,
+                "hide_log": hide_log,
             },
             "days_options": sorted({1, 3, 7, 14, 30, 90, 365, days}),
             "limit_options": sorted({20, 50, 100, 250, 500, limit}),
             "selected_namespace": namespace_ids[0] if len(namespace_ids) == 1 else None,
             "active_filter_count": active_filter_count,
             "namespaces": namespace_choices,
+            "log_types": log_type_choices,
             "can_patrol": can(request.user, "patrol"),
             "since_last": since_last,
             "last_visit": defaults["last_visit"],

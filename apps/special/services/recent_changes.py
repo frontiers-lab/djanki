@@ -1,0 +1,595 @@
+"""Shared recent-changes rows interleaving revisions and operation-log entries.
+
+The web recent-changes page and the MediaWiki ``list=recentchanges`` module read
+the same two sources: immutable page revisions and the append-only
+:class:`~apps.special.models.OperationLog`. This module turns both into one
+frozen :class:`RecentChangeRow` shape, applies the shared visibility rules, and
+merges the two newest-first streams with a bounded, deterministic pagination
+scheme.
+
+Visibility intentionally reuses :func:`visible_log_operations` (and therefore
+``visible_operation_history``) so the delete, block and suppression rules match
+the dedicated log pages. The merge never reads past the requested page from
+either source: see :func:`merge_recent_changes` for the bound.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import math
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Mapping
+
+from django.db.models import (
+    Exists,
+    ExpressionWrapper,
+    F,
+    IntegerField,
+    OuterRef,
+    Q,
+    QuerySet,
+    Subquery,
+    Value,
+)
+from django.db.models.functions import Coalesce
+
+from apps.core.constants import SlotRole
+from apps.core.models.page import Page
+from apps.core.models.revision import Revision
+from apps.core.models.slot import RevisionSlot
+from apps.core.namespaces import FILE as FILE_NAMESPACE
+from apps.core.namespaces import USER as USER_NAMESPACE
+from apps.core.namespaces import namespace_name
+from apps.core.permissions import can, can_review_suppressed, can_view_hidden_users
+from apps.core.selectors import (
+    active_primary_bindings_prefetch,
+    revision_tags_prefetch,
+    visible_pages,
+)
+from apps.core.services.tags import revision_tag_names
+from apps.special.models import OperationLog
+from apps.special.services.operations import (
+    EVENT_LOG_TYPES,
+    LOG_TYPE_EVENTS,
+    visible_log_operations,
+)
+from apps.user.models import Watch
+
+REVISION_KIND = "revision"
+LOG_KIND = "log"
+"""Kind tags carried by :class:`RecentChangeRow`."""
+
+LOG_ACTION_BY_EVENT: dict[str, str] = {
+    "page.deleted": "delete",
+    "page.restored": "restore",
+    "user.blocked": "block",
+    "user.unblocked": "unblock",
+    "user.rights_changed": "rights",
+    "file.uploaded": "upload",
+    "page.moved": "move",
+    "file.moved": "move",
+    "page.patrolled": "patrol",
+}
+"""MediaWiki log action names for the events the recent-changes stream exposes."""
+
+MAX_LIMIT = 500
+"""Upper bound for one page of merged rows, matching the REST and browser limits."""
+
+BLOCK_EVENTS = LOG_TYPE_EVENTS["block"]
+"""Block log events; hidden from callers without the block right."""
+
+
+@dataclass(frozen=True)
+class RecentChangesFilters:
+    """Filters shared by the revision and log sources.
+
+    Revision-only filters (``hide_minor``, ``hide_bots``, ``hide_patrolled``) are
+    ignored for log rows; performer filters (``user``, ``hide_anons``,
+    ``hide_logged_in``, ``hide_myself``) apply to both. ``hide_log`` removes log
+    rows, ``log_type`` narrows them to one dedicated log, and the tag tuples map to
+    change tags on revisions and to the operation-log ``details["tags"]`` snapshot
+    on log rows.
+    """
+
+    since: datetime | None = None
+    namespaces: tuple[int, ...] = ()
+    user: str = ""
+    required_tags: tuple[str, ...] = ()
+    shown_tags: tuple[str, ...] = ()
+    hidden_tags: tuple[str, ...] = ()
+    hide_minor: bool = False
+    hide_bots: bool = False
+    hide_anons: bool = False
+    hide_logged_in: bool = False
+    hide_myself: bool = False
+    hide_patrolled: bool = False
+    hide_log: bool = False
+    log_type: str = ""
+
+
+@dataclass(frozen=True)
+class RecentChangeRow:
+    """One revision or log row in the shared recent-changes shape."""
+
+    kind: str
+    timestamp: datetime
+    namespace: int = 0
+    title: str = ""
+    page_id: int | None = None
+    actor_name: str = ""
+    actor_username: str = ""
+    actor_is_ip: bool = False
+    comment: str = ""
+    revision_id: int | None = None
+    parent_revision_id: int | None = None
+    minor: bool = False
+    bot: bool = False
+    patrolled: bool = False
+    is_new: bool = False
+    byte_change: int = 0
+    tags: tuple[str, ...] = ()
+    is_current: bool = False
+    watched: bool = False
+    log_id: int | None = None
+    event: str = ""
+    log_type: str = ""
+    log_action: str = ""
+    target_type: str = ""
+    target_id: int | None = None
+    target_title: str = ""
+    details: Mapping[str, object] = field(default_factory=dict)
+
+    @property
+    def row_id(self) -> int:
+        """Return the revision or operation-log primary key."""
+        return self.revision_id or self.log_id or 0
+
+    @property
+    def sort_key(self) -> tuple[datetime, int, int]:
+        """Return the stable newest-first key ``(timestamp, kind, id)``.
+
+        The kind rank places revisions before log rows when the timestamps tie,
+        so a sort in reverse order is deterministic on every database.
+        """
+        return (self.timestamp, 1 if self.kind == REVISION_KIND else 0, self.row_id)
+
+    @property
+    def is_log(self) -> bool:
+        """Return whether this row came from the operation log."""
+        return self.kind == LOG_KIND
+
+
+@dataclass(frozen=True)
+class RecentChangesPagination:
+    """Count and page-sizing metadata for a merged recent-changes result."""
+
+    count: int
+    per_page: int
+
+    @property
+    def num_pages(self) -> int:
+        """Return the number of pages, at least one."""
+        return max(1, math.ceil(self.count / self.per_page))
+
+
+@dataclass(frozen=True)
+class RecentChangesPage:
+    """One page of merged rows with a Django-``Page``-compatible surface.
+
+    Templates use ``count``/``number``/``has_next``/``next_page_number`` and the
+    nested ``paginator.num_pages``; the names match ``django.core.paginator.Page``
+    so the shared pager partial needs no special case.
+    """
+
+    rows: tuple[RecentChangeRow, ...]
+    paginator: RecentChangesPagination
+    number: int
+    per_page: int
+
+    @property
+    def has_previous(self) -> bool:
+        """Return whether a lower page number exists."""
+        return self.number > 1
+
+    @property
+    def has_next(self) -> bool:
+        """Return whether a higher page number exists."""
+        return self.number < self.paginator.num_pages
+
+    @property
+    def has_other_pages(self) -> bool:
+        """Return whether the result spans more than one page."""
+        return self.paginator.num_pages > 1
+
+    @property
+    def previous_page_number(self) -> int:
+        """Return the previous page number."""
+        return self.number - 1
+
+    @property
+    def next_page_number(self) -> int:
+        """Return the next page number."""
+        return self.number + 1
+
+
+def _annotate_byte_change(queryset: QuerySet[Revision]) -> QuerySet[Revision]:
+    """Annotate the main-slot size and its delta against the parent revision."""
+    main_size = Subquery(
+        RevisionSlot.objects.filter(
+            revision=OuterRef("pk"),
+            role=SlotRole.MAIN,
+        ).values(
+            "content__size"
+        )[:1],
+        output_field=IntegerField(),
+    )
+    parent_size = Subquery(
+        RevisionSlot.objects.filter(
+            revision_id=OuterRef("parent_revision_id"),
+            role=SlotRole.MAIN,
+        ).values("content__size")[:1],
+        output_field=IntegerField(),
+    )
+    return queryset.annotate(main_size=main_size, parent_size=parent_size).annotate(
+        byte_change=ExpressionWrapper(
+            Coalesce(F("main_size"), Value(0), output_field=IntegerField())
+            - Coalesce(F("parent_size"), Value(0), output_field=IntegerField()),
+            output_field=IntegerField(),
+        )
+    )
+
+
+def _revision_queryset(user, filters: RecentChangesFilters) -> QuerySet[Revision]:
+    """Return the visible revisions matching ``filters``, newest first ordering."""
+    queryset = Revision.objects.filter(
+        page_id__in=visible_pages(user).values("pk"),
+        deleted=False,
+    )
+    if filters.since is not None:
+        queryset = queryset.filter(created_at__gte=filters.since)
+    if not can_review_suppressed(user):
+        queryset = queryset.exclude(suppressed=True)
+    if filters.namespaces:
+        queryset = queryset.filter(page__namespace__in=filters.namespaces)
+    if filters.user:
+        queryset = queryset.filter(
+            Q(author__username__iexact=filters.user)
+            | Q(author_name__iexact=filters.user)
+            | Q(author_ip=filters.user)
+        )
+    if filters.required_tags:
+        queryset = queryset.filter(revision_tags__tag__name__in=filters.required_tags)
+    if filters.shown_tags:
+        queryset = queryset.filter(revision_tags__tag__name__in=filters.shown_tags)
+    if filters.hidden_tags:
+        queryset = queryset.exclude(revision_tags__tag__name__in=filters.hidden_tags)
+    if filters.required_tags or filters.shown_tags or filters.hidden_tags:
+        queryset = queryset.distinct()
+    if filters.hide_minor:
+        queryset = queryset.filter(minor=False)
+    if filters.hide_bots:
+        queryset = queryset.filter(bot=False)
+    if filters.hide_anons:
+        queryset = queryset.filter(author__isnull=False)
+    if filters.hide_logged_in:
+        queryset = queryset.filter(author__isnull=True)
+    if filters.hide_myself and getattr(user, "is_authenticated", False):
+        queryset = queryset.exclude(author=user)
+    if filters.hide_patrolled:
+        queryset = queryset.filter(patrolled=False)
+    return queryset.select_related("page", "author")
+
+
+def revision_rows(
+    user,
+    filters: RecentChangesFilters,
+    *,
+    limit: int | None = None,
+    with_byte_change: bool = False,
+    with_watched: bool = False,
+    queryset: QuerySet[Revision] | None = None,
+) -> list[RecentChangeRow]:
+    """Return newest visible revision rows matching ``filters``.
+
+    ``limit`` caps the number of rows fetched; callers merging both sources pass
+    the bound documented on :func:`merge_recent_changes`. ``with_byte_change``
+    adds the main-slot delta (two subqueries per row) and ``with_watched`` adds the
+    caller's watch annotation; both are opt-in so the MediaWiki adapter keeps its
+    lighter shape. ``queryset`` lets a caller reuse an already built filtered
+    queryset (the merge counts and then reads the same source without repeating
+    permission checks).
+    """
+    if queryset is None:
+        queryset = _revision_queryset(user, filters)
+    if with_byte_change:
+        queryset = _annotate_byte_change(queryset)
+    queryset = queryset.prefetch_related(
+        active_primary_bindings_prefetch("page__title_bindings"),
+        revision_tags_prefetch(),
+    )
+    if with_watched and getattr(user, "is_authenticated", False):
+        queryset = queryset.annotate(
+            watched=Exists(Watch.objects.filter(user=user, page_id=OuterRef("page_id")))
+        )
+    queryset = queryset.order_by("-created_at", "-pk")
+    revisions = list(queryset[:limit] if limit is not None else queryset)
+    rows: list[RecentChangeRow] = []
+    for revision in revisions:
+        page = revision.page
+        title = page.primary_title or ""
+        author = revision.author
+        rows.append(
+            RecentChangeRow(
+                kind=REVISION_KIND,
+                timestamp=revision.created_at,
+                namespace=page.namespace,
+                title=title or f"Page {page.pk}",
+                page_id=page.pk,
+                actor_name=revision.author_name
+                or (str(revision.author_ip) if revision.author_ip else ""),
+                actor_username=author.username if author is not None else "",
+                actor_is_ip=bool(revision.author_ip and not revision.author_id),
+                comment=revision.comment,
+                revision_id=revision.pk,
+                parent_revision_id=revision.parent_revision_id,
+                minor=revision.minor,
+                bot=revision.bot,
+                patrolled=revision.patrolled,
+                is_new=revision.parent_revision_id is None,
+                byte_change=getattr(revision, "byte_change", 0) or 0,
+                tags=tuple(revision_tag_names(revision)),
+                is_current=revision.pk == page.current_revision_id,
+                watched=bool(getattr(revision, "watched", False)),
+            )
+        )
+    return rows
+
+
+def _log_queryset(user, filters: RecentChangesFilters) -> QuerySet[OperationLog]:
+    """Return the visible operation-log rows matching ``filters``.
+
+    Change-tag filters describe revision applications only (the operation log
+    stores a tag-name snapshot in ``details`` rather than a relational application
+    row), so any tag filter omits log rows instead of guessing at JSON containment.
+    """
+    if (
+        filters.hide_log
+        or filters.required_tags
+        or filters.shown_tags
+        or filters.hidden_tags
+        or not can(user, "read")
+    ):
+        return OperationLog.objects.none()
+    log_type = filters.log_type or None
+    if log_type is not None and log_type not in LOG_TYPE_EVENTS:
+        log_type = None
+    queryset = visible_log_operations(user, log_type=log_type, since=filters.since)
+    if not can(user, "block"):
+        queryset = queryset.exclude(event__in=BLOCK_EVENTS)
+    if filters.namespaces:
+        namespaces = set(filters.namespaces)
+        condition = Q(pk__in=[])
+        if 0 in namespaces:
+            condition |= Q(target_type__in=("ip", "ip_range"))
+        if FILE_NAMESPACE in namespaces:
+            condition |= Q(target_type="file")
+        if USER_NAMESPACE in namespaces:
+            condition |= Q(target_type="user")
+        condition |= Q(
+            target_type="page",
+            target_id__in=Page.objects.filter(namespace__in=namespaces).values("pk"),
+        )
+        condition |= Q(
+            target_type="revision",
+            target_id__in=Revision.objects.filter(page__namespace__in=namespaces).values("pk"),
+        )
+        queryset = queryset.filter(condition)
+    if filters.user:
+        queryset = queryset.filter(
+            Q(actor__username__iexact=filters.user) | Q(actor_name__iexact=filters.user)
+        )
+    if filters.hide_anons:
+        queryset = queryset.filter(actor__isnull=False)
+    if filters.hide_logged_in:
+        queryset = queryset.filter(actor__isnull=True)
+    if filters.hide_myself and getattr(user, "is_authenticated", False):
+        queryset = queryset.exclude(actor=user)
+    return queryset.select_related("actor")
+
+
+def _looks_like_ip(value: str) -> bool:
+    """Return whether ``value`` is an IP address or CIDR range."""
+    text = (value or "").strip()
+    if not text:
+        return False
+    try:
+        ipaddress.ip_network(text, strict=False)
+    except ValueError:
+        return False
+    return True
+
+
+def _log_action(entry: OperationLog) -> str:
+    """Return the MediaWiki log action for one operation-log entry."""
+    if entry.event == "page.patrolled":
+        return "patrol" if (entry.details or {}).get("patrolled") else "unpatrol"
+    return LOG_ACTION_BY_EVENT.get(entry.event, entry.event)
+
+
+def _full_title(title: str, namespace: int) -> str:
+    """Prefix a display title with its namespace name when the namespace has one."""
+    name = namespace_name(namespace)
+    if not name or title.casefold().startswith(f"{name}:".casefold()):
+        return title
+    return f"{name}:{title}"
+
+
+def _file_title(title: str) -> str:
+    """Return a file target with exactly one ``File:`` prefix."""
+    return _full_title(title, FILE_NAMESPACE)
+
+
+def _tag_names(value: object) -> tuple[str, ...]:
+    """Return a JSON list value as a tuple of tag names."""
+    if isinstance(value, (list, tuple)):
+        return tuple(str(item) for item in value)
+    return ()
+
+
+def log_rows(
+    user,
+    filters: RecentChangesFilters,
+    *,
+    limit: int | None = None,
+    queryset: QuerySet[OperationLog] | None = None,
+) -> list[RecentChangeRow]:
+    """Return newest visible operation-log rows matching ``filters``.
+
+    Delete/restore rows, deleted or suppressed targets, IP block rows and (for
+    callers without ``user.block_user``) every block row are filtered out before
+    the limit is applied. Hidden block targets stay ``(hidden)`` unless the caller
+    holds ``user.hide_user``. Target namespaces are resolved in two batched
+    queries, so a page of mixed log rows stays constant in query count.
+    ``queryset`` lets a caller reuse an already built filtered queryset.
+    """
+    if queryset is None:
+        queryset = _log_queryset(user, filters)
+    queryset = queryset.order_by("-created_at", "-pk")
+    entries = list(queryset[:limit] if limit is not None else queryset)
+    page_target_ids = {
+        entry.target_id
+        for entry in entries
+        if entry.target_type == "page" and entry.target_id is not None
+    }
+    page_namespaces = dict(
+        Page.objects.filter(pk__in=page_target_ids).values_list("pk", "namespace")
+    )
+    revision_target_ids = {
+        entry.target_id
+        for entry in entries
+        if entry.target_type == "revision" and entry.target_id is not None
+    }
+    revision_pages: dict[int, tuple[int, int]] = {
+        pk: (page_id, namespace)
+        for pk, page_id, namespace in Revision.objects.filter(
+            pk__in=revision_target_ids
+        ).values_list("pk", "page_id", "page__namespace")
+    }
+    can_view_hidden = can_view_hidden_users(user)
+    rows: list[RecentChangeRow] = []
+    for entry in entries:
+        details = entry.details or {}
+        stored_title = entry.target_title or ""
+        redact = stored_title == "(hidden)" or (
+            bool(details.get("hide_user")) and not can_view_hidden
+        )
+        target_title = "(hidden)" if redact else stored_title
+        namespace = 0
+        page_id: int | None = None
+        title = target_title
+        if entry.target_type == "page":
+            namespace = page_namespaces.get(entry.target_id or 0, 0)
+            page_id = entry.target_id
+            title = _full_title(target_title, namespace) if target_title else ""
+        elif entry.target_type == "revision":
+            resolved = revision_pages.get(entry.target_id or 0)
+            if resolved is not None:
+                page_id, namespace = resolved
+            title = _full_title(target_title, namespace) if target_title else ""
+        elif entry.target_type == "file":
+            namespace = FILE_NAMESPACE
+            title = _file_title(target_title) if target_title else ""
+        elif entry.target_type == "user":
+            namespace = USER_NAMESPACE
+            title = _full_title(target_title, namespace) if target_title else ""
+        if redact:
+            title = "(hidden)"
+        actor = entry.actor
+        actor_name = entry.actor_name or ""
+        rows.append(
+            RecentChangeRow(
+                kind=LOG_KIND,
+                timestamp=entry.created_at,
+                namespace=namespace,
+                title=title
+                or target_title
+                or f"{entry.target_type} {entry.target_id or ''}".strip(),
+                page_id=page_id,
+                actor_name=actor_name,
+                actor_username=actor.username if actor is not None else "",
+                actor_is_ip=actor is None and _looks_like_ip(actor_name),
+                comment=entry.reason,
+                tags=_tag_names(details.get("tags")),
+                log_id=entry.pk,
+                event=entry.event,
+                log_type=EVENT_LOG_TYPES.get(entry.event, ""),
+                log_action=_log_action(entry),
+                target_type=entry.target_type,
+                target_id=entry.target_id,
+                target_title=target_title,
+                details=details,
+            )
+        )
+    return rows
+
+
+def _bounded_page(value: int) -> int:
+    """Return a page number of at least one."""
+    return max(1, int(value))
+
+
+def merge_recent_changes(
+    user,
+    filters: RecentChangesFilters,
+    limit: int,
+    page: int,
+    *,
+    include_revisions: bool = True,
+    include_logs: bool = True,
+) -> RecentChangesPage:
+    """Merge revision and log rows newest first and return one requested page.
+
+    Page ``p`` (one-based) with ``limit`` rows per page starts at
+    ``(p - 1) * limit``. The function fetches at most ``limit * p`` rows from each
+    included source and slices the merged list, so the result is exact: a row that
+    is not among the first ``limit * p`` rows of its own source cannot be among the
+    first ``limit * p`` rows of the union (every row above it in that source would
+    also rank above it in the union). Two ``COUNT`` queries supply the total for
+    the pager.
+
+    Rows sort by ``(timestamp, kind, id)`` descending, with revisions before log
+    rows on an exact timestamp tie. The requested page is clamped to the last
+    available page, matching ``Paginator.get_page``.
+    """
+    per_page = max(1, min(int(limit), MAX_LIMIT))
+    requested = _bounded_page(page)
+    revision_queryset = _revision_queryset(user, filters) if include_revisions else None
+    log_queryset = _log_queryset(user, filters) if include_logs else None
+    revision_count = revision_queryset.count() if revision_queryset is not None else 0
+    log_count = log_queryset.count() if log_queryset is not None else 0
+    pagination = RecentChangesPagination(revision_count + log_count, per_page)
+    number = min(requested, pagination.num_pages)
+    bound = number * per_page
+    merged: list[RecentChangeRow] = []
+    if revision_queryset is not None:
+        merged.extend(
+            revision_rows(
+                user,
+                filters,
+                limit=bound,
+                with_byte_change=True,
+                with_watched=True,
+                queryset=revision_queryset,
+            )
+        )
+    if log_queryset is not None:
+        merged.extend(log_rows(user, filters, limit=bound, queryset=log_queryset))
+    merged.sort(key=lambda row: row.sort_key, reverse=True)
+    start = (number - 1) * per_page
+    return RecentChangesPage(
+        rows=tuple(merged[start : start + per_page]),
+        paginator=pagination,
+        number=number,
+        per_page=per_page,
+    )

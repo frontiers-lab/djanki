@@ -56,6 +56,14 @@ from apps.core.services.titles import resolve_title
 from apps.search.services.index import search_documents, search_snippet
 from apps.special.models import OperationLog
 from apps.special.services.operations import DELETE_EVENTS
+from apps.special.services.operations import LOG_TYPE_EVENTS as RECENT_LOG_TYPE_EVENTS
+from apps.special.services.recent_changes import (
+    REVISION_KIND,
+    RecentChangeRow,
+    RecentChangesFilters,
+    log_rows,
+    revision_rows,
+)
 from apps.template.services.transclusion import expand_templates
 from common.hooks import apply_filters
 from common.zh_variant import convert_html, convert_markup, variant_for_request
@@ -749,6 +757,8 @@ class MediaWikiActionView(APIView):
                 namespace=values["rcnamespace"],
                 user=values["rcuser"],
                 tag=values["rctag"] or values["tagfilter"],
+                rctype=values["rctype"],
+                log_type=values["rclogtype"],
             )
             payload["recentchanges"] = rows
             if next_offset is not None:
@@ -992,7 +1002,57 @@ class MediaWikiActionView(APIView):
         """Parse a MediaWiki namespace list."""
         return [int(item) for item in self._split_flags(raw) if item.isdigit()]
 
-    RC_FLAGS = frozenset({"minor", "bot", "anons", "anon", "liu", "patrolled", "myself"})
+    RC_FLAGS = frozenset(
+        {
+            "minor",
+            "bot",
+            "anons",
+            "anon",
+            "liu",
+            "patrolled",
+            "myself",
+            "hidelog",
+            "log",
+        }
+    )
+
+    def _recent_change_payload(self, row: RecentChangeRow) -> dict:
+        """Render one shared recent-changes row in the MediaWiki module shape."""
+        payload: dict = {
+            "ns": row.namespace,
+            "title": row.title,
+            "user": row.actor_name,
+            "timestamp": row.timestamp.isoformat(),
+            "comment": row.comment,
+        }
+        if row.kind == REVISION_KIND:
+            payload.update(
+                {
+                    "type": "edit",
+                    "pageid": row.page_id,
+                    "revid": row.revision_id,
+                    "old_revid": row.parent_revision_id,
+                    "minor": row.minor,
+                    "bot": row.bot,
+                    "new": row.is_new,
+                    "patrolled": row.patrolled,
+                    "tags": list(row.tags),
+                }
+            )
+        else:
+            payload.update(
+                {
+                    "type": "log",
+                    "revid": None,
+                    "logid": row.log_id,
+                    "logtype": row.log_type,
+                    "logaction": row.log_action,
+                    "details": dict(row.details),
+                }
+            )
+            if row.page_id is not None:
+                payload["pageid"] = row.page_id
+        return payload
 
     def _recent_changes(
         self,
@@ -1005,85 +1065,55 @@ class MediaWikiActionView(APIView):
         namespace: str = "",
         user: str = "",
         tag: str = "",
+        rctype: str = "all",
+        log_type: str = "",
     ) -> tuple[list[dict], int | None]:
-        """Return newest visible revisions in the MediaWiki recentchanges shape.
+        """Return newest visible revisions and log rows in the MediaWiki shape.
 
-        ``rcshow``/``rchide`` accept the standard flags plus change-tag names.
-        A shown tag limits rows to revisions carrying one of those tags; a hidden
-        tag drops matching rows. ``rctag``/``tagfilter`` is an additional required
-        tag name. ``tags`` is always emitted on each row.
+        ``rctype`` selects ``revision``, ``log`` or the default ``all`` interleaved
+        stream. ``rclogtype`` narrows log rows to one dedicated log and rejects an
+        unknown type. ``rcshow``/``rchide`` accept the standard flags plus change-tag
+        names; ``hidelog``/``log`` in the hidden set removes log rows. A shown tag
+        limits rows to entries carrying one of those tags; a hidden tag drops
+        matching rows. ``rctag``/``tagfilter`` is an additional required tag name.
+
+        Continuation is offset based: ``rccontinue`` is the number of rows already
+        returned. Each source is read up to ``offset + limit + 1`` rows, then the
+        merged list is sliced at the requested offset, so the union prefix is exact
+        and the continuation token is deterministic.
         """
-        revisions = (
-            Revision.objects.filter(
-                page_id__in=visible_pages(request.user).values("pk"),
-                deleted=False,
-            )
-            .select_related("page", "author")
-            .prefetch_related(revision_tags_prefetch())
-        )
-        if not can_review_suppressed(request.user):
-            revisions = revisions.exclude(suppressed=True)
-
         hidden = self._split_flags(hide)
         shown = self._split_flags(show)
-        if "minor" in hidden and "minor" not in shown:
-            revisions = revisions.filter(minor=False)
-        if "bot" in hidden and "bot" not in shown:
-            revisions = revisions.filter(bot=False)
-        if "anons" in hidden:
-            revisions = revisions.filter(author__isnull=False)
-        if "liu" in hidden:
-            revisions = revisions.filter(author__isnull=True)
-        if "patrolled" in hidden:
-            revisions = revisions.filter(patrolled=False)
-        if "myself" in hidden and request.user.is_authenticated:
-            revisions = revisions.exclude(author=request.user)
-        namespaces = self._namespace_filter(namespace)
-        if namespaces:
-            revisions = revisions.filter(page__namespace__in=namespaces)
-        if user:
-            revisions = revisions.filter(
-                Q(author__username__iexact=user) | Q(author_name__iexact=user) | Q(author_ip=user)
-            )
-        required_tags = set(parse_tag_names(tag))
-        shown_tags = shown - self.RC_FLAGS
-        hidden_tags = hidden - self.RC_FLAGS
-        if required_tags:
-            revisions = revisions.filter(revision_tags__tag__name__in=required_tags)
-        if shown_tags:
-            revisions = revisions.filter(revision_tags__tag__name__in=shown_tags)
-        if hidden_tags:
-            revisions = revisions.exclude(revision_tags__tag__name__in=hidden_tags)
-        if required_tags or shown_tags or hidden_tags:
-            revisions = revisions.distinct()
-
-        found = list(revisions.order_by("-created_at", "-pk")[offset : offset + limit + 1])
-        has_more = len(found) > limit
-        rows: list[dict] = []
-        for revision in found[:limit]:
-            page = revision.page
-            rows.append(
-                {
-                    "type": "edit",
-                    "ns": page.namespace,
-                    "title": (
-                        _full_title(page.primary_title, page.namespace)
-                        if page.primary_title
-                        else f"Page {page.pk}"
-                    ),
-                    "pageid": page.pk,
-                    "revid": revision.pk,
-                    "old_revid": revision.parent_revision_id,
-                    "user": revision.author_name,
-                    "timestamp": revision.created_at.isoformat(),
-                    "comment": revision.comment,
-                    "minor": revision.minor,
-                    "bot": revision.bot,
-                    "new": revision.parent_revision_id is None,
-                    "patrolled": revision.patrolled,
-                    "tags": revision_tag_names(revision),
-                }
-            )
+        if log_type and log_type not in RECENT_LOG_TYPE_EVENTS:
+            raise serializers.ValidationError({"rclogtype": "Unsupported log type."})
+        include_revisions = rctype in {"all", "revision"}
+        hide_log = ("hidelog" in hidden or "log" in hidden) and "hidelog" not in shown
+        include_logs = rctype in {"all", "log"} and not hide_log
+        filters = RecentChangesFilters(
+            namespaces=tuple(self._namespace_filter(namespace)),
+            user=user,
+            required_tags=tuple(parse_tag_names(tag)),
+            shown_tags=tuple(shown - self.RC_FLAGS),
+            hidden_tags=tuple(hidden - self.RC_FLAGS),
+            hide_minor="minor" in hidden and "minor" not in shown,
+            hide_bots="bot" in hidden and "bot" not in shown,
+            hide_anons="anons" in hidden or "anon" in hidden,
+            hide_logged_in="liu" in hidden,
+            hide_myself="myself" in hidden,
+            hide_patrolled="patrolled" in hidden,
+            log_type=log_type,
+        )
+        offset = max(0, int(offset))
+        need = offset + limit + 1
+        merged: list[RecentChangeRow] = []
+        if include_revisions:
+            merged.extend(revision_rows(request.user, filters, limit=need))
+        if include_logs:
+            merged.extend(log_rows(request.user, filters, limit=need))
+        merged.sort(key=lambda row: row.sort_key, reverse=True)
+        window = merged[offset : offset + limit + 1]
+        has_more = len(window) > limit
+        rows = [self._recent_change_payload(row) for row in window[:limit]]
         return rows, offset + limit if has_more else None
 
     def _user_contributions(

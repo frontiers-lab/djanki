@@ -71,8 +71,8 @@ browser diff are display surfaces and are converted. See
 | `/paragraphs/{title}/edit` | `paragraphs.paragraph_edit_view` | Submit a paragraph modification or deletion |
 | `/paragraphs/{title}/proposals/{id}/…` | `paragraphs.proposal_*` | Decide, apply or withdraw a merge proposal |
 | `/r/{revid-or-slug}` | `navigation.revision_view` | Render one revision with metadata |
-| `/recent-changes/` | `navigation.recent_changes_view` | Newest visible revisions with MediaWiki-style filters, byte deltas and patrol state |
-| `/recent-changes/feed/` | `feeds.RecentChangesFeed` | RSS feed of the newest visible revisions |
+| `/recent-changes/` | `navigation.recent_changes_view` | Newest visible revisions and operation-log rows with MediaWiki-style filters, byte deltas, log-type chips and patrol state |
+| `/recent-changes/feed/` | `feeds.RecentChangesFeed` | RSS feed of the newest merged revision and log rows |
 | `/patrol/{revision_id}` | `navigation.patrol_revision_view` | POST: mark a revision patrolled |
 | `/rollback/{title}` | `navigation.rollback_view` | POST: revert one editor's newest consecutive edits (ADR 0031) |
 | `/search/` | `navigation.search_view` | Search form and paginated current-revision results |
@@ -104,11 +104,25 @@ suppressed pages follow the same read-permission rules as the REST API.
   and unblock pages render restriction badges (`action: …`, `page: …`,
   `namespace: …`) alongside the existing flags. `hide_user` cannot be combined with
   restrictions. See [ADR 0035](../../arch/decisions/0035-partial-blocks.md).
-- Recent changes understands `days`, `limit`, `namespace`, `user`, `tag`,
-  `hideminor`, `hidebots`, `hideanons`, `hideliu`, `hidemyself`, `hidepatrolled`
-  and `since=last`. Rows carry diff/history links, byte deltas,
+- Recent changes interleaves `Revision` rows with the operation-log rows for
+  delete/restore, block/unblock, rights, upload, move and patrol. It understands
+  `days`, `limit`, `namespace`, `user`, `tag`, `hideminor`, `hidebots`,
+  `hideanons`, `hideliu`, `hidemyself`, `hidepatrolled`, `hidelog`,
+  `logtype=<delete|block|rights|upload|move|patrol>` and `since=last`. The merge
+  is newest first with revisions before log rows on an exact timestamp tie.
+  Revision rows carry diff/history links, byte deltas,
   new/minor/bot/patrolled flags, change-tag chips, user/talk/contributions links
-  and watchlist emphasis. History rows also show tag chips.
+  and watchlist emphasis; log rows carry a log-type chip linking
+  `/special/log/{type}/`, the action label, the shared operation-detail summary
+  and a target link for page, file, revision or user targets. History rows also
+  show tag chips. See
+  [ADR 0037](../../arch/decisions/0037-recent-changes-log-rows.md).
+- Recent-changes log visibility follows the dedicated logs: delete/restore rows
+  need the deleted-content right, deleted/suppressed targets follow the shared
+  log selectors, every block row needs `user.block_user`, and hidden block
+  targets render `(hidden)`. A change-tag filter applies to revision
+  applications and therefore omits log rows. The RSS feed uses the same merge
+  with anonymous visibility.
 - For callers with `core.rollback`, history and recent changes render a
   CSRF-protected rollback form on a page's current revision. It posts
   `base_revid`, the target username and a safe `next` target to

@@ -3627,3 +3627,19 @@ msgstr "每行一个页面标题。添加部分页面限制。"
 #: apps/webui/forms.py
 msgid "Hiding a username cannot be combined with partial restrictions."
 msgstr "隐藏用户名不能与部分限制同时使用。"
+
+#: apps/webui/templates/webui/recent_changes.html
+msgid "All log types"
+msgstr "所有日志类型"
+
+#: apps/webui/templates/webui/recent_changes.html
+msgid "Hide log events"
+msgstr "隐藏日志事件"
+
+#: apps/webui/templates/webui/recent_changes.html
+msgid "Log type"
+msgstr "日志类型"
+
+#: apps/webui/templates/webui/recent_changes.html
+msgid "log"
+msgstr "日志"

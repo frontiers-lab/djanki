@@ -126,6 +126,10 @@ class MediaWikiActionSerializer(serializers.Serializer):
     augroup = serializers.CharField(required=False, allow_blank=True, default="")
     auprefix = serializers.CharField(required=False, allow_blank=True, default="")
     auprop = serializers.CharField(required=False, allow_blank=True, default="")
+    rctype = serializers.ChoiceField(
+        choices=["all", "revision", "log"], required=False, default="all"
+    )
+    rclogtype = serializers.CharField(required=False, allow_blank=True, default="")
     rchide = serializers.CharField(required=False, allow_blank=True, default="")
     rcshow = serializers.CharField(required=False, allow_blank=True, default="")
     rcnamespace = serializers.CharField(required=False, allow_blank=True, default="")

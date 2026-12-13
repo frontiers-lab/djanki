@@ -205,8 +205,13 @@ def _performer_cell(entry: Any) -> Cell:
     return text_cell(name)
 
 
-def _details_text(entry: Any) -> str:
-    """Return the event-specific detail summary for one log row."""
+def details_text(entry: Any) -> str:
+    """Return the event-specific detail summary for one log row.
+
+    ``entry`` only needs ``event``, ``details`` and ``target_id`` attributes, so
+    the recent-changes row model can reuse the same formatting as the dedicated
+    log pages.
+    """
     details = entry.details or {}
     event = entry.event
     if event in {"page.deleted", "page.restored"}:
@@ -276,7 +281,7 @@ def _row(entry: Any, user: Any) -> list[Cell]:
         _target_cell(entry),
         _performer_cell(entry),
         text_cell(entry.reason or "—"),
-        text_cell(_details_text(entry)),
+        text_cell(details_text(entry)),
     ]
 
 
