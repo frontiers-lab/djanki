@@ -362,9 +362,13 @@ region alone (ADR 0017).
   keeps `apps/interface/contracts/messages.json` in sync.
 - `base.html` injects `Djanki:Common.css` and `Djanki:Common.js` through
   `{% block site_styles %}`/`{% block site_scripts %}`; `{% block head_extra %}`
-  remains a free insertion point. Navigation lives in `webui/_site_nav.html` so a
-  `Djanki:Sidebar` equivalent can replace its contents without touching the
-  layout.
+  remains a free insertion point. Navigation lives in `webui/_site_nav.html`: the
+  context processor supplies `sidebar_nav` from the page `Djanki:Sidebar`, and
+  the partial falls back to its built-in Explore/Contribute/Mine/Tools groups when
+  that page is absent or invalid. Both the desktop `<aside>` and the header
+  drawer include the same partial, so they always show the same tree. Interface
+  administrators get an "Edit sidebar" link to `/edit/Djanki:Sidebar`. See
+  [ADR 0076](../../arch/decisions/0076-editable-sidebar.md).
 
 The full design rationale — tokens, breakpoints, and why each component exists — is in
 [design/index.md](design/index.md).

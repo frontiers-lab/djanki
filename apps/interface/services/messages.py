@@ -104,6 +104,16 @@ def _cache_version() -> int:
         return 0
 
 
+def cache_generation() -> int:
+    """Return the current interface cache generation.
+
+    Other interface-derived caches (the parsed ``Djanki:Sidebar`` navigation)
+    include this value in their keys, so a write that bumps the generation also
+    invalidates them without a second invalidation hook.
+    """
+    return _cache_version()
+
+
 def invalidate_interface_cache() -> None:
     """Start a new cache generation so every worker reloads overrides."""
     try:
@@ -277,6 +287,7 @@ __all__ = [
     "CACHE_TTL_SECONDS",
     "CACHE_VERSION_KEY",
     "REGISTRY_PATH",
+    "cache_generation",
     "clear_interface_cache",
     "default_for",
     "invalidate_interface_cache",

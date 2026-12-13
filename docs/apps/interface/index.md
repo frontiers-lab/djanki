@@ -73,17 +73,62 @@ site-default `Djanki:<key>` page is consulted; a `<key>/<language>` subpage
 never changes a site asset. A page stored under the legacy `MediaWiki:` alias is
 still injected because the projection keys on namespace 8. Shared key names live
 in `apps/interface/constants.py` so the projection, context processor and
-`Special:AllMessages` cannot drift. `Djanki:Sidebar` parsing and gadget
-registration are not implemented.
+`Special:AllMessages` cannot drift.
+
+## Sidebar
+
+`Djanki:Sidebar` is the site navigation page (ADR 0076). It is ordinary
+namespace-8 content: history, diffs, watchlists, protection and `core.edit_interface`
+apply, but the text is parsed as a navigation grammar instead of rendered as a
+message.
+
+```
+* Section
+** Label|Target
+** Label|Target|Icon
+```
+
+- `* Section` starts a group.
+- `** Label|Target` adds a link. A target is an internal page title, alias or
+  redirect; an absolute `http`/`https` URL; a single-slash site-relative URL; or
+  a known `Special:` page such as `Special:RecentChanges`, `Special:Search` or
+  `Special:NewPages`.
+- The optional third field selects an inline sprite icon from `webui/_icons.html`.
+- Blank lines and `#` comments are ignored; `<!-- ... -->` comments are stripped.
+- A link before the first heading starts an implicit heading-less group.
+
+Individual malformed lines are skipped. The whole page is rejected when it
+exceeds 20,000 characters, 400 lines, 12 groups, 20 links per group or 80 links
+total. Internal titles run through `resolve_title()`, so aliases and redirects
+resolve to the canonical page and missing titles are dropped. Unknown
+`Special:` names are dropped, and only `http`/`https` or single-slash relative
+URLs are accepted, so `javascript:`, `data:`, `mailto:` and protocol-relative
+links cannot be injected. Labels and URLs are autoescaped by the template.
+
+`apps.interface.services.sidebar.active_sidebar_navigation(request)` is exposed
+by the context processor as `sidebar_nav`. It returns `None` when the page is
+absent, empty, deleted, suppressed, redirected or invalid, and
+`webui/_site_nav.html` renders the built-in static groups instead. A valid page
+replaces only the groups; the desktop sidebar, the responsive drawer and the
+`site-nav__*` / `nav-drawer` containers stay as they are. The current page is
+marked with `aria-current="page"` by comparing the request's resolved title, or
+the normalized path for URL and `Special:` links.
+
+Interface administrators also get an "Edit sidebar" link to
+`/edit/Djanki:Sidebar` in the navigation, and `Special:AllMessages` documents the
+syntax and links to the same editor.
 
 ## Surfaces
 
 - `GET /special/all-messages/` — searchable key catalogue with defaults, current
-  overrides, edit/create links, and the site-asset section.
+  overrides, edit/create links, the site-asset section and the sidebar syntax
+  guide.
 - `{% ui %}` — template tag in `apps.interface.templatetags.interface_tags`.
 - `ui`, `ui_lazy`, `resolve_interface_text`, `site_asset` — Python services.
   `ui_lazy` is used for form labels so the language is resolved at render time.
 - `interface.text` — filter hook run after resolution.
+- `active_sidebar_navigation`, `build_sidebar_navigation`, `parse_sidebar` —
+  editable sidebar resolution and parsing.
 
 Search excludes namespace 8, both when indexing and when querying, so
 configuration does not appear as article content.
@@ -96,10 +141,17 @@ the same worker sees the change immediately; other workers see it at latest
 after the 60-second TTL. `clear_interface_cache()` jumps to a fresh generation
 (used by tests and maintenance).
 
+The parsed sidebar is cached under
+`djanki.interface.sidebar.v1.<generation>`, using the same generation counter, so
+any namespace-8 write invalidates it. The
+60-second TTL bounds stale target URLs after a page move; active state is applied
+per request after the cache read.
+
 ## Non-goals / limitations
 
 - No plural or grammatical-gender override syntax yet; the five plural
   `{% blocktranslate %}` strings remain gettext-only.
-- No `Djanki:Sidebar`, per-message protection defaults or gadget registry.
+- No per-message protection defaults or gadget registry.
+- The sidebar is language-neutral; `Djanki:Sidebar/<language>` is ignored.
 - Interface pages are not content: they are excluded from search, not from
   recent changes or watchlists (MediaWiki also shows interface edits there).

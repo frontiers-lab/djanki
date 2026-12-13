@@ -320,9 +320,15 @@ than bolted on later:
   `site_scripts` blocks. `{% block head_extra %}` stays available for a future
   gadget registry. Editing the pages requires `core.edit_interface`.
 - **Sidebar** (`Djanki:Sidebar`): navigation lives in `webui/_site_nav.html`, one
-  partial rendered into both the desktop sidebar and the header menu. A site-editable
-  sidebar can replace that partial's contents; the containers, breakpoints and the
-  `aria-current` logic stay as they are. This parser is not implemented yet.
+  partial rendered into both the desktop sidebar and the header menu. The page is
+  parsed as a small MediaWiki-style grammar: `* Section` starts a group and
+  `** Label|Target` (optionally `|Icon`) adds a link whose target is a page title,
+  an `http(s)` or single-slash relative URL, or a known `Special:` page. A
+  malformed line is skipped; a missing, empty or over-limit page falls back to the
+  built-in groups. The containers, breakpoints, `site-nav__*` classes and
+  `aria-current` styling do not change. Interface administrators get an "Edit
+  sidebar" link to `/edit/Djanki:Sidebar`, and `Special:AllMessages` documents the
+  syntax. See [ADR 0076](../../../arch/decisions/0076-editable-sidebar.md).
 
 The sidebar slot is reserved in the responsive grid (14rem at ≥64rem, the header
 drawer below), so adding entries or replacing the groups with site-defined sections
