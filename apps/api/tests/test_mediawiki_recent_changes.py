@@ -77,7 +77,8 @@ def test_recentchanges_rclogtype_filters_and_rejects_unknown(api_client, user, p
 
     assert all(row["logtype"] == "block" for row in blocks.data["query"]["recentchanges"])
     assert uploads.data["query"]["recentchanges"] == []
-    assert unknown.status_code == 400
+    assert unknown.status_code == 200
+    assert unknown.data["error"]["code"] == "badvalue"
     assert "rclogtype" in unknown.data["error"]["details"]
 
 

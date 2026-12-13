@@ -103,8 +103,9 @@ def test_action_rollback_rejects_a_top_revision_by_another_user(api_client, user
         format="json",
     )
 
-    assert response.status_code == 400
-    assert response.data["error"]["code"] == "rollback_error"
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "rollbackfailed"
+    assert response.data["error"]["djanki_code"] == "rollback_error"
 
 
 def test_action_rollback_parameter_validation(api_client, user):
@@ -143,14 +144,16 @@ def test_action_rollback_parameter_validation(api_client, user):
         format="json",
     )
 
-    assert missing_user.status_code == 400
+    assert missing_user.status_code == 200
+    assert missing_user.data["error"]["code"] == "badvalue"
     assert "user" in missing_user.data["error"]["details"]
-    assert missing_page.status_code == 400
+    assert missing_page.status_code == 200
     assert "title" in missing_page.data["error"]["details"]
-    assert unknown_user.status_code == 400
+    assert unknown_user.status_code == 200
     assert "user" in unknown_user.data["error"]["details"]
-    assert unknown_page.status_code == 404
-    assert unsupported.status_code == 400
+    assert unknown_page.status_code == 200
+    assert unknown_page.data["error"]["code"] == "nosuchpageid"
+    assert unsupported.status_code == 200
     assert "unsupported_parameters" in unsupported.data["error"]["details"]
     assert page.pk
 
@@ -168,8 +171,9 @@ def test_action_rollback_requires_permission(plain_user, user):
         format="json",
     )
 
-    assert response.status_code == 403
-    assert response.data["error"]["code"] == "permission_denied"
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "permissiondenied"
+    assert response.data["error"]["djanki_code"] == "permission_denied"
     assert page.pk
 
 
@@ -183,5 +187,6 @@ def test_action_rollback_requires_post(api_client, user):
         {"action": "rollback", "title": "MW Rollback Get", "user": "mw-get"},
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
     assert page.pk

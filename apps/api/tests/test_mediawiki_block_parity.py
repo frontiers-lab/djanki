@@ -79,7 +79,9 @@ def test_action_block_hideuser_requires_right(user):
         format="json",
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
+    assert response.data["error"]["djanki_code"] == "invalid_block"
     assert not Block.objects.filter(target=target).exists()
 
 
@@ -90,7 +92,8 @@ def test_action_block_rejects_account_flags_for_ip(user):
         {"action": "block", "user": "203.0.113.30", "hideuser": True, "format": "json"},
         format="json",
     )
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
     assert not Block.objects.filter(target_ip="203.0.113.30").exists()
 
 
@@ -121,7 +124,8 @@ def test_action_unblock_requires_id_or_user(user):
         {"action": "unblock", "format": "json"},
         format="json",
     )
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
 
 
 def test_list_blocks_redacts_hidden_targets(user):

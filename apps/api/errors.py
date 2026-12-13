@@ -1,17 +1,54 @@
-"""DRF exception handler using the project's error envelope."""
+"""DRF exception handler using the project's error envelope.
+
+REST requests keep ``{"error": {"code", "message", "details"}}``. Requests routed
+to the MediaWiki compatibility endpoint (``/api.php``) use MediaWiki's
+``{"error": {"code", "info", "details"?}}`` envelope and its HTTP-200 convention
+for API-level 4xx failures.
+"""
 
 from django.utils.translation import gettext
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
+from apps.api.mediawiki.errors import (
+    MediaWikiError,
+    mediawiki_error_from_domain,
+    mediawiki_error_from_drf,
+)
 from apps.core.exceptions import DomainError
+
+
+def _is_mediawiki_request(request) -> bool:
+    """Return whether the request targets the MediaWiki compatibility endpoint."""
+    if request is None:
+        return False
+    resolver_match = getattr(request, "resolver_match", None)
+    if resolver_match is not None:
+        return resolver_match.view_name == "mediawiki-api"
+    return getattr(request, "path", "") == "/api.php"
+
+
+def _mediawiki_http_status(status: int) -> int:
+    """Return HTTP 200 for API-level 4xx failures, otherwise ``status``."""
+    return 200 if 400 <= status < 500 else status
 
 
 def api_exception_handler(exc, context):
     """Translate domain and DRF errors into ``{"error": ...}`` responses."""
+    request = context.get("request") if context else None
+    mediawiki = _is_mediawiki_request(request)
+
+    if mediawiki and isinstance(exc, MediaWikiError):
+        return Response({"error": exc.as_dict()}, status=exc.http_status)
+
     if isinstance(exc, DomainError):
         error = exc.as_dict()
         error["message"] = gettext(str(error["message"]))
+        if mediawiki:
+            return Response(
+                mediawiki_error_from_domain(exc, error["message"]),
+                status=_mediawiki_http_status(exc.http_status),
+            )
         return Response({"error": error}, status=exc.http_status)
 
     response = exception_handler(exc, context)
@@ -26,6 +63,12 @@ def api_exception_handler(exc, context):
         code = "validation_error"
         message = gettext("Validation failed")
         details = response.data
+
+    if mediawiki:
+        return Response(
+            mediawiki_error_from_drf(code, message, details),
+            status=_mediawiki_http_status(response.status_code),
+        )
 
     response.data = {
         "error": {

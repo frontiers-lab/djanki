@@ -70,8 +70,9 @@ def test_action_block_rejects_unknown_action_restriction(user):
         format="json",
     )
 
-    assert response.status_code == 400
-    assert response.data["error"]["code"] == "validation_error"
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
+    assert response.data["error"]["djanki_code"] == "validation_error"
     assert "actionrestrictions" in response.data["error"]["details"]
     assert not Block.objects.filter(target=target).exists()
 
@@ -90,7 +91,8 @@ def test_action_block_rejects_unknown_namespace_restriction(user):
         format="json",
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
     assert "namespacerestrictions" in response.data["error"]["details"]
     assert not Block.objects.filter(target=target).exists()
 
@@ -109,7 +111,8 @@ def test_action_block_rejects_invalid_page_restriction(user):
         format="json",
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
     assert "pagerestrictions" in response.data["error"]["details"]
 
 
@@ -128,7 +131,8 @@ def test_action_block_rejects_hideuser_with_restrictions(user):
         format="json",
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
     assert "hideuser" in response.data["error"]["details"]
     assert not Block.objects.filter(target=target).exists()
 
@@ -146,7 +150,8 @@ def test_action_block_restrictions_only_for_block(user):
         format="json",
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
     assert "actionrestrictions" in response.data["error"]["details"]
 
 

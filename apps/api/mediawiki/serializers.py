@@ -62,6 +62,12 @@ class MediaWikiActionSerializer(serializers.Serializer):
         ]
     )
     format = serializers.ChoiceField(choices=["json"], required=False)
+    formatversion = serializers.ChoiceField(choices=[1, 2], required=False, default=1)
+    maxlag = serializers.IntegerField(required=False, min_value=0)
+    assertion = serializers.ChoiceField(choices=["user", "bot", "anon"], required=False)
+    assertuser = serializers.CharField(required=False, allow_blank=False, max_length=255)
+    requestid = serializers.RegexField(r"^[\x20-\x7E]{0,255}$", required=False, allow_blank=True)
+    curtimestamp = serializers.BooleanField(required=False, default=False)
     title = serializers.CharField(required=False)
     page = serializers.CharField(required=False)
     pageid = serializers.IntegerField(required=False, min_value=1)
@@ -169,19 +175,23 @@ class MediaWikiActionSerializer(serializers.Serializer):
     aicontinue = serializers.CharField(required=False, allow_blank=True, default="")
 
     def to_internal_value(self, data):
-        """Map the MediaWiki ``from``/``to`` keys and drop the ``continue`` marker.
+        """Map the MediaWiki ``from``/``to``/``assert`` keys and drop ``continue``.
 
-        ``from``, ``to`` and ``continue`` cannot be field names, and
-        ``Field.get_value`` reads only ``field_name`` from input — ``source`` remaps
-        serialization output, not deserialization input.
+        ``from``, ``to``, ``assert`` and ``continue`` cannot be field names,
+        and ``Field.get_value`` reads only ``field_name`` from input — ``source``
+        remaps serialization output, not deserialization input.
         """
-        if isinstance(data, Mapping) and ("from" in data or "to" in data or "continue" in data):
+        if isinstance(data, Mapping) and (
+            "from" in data or "to" in data or "continue" in data or "assert" in data
+        ):
             # Index (not dict()) so QueryDict inputs keep their single-value form.
             remapped = {key: data[key] for key in data}
             if "from" in remapped:
                 remapped.setdefault("from_title", remapped.pop("from"))
             if "to" in remapped:
                 remapped.setdefault("to_title", remapped.pop("to"))
+            if "assert" in remapped:
+                remapped.setdefault("assertion", remapped.pop("assert"))
             # The generic continuation marker is metadata, not a field.
             remapped.pop("continue", None)
             data = remapped
@@ -269,7 +279,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         """Require the parameters appropriate to the selected action."""
-        allowed_parameters = {*self.fields, "from", "to", "continue", "file"}
+        allowed_parameters = {*self.fields, "from", "to", "continue", "file", "assert"}
         unsupported = set(self.initial_data) - allowed_parameters
         if unsupported:
             raise serializers.ValidationError({"unsupported_parameters": sorted(unsupported)})

@@ -5,11 +5,13 @@ import ipaddress
 from django.db import transaction
 from django.db.models import Q
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.html import escape
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.api.mediawiki.errors import MediaWikiError
 from apps.api.mediawiki.serializers import MediaWikiActionSerializer
 from apps.core.constants import ContentModel
 from apps.core.models.page import Page
@@ -137,11 +139,28 @@ class MediaWikiActionView(APIView):
         """Handle action requests submitted over POST."""
         return self._dispatch(request, request.data, is_get=False)
 
+    def finalize_response(self, request, response, *args, **kwargs):
+        """Echo the ``requestid`` and ``curtimestamp`` global parameters."""
+        response = super().finalize_response(request, response, *args, **kwargs)
+        values = getattr(request, "mediawiki_values", None)
+        if isinstance(values, dict) and isinstance(response.data, dict):
+            requestid = values.get("requestid")
+            if isinstance(requestid, str) and requestid:
+                response.data.setdefault("requestid", requestid)
+            if values.get("curtimestamp") and "error" not in response.data:
+                response.data.setdefault(
+                    "curtimestamp",
+                    timezone.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                )
+        return response
+
     def _dispatch(self, request, data, *, is_get: bool) -> Response:
         """Validate an action and route it to the corresponding core service."""
         serializer = MediaWikiActionSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
+        setattr(request, "mediawiki_values", values)
+        self._enforce_assertions(request, values)
         action = values["action"]
         if is_get and action not in ("query", "parse"):
             raise serializers.ValidationError("Write actions require POST.")
@@ -180,6 +199,50 @@ class MediaWikiActionView(APIView):
         if action == "rollback":
             return self._rollback(request, values)
         return self._move(request, values)
+
+    def _enforce_assertions(self, request, values: dict) -> None:
+        """Enforce the MediaWiki ``assert`` and ``assertuser`` global parameters.
+
+        ``assertuser`` implies ``assert=user`` when no ``assert`` was supplied.
+        The bot assertion checks Djanki's ``user.bot`` right, which is the
+        MediaWiki-compatible bot group grant.
+
+        Raises:
+            MediaWikiError: With ``assertuserfailed``, ``assertbotfailed``,
+                ``assertanonfailed`` or ``assertnameduserfailed`` when the
+                authenticated request user does not satisfy the assertion.
+        """
+        assertion = values.get("assertion")
+        assertuser = values.get("assertuser")
+        if assertion is None and assertuser:
+            assertion = "user"
+        user = request.user
+        authenticated = bool(getattr(user, "is_authenticated", False))
+        if assertion == "anon":
+            if authenticated:
+                raise MediaWikiError(
+                    "assertanonfailed",
+                    "Assertion that the user is anonymous failed.",
+                )
+            return
+        if assertion in {"user", "bot"} and not authenticated:
+            raise MediaWikiError(
+                "assertuserfailed",
+                "Assertion that the user is logged in failed.",
+            )
+        if assertion == "bot" and not user.has_perm("user.bot"):
+            raise MediaWikiError(
+                "assertbotfailed",
+                "Assertion that the user has the bot right failed.",
+            )
+        if assertuser and (
+            not authenticated or user.get_username().casefold() != assertuser.strip().casefold()
+        ):
+            raise MediaWikiError(
+                "assertnameduserfailed",
+                f'Assertion that the user is "{assertuser}" failed.',
+                details={"assertuser": assertuser},
+            )
 
     def _query(self, request, values: dict) -> Response:
         """Return page metadata and, when requested, revision history."""
@@ -644,13 +707,14 @@ class MediaWikiActionView(APIView):
                 )
             )
             html = convert_html(html, variant)
+        text: object = html if values["formatversion"] == 2 else {"*": html}
         return Response(
             {
                 "parse": {
                     "title": _full_title(page.primary_title, page.namespace),
                     "pageid": page.pk,
                     "revid": revision.pk,
-                    "text": {"*": html},
+                    "text": text,
                 }
             }
         )
@@ -1313,7 +1377,13 @@ class MediaWikiActionView(APIView):
                 if revision.bot:
                     row["bot"] = ""
             if "content" in rvprops:
-                row["*"] = main.content.data if main is not None else ""
+                if values.get("formatversion") == 2:
+                    row["content"] = main.content.data if main is not None else ""
+                    row["contentmodel"] = (
+                        main.content.content_model if main is not None else ContentModel.WIKITEXT
+                    )
+                else:
+                    row["*"] = main.content.data if main is not None else ""
             if "tags" in rvprops:
                 row["tags"] = revision_tag_names(revision)
             rows.append(row)
