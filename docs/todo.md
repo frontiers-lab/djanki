@@ -256,6 +256,10 @@ the small follow-ups that remain unscheduled. Development guides are in
   `page.rolled_back` and emit `rollback.perform`; exposed through REST, MediaWiki
   `action=rollback` and history/recent-changes buttons. See
   [ADR 0031](arch/decisions/0031-rollback.md).
+- Block parity (2026-12-13): `noemail`, `allow_usertalk`, `hide_user` with
+  redaction across REST/MediaWiki/special listings/operation logs, numeric block-ID
+  lookup and lift, an action/page-aware block evaluator, and typed block hooks. See
+  [ADR 0029](arch/decisions/0029-block-parity.md).
 
 ## Future goals (deferred)
 

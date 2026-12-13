@@ -173,11 +173,13 @@ is a separate project; document that decision in ADR 0027.
 ## Progress (2026-12-13)
 
 - Merged: E (typed hooks, ADR 0030), D (bot passwords/protection log/notifications,
-  ADR 0028), A (change tags, ADR 0026), C (Scribunto/tracking categories, ADR 0027).
-- Full suite after those merges: 753 passed.
-- In flight: B (block parity, ADR 0029), F (rollback, ADR 0031), G (dedicated log
-  pages, ADR 0032), K (zh-Hans mirrors), plus an independent security/correctness
-  review of the merged range.
+  ADR 0028), A (change tags, ADR 0026), C (Scribunto/tracking categories, ADR 0027),
+  G (dedicated log pages, ADR 0032), K (zh-Hans mirrors), F (rollback, ADR 0031),
+  B (block parity, ADR 0029).
+- Full suite after those merges: 765+ passed; targeted suites after each merge green.
+- In flight: CN (Chinese variant conversion, ADR 0033), E2 (hook emission wiring),
+  T (tag administration, ADR 0034), K2 (zh-Hans round 2), plus an independent
+  security/correctness review of the merged range.
 
 ## Workstream D — Web UI completion (ADR 0028)
 
