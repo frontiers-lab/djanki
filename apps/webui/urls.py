@@ -14,6 +14,7 @@ from apps.webui.views.navigation import (
     rollback_view,
     search_view,
     watchlist_pages_view,
+    watchlist_raw_view,
     watchlist_view,
 )
 from apps.webui.views.interface import all_messages_view
@@ -88,6 +89,7 @@ urlpatterns = [
     path("recent-changes/", recent_changes_view, name="wiki-recent-changes"),
     path("recent-changes/feed/", RecentChangesFeed(), name="wiki-recent-changes-feed"),
     path("watchlist/", watchlist_view, name="wiki-watchlist"),
+    path("watchlist/raw/", watchlist_raw_view, name="wiki-watchlist-raw"),
     path("watchlist/pages/", watchlist_pages_view, name="wiki-watchlist-pages"),
     path("patrol/<int:revision_id>", patrol_revision_view, name="wiki-patrol-revision"),
     path("rollback/<path:title>", rollback_view, name="wiki-rollback"),

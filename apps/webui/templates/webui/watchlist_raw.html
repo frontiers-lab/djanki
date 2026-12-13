@@ -1,0 +1,60 @@
+{% extends base_template|default:"webui/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Edit raw watchlist" %} — Djanki{% endblock %}
+
+{% block content %}
+<div class="page-column">
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "Edit raw watchlist" %}</h1>
+    <p class="doc-subtitle">{% ui "One Namespace:Title per line. Blank lines are ignored." %}</p>
+  </header>
+
+  <nav class="page-tabs" aria-label="{% ui 'Watchlist views' %}">
+    <a class="page-tabs__link" href="{% url 'wiki-watchlist' %}">{% icon "clock" %}{% ui "Changes" %}</a>
+    <a class="page-tabs__link" href="{% url 'wiki-watchlist-pages' %}">{% icon "list" %}{% ui "Watched pages" %}</a>
+    <span class="page-tabs__link" aria-current="page">{% icon "edit" %}{% ui "Edit raw list" %}</span>
+  </nav>
+
+  {% if result %}
+    <div class="notice">
+      <span class="notice__text">
+        {% if result.added %}
+          <span class="notice__title">{% ui "Added" %}</span>
+          <ul class="list">{% for title in result.added %}<li>{{ title }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if result.removed %}
+          <span class="notice__title">{% ui "Removed" %}</span>
+          <ul class="list">{% for title in result.removed %}<li>{{ title }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if result.unchanged %}
+          <span class="notice__title">{% ui "Unchanged" %}</span>
+          <ul class="list">{% for title in result.unchanged %}<li>{{ title }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if result.invalid %}
+          <span class="notice__title">{% ui "Not changed" %}</span>
+          <ul class="list">
+            {% for failure in result.invalid %}
+              <li>{{ failure.title }} — {{ failure.reason }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </span>
+    </div>
+  {% endif %}
+
+  <form method="post">
+    {% csrf_token %}
+    <div class="field">
+      <label class="field__label" for="raw-watchlist-titles">{% ui "Titles" %}</label>
+      <textarea class="input" id="raw-watchlist-titles" name="titles" rows="12" spellcheck="false">{{ raw_text }}</textarea>
+    </div>
+    <div class="toolbar__row">
+      <label class="checkbox"><input type="radio" name="mode" value="add"{% if mode == "add" %} checked{% endif %}> {% ui "Add to watchlist" %}</label>
+      <label class="checkbox"><input type="radio" name="mode" value="remove"{% if mode == "remove" %} checked{% endif %}> {% ui "Remove from watchlist" %}</label>
+      <div class="toolbar__grow"></div>
+      <button class="button button--primary" type="submit">{% ui "Save watchlist" %}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

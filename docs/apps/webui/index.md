@@ -93,14 +93,23 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/patrol/{revision_id}` | `navigation.patrol_revision_view` | POST: mark a revision patrolled |
 | `/rollback/{title}` | `navigation.rollback_view` | POST: revert one editor's newest consecutive edits (ADR 0031) |
 | `/search/` | `navigation.search_view` | Search form and paginated current-revision results |
-| `/watchlist/` | `navigation.watchlist_view` | Recent changes to the signed-in user's watched pages |
-| `/watchlist/pages/` | `navigation.watchlist_pages_view` | Plain list of watched pages |
+| `/watchlist/` | `navigation.watchlist_view` | Recent changes to the signed-in user's watched pages; `POST action=clear` empties the list |
+| `/watchlist/raw/` | `navigation.watchlist_raw_view` | GET/POST bulk editor: one `Namespace:Title` per line, add or remove mode, per-line results |
+| `/watchlist/pages/` | `navigation.watchlist_pages_view` | Watched pages with expiry state and per-row set/renew/clear forms |
 | `/upload/` | `pages.upload_view` | Upload a file with optional license, description, author, source, categories and change tags, then open its description page |
 | `/wiki/Category:{name}` | `navigation.category_view` | Category description and visible member pages |
-| `/watch/{title}` | `pages.watch_view` | POST: add/remove the page from the watchlist |
+| `/watch/{title}` | `pages.watch_view` | POST: add/remove the page from the watchlist; optional `days` or ISO `expiry` sets when it stops counting |
 
 Suppressed revisions are hidden from readers without `core.suppress_page`; deleted and
 suppressed pages follow the same read-permission rules as the REST API.
+
+The watchlist surfaces share `apps.user.services.watchlist`: the page toggle and the
+watched-pages forms pass a `days` count or an ISO `expiry` through
+`apps.webui.watch_expiry` (date-only values expire at the end of that day in the
+active timezone; blank or `infinite` means permanent). Expired watches disappear
+from `/watchlist/` and `/watchlist/pages/`, and `/watchlist/raw/` reports
+`added`/`removed`/`unchanged`/`invalid` per line while committing the valid lines
+in one transaction. See [ADR 0046](../../arch/decisions/0046-watchlist-raw-edit-and-expiry.md).
 
 ## Scope
 

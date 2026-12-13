@@ -59,14 +59,23 @@ from apps.core.titles import normalize_title
 from apps.core.services.titles import resolve_title
 from apps.file.services.files import image_url_map
 from apps.user.models import WikiUser
+from apps.user.exceptions import InvalidWatchExpiry, WatchNotFound
 from apps.user.services.preferences import (
     recent_changes_defaults,
     touch_recent_changes_visit,
     watchlist_defaults,
 )
-from apps.user.services.watchlist import watchlist_pages
+from apps.user.services.watchlist import (
+    RawWatchlistResult,
+    clear_watchlist,
+    edit_raw_watchlist,
+    set_watchlist_expiry,
+    watchlist_entries,
+    watchlist_pages,
+)
 from apps.interface.services.messages import ui
 from apps.webui.links import wiki_edit_url, wiki_history_url
+from apps.webui.watch_expiry import expiry_from_request
 from apps.property.selectors import category_members
 from apps.search.services.index import search_documents, search_snippet
 from apps.special.services.catalog.logs import LOG_TYPE_ORDER, LOG_TYPES, details_text
@@ -557,6 +566,11 @@ def watchlist_view(request) -> HttpResponse:
     """Render recent changes to the caller's watched pages."""
     if not request.user.is_authenticated:
         return HttpResponseForbidden(ui("Sign in to view your watchlist"))
+    if request.method == "POST":
+        if request.POST.get("action") == "clear":
+            clear_watchlist(request.user)
+            return HttpResponseRedirect(reverse("wiki-watchlist"))
+        return HttpResponseNotAllowed(["GET", "POST"])
     preferences = watchlist_defaults(request.user)
     days = _int_param(request, "days", preferences["days"], 1, 3650)
     limit = _int_param(request, "limit", preferences["limit"], 1, 500)
@@ -686,18 +700,77 @@ def rollback_view(request, title: str) -> HttpResponse:
 
 
 def watchlist_pages_view(request) -> HttpResponse:
-    """Render the plain list of watched pages."""
+    """Render the plain list of watched pages and set or clear their expiry."""
     if not request.user.is_authenticated:
         return HttpResponseForbidden(ui("Sign in to view your watchlist"))
-    page_obj = Paginator(watchlist_pages(request.user), 50).get_page(request.GET.get("page"))
+    if request.method == "POST":
+        return _watchlist_expiry_post(request)
+    entries = watchlist_entries(request.user)
+    page_obj = Paginator(entries, 50).get_page(request.GET.get("page"))
     rows = [
-        {"page_url": _page_url(page), "title": page.primary_title or f"Page {page.pk}"}
-        for page in page_obj
+        {
+            "page_url": _page_url(watch.page),
+            "title": watch.page.primary_title or f"Page {watch.page_id}",
+            "page_id": watch.page_id,
+            "expires_at": watch.expires_at,
+        }
+        for watch in page_obj
     ]
     return render(
         request,
         "webui/watchlist_pages.html",
         {"rows": rows, "page_obj": page_obj},
+    )
+
+
+def _watchlist_expiry_post(request) -> HttpResponse:
+    """Apply one per-page expiry change from the watched-pages form."""
+    raw_page_id = (request.POST.get("page_id") or "").strip()
+    try:
+        page_id = int(raw_page_id)
+    except (TypeError, ValueError):
+        return HttpResponseBadRequest(ui("A valid page is required."))
+    from apps.core.models.page import Page
+
+    page = Page.objects.filter(pk=page_id, is_deleted=False).first()
+    if page is None or not can(request.user, "read", page):
+        raise Http404
+    clears = request.POST.get("action") == "clear"
+    try:
+        expires_at = None if clears else expiry_from_request(request)
+        set_watchlist_expiry(user=request.user, page=page, expires_at=expires_at)
+    except (InvalidWatchExpiry, WatchNotFound, ValueError) as exc:
+        messages.error(request, str(exc))
+    return HttpResponseRedirect(reverse("wiki-watchlist-pages"))
+
+
+def watchlist_raw_view(request) -> HttpResponse:
+    """Edit the watchlist as a raw list of ``Namespace:Title`` lines.
+
+    GET renders the textarea; POST adds or removes every valid line atomically
+    and re-renders the page with per-title failures.
+    """
+    if not request.user.is_authenticated:
+        return HttpResponseForbidden(ui("Sign in to view your watchlist"))
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+    result: RawWatchlistResult | None = None
+    raw_text = request.POST.get("titles", "")
+    remove = request.POST.get("mode") == "remove"
+    if request.method == "POST":
+        result = edit_raw_watchlist(
+            user=request.user,
+            titles=raw_text.splitlines(),
+            remove=remove,
+        )
+    return render(
+        request,
+        "webui/watchlist_raw.html",
+        {
+            "raw_text": raw_text,
+            "mode": "remove" if remove else "add",
+            "result": result,
+        },
     )
 
 

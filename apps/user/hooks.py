@@ -37,4 +37,7 @@ def watch_after_change(
 
     page = Page.objects.filter(pk=target_id).first()
     if page is not None:
-        Watch.objects.get_or_create(user=actor, page=page)
+        watch, created = Watch.objects.get_or_create(user=actor, page=page)
+        if not created and not watch.is_active:
+            watch.expires_at = None
+            watch.save(update_fields=["expires_at"])

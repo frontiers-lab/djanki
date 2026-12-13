@@ -4,6 +4,7 @@ from django.conf import settings
 from django.http import (
     Http404,
     HttpResponse,
+    HttpResponseBadRequest,
     HttpResponseForbidden,
     HttpResponseNotAllowed,
     HttpResponsePermanentRedirect,
@@ -75,6 +76,7 @@ from apps.webui.forms import (
 )
 from apps.webui.links import wiki_edit_url, wiki_move_url, wiki_properties_url
 from apps.webui.seo import article_json_ld, plain_text_summary
+from apps.webui.watch_expiry import expiry_from_request
 from common.hooks import apply_filters
 from common.zh_variant import convert_html, convert_markup, variant_for_request
 
@@ -976,7 +978,11 @@ def _diff_view(request, page, oldid: str | None, diff_value: str) -> HttpRespons
 
 
 def watch_view(request, title: str) -> HttpResponse:
-    """Toggle the caller's watchlist entry for a page."""
+    """Toggle the caller's watchlist entry for a page.
+
+    The optional ``days`` or ``expiry`` form field sets when the watch stops
+    counting; omitting both keeps it indefinitely.
+    """
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     try:
@@ -991,7 +997,11 @@ def watch_view(request, title: str) -> HttpResponse:
     if request.POST.get("action") == "unwatch":
         unwatch_page(user=request.user, page=page)
     else:
-        watch_page(user=request.user, page=page)
+        try:
+            expires_at = expiry_from_request(request)
+        except ValueError as exc:
+            return HttpResponseBadRequest(str(exc))
+        watch_page(user=request.user, page=page, expires_at=expires_at)
     canonical_title = _full_title(
         resolution.canonical_binding.namespace,
         resolution.canonical_binding.display_title,

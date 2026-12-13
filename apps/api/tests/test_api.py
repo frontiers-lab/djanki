@@ -1,11 +1,14 @@
 """End-to-end API tests."""
 
 import hashlib
+from datetime import timedelta
 
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.core.services.pages import create_page
+from apps.user.models import Watch
 
 pytestmark = pytest.mark.django_db
 
@@ -1049,8 +1052,71 @@ def test_mediawiki_watch_action_and_watchlist(api_client):
 
     assert watched.status_code == 200
     assert watched.data["watch"]["watched"] is True
+    assert watched.data["watch"]["expiry"] == "infinite"
     assert listing.data["query"]["watchlist"][0]["pageid"] == created.data["id"]
+    assert listing.data["query"]["watchlist"][0]["expiry"] == "infinite"
     assert unwatched.data["watch"]["watched"] is False
+
+
+def test_watchlist_api_expiry_and_expired_hiding(api_client, user):
+    """REST writes and lists expiry, and expired watches disappear."""
+    created = api_client.post(
+        "/api/v1/pages/", {"title": "Timed Watch", "main": "Text"}, format="json"
+    )
+    page_id = created.data["id"]
+    Watch.objects.filter(user=user, page_id=page_id).delete()
+    expires_at = timezone.now() + timedelta(days=5)
+
+    watched = api_client.post(
+        f"/api/v1/pages/{page_id}/watch",
+        {"expires_at": expires_at.isoformat()},
+        format="json",
+    )
+    listing = api_client.get("/api/v1/watchlist/")
+
+    assert watched.status_code == 200
+    assert watched.data["watching"] is True
+    assert watched.data["expires_at"] is not None
+    assert listing.data["results"][0]["expires_at"] is not None
+
+    Watch.objects.filter(user=user, page_id=page_id).update(
+        expires_at=timezone.now() - timedelta(minutes=1)
+    )
+    hidden = api_client.get("/api/v1/watchlist/")
+
+    assert hidden.data["results"] == []
+
+
+def test_mediawiki_watch_action_expiry(api_client, user):
+    """action=watch stores an ISO expiry and list=watchlist exposes it."""
+    created = api_client.post(
+        "/api/v1/pages/", {"title": "Compat Expiry", "main": "Text"}, format="json"
+    )
+    page_id = created.data["id"]
+    Watch.objects.filter(user=user, page_id=page_id).delete()
+    expires_at = timezone.now() + timedelta(days=2)
+
+    watched = api_client.post(
+        "/api.php",
+        {
+            "action": "watch",
+            "title": "Compat Expiry",
+            "expiry": expires_at.isoformat(),
+        },
+        format="json",
+    )
+    listing = api_client.get("/api.php", {"action": "query", "list": "watchlist"})
+
+    assert watched.status_code == 200
+    assert watched.data["watch"]["expiry"] is not None
+    assert listing.data["query"]["watchlist"][0]["expiry"] is not None
+
+    invalid = api_client.post(
+        "/api.php",
+        {"action": "watch", "title": "Compat Expiry", "expiry": "not-a-date"},
+        format="json",
+    )
+    assert invalid.status_code == 400
 
 
 def test_mediawiki_meta_siteinfo_and_userinfo(api_client):

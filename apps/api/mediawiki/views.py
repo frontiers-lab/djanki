@@ -77,7 +77,12 @@ from apps.user.services.blocks import (
 )
 from apps.user.services.preferences import get_preferences, update_preferences
 from apps.user.services.rights import change_user_groups
-from apps.user.services.watchlist import unwatch_page, watch_page, watchlist_pages
+from apps.user.services.watchlist import (
+    unwatch_page,
+    watch_expiry_for,
+    watch_page,
+    watchlist_pages,
+)
 
 NAMESPACE_IDS_BY_NAME = {
     name.casefold(): namespace_id for namespace_id, name in NAMESPACE_NAMES.items() if name
@@ -384,14 +389,21 @@ class MediaWikiActionView(APIView):
         if values["unwatch"]:
             unwatch_page(user=request.user, page=page)
             watched = False
+            expiry = None
         else:
-            watch_page(user=request.user, page=page)
+            watch_page(
+                user=request.user,
+                page=page,
+                expires_at=values.get("expiry_at"),
+            )
             watched = True
+            expiry = values.get("expiry_at")
         return Response(
             {
                 "watch": {
                     "title": _full_title(page.primary_title, page.namespace),
                     "watched": watched,
+                    "expiry": expiry.isoformat() if expiry is not None else "infinite",
                 }
             }
         )
@@ -473,8 +485,11 @@ class MediaWikiActionView(APIView):
         """Return the caller's watched pages in the MediaWiki shape."""
         if not request.user.is_authenticated:
             raise serializers.ValidationError("Sign in to view your watchlist.")
+        pages = list(watchlist_pages(request.user)[:limit])
+        expiries = watch_expiry_for(user=request.user, page_ids=[page.pk for page in pages])
         rows = []
-        for page in watchlist_pages(request.user)[:limit]:
+        for page in pages:
+            expires_at = expiries.get(page.pk)
             rows.append(
                 {
                     "pageid": page.pk,
@@ -485,6 +500,7 @@ class MediaWikiActionView(APIView):
                         else f"Page {page.pk}"
                     ),
                     "revid": page.current_revision_id,
+                    "expiry": expires_at.isoformat() if expires_at is not None else "infinite",
                 }
             )
         return rows

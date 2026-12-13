@@ -2,6 +2,7 @@
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class Watch(models.Model):
@@ -18,6 +19,16 @@ class Watch(models.Model):
         related_name="watches",
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When this watch stops counting; null means it never expires.",
+    )
+
+    @property
+    def is_active(self) -> bool:
+        """Return whether this watch has not expired."""
+        return self.expires_at is None or self.expires_at > timezone.now()
 
     class Meta:
         verbose_name = "Watch"

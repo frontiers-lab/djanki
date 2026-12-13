@@ -1,13 +1,18 @@
 """Tests for browser-facing wiki routes."""
 
+from datetime import timedelta
+
 import pytest
 from django.test import Client
+from django.utils import timezone
 
 from apps.core.constants import SlotRole
 from apps.core.services.moves import move_page
 from apps.core.services.pages import create_page, edit_page
 from apps.core.services.revisions import get_revision_state
 from apps.interface.services.messages import clear_interface_cache
+from apps.user.models import Watch
+from apps.user.services.watchlist import is_watching, watch_page
 
 pytestmark = pytest.mark.django_db
 
@@ -454,6 +459,59 @@ def test_webui_watchlist_requires_login(user):
     response = Client().get("/watchlist/")
 
     assert response.status_code == 403
+
+
+def test_webui_raw_watchlist_adds_removes_and_clears(user):
+    """The raw editor adds valid lines, reports failures, removes and clears."""
+    page = create_page(title="Raw Browser", main_content="Text", author=user).value
+    Watch.objects.filter(user=user).delete()
+    client = Client()
+    client.force_login(user)
+
+    added = client.post(
+        "/watchlist/raw/",
+        {"titles": "Raw Browser\nMissing Nope\nBad|Title", "mode": "add"},
+    )
+    assert added.status_code == 200
+    assert b"Raw Browser" in added.content
+    assert b"Bad|Title" in added.content
+    assert is_watching(user=user, page=page) is True
+
+    removed = client.post(
+        "/watchlist/raw/",
+        {"titles": "Raw Browser", "mode": "remove"},
+    )
+    assert removed.status_code == 200
+    assert is_watching(user=user, page=page) is False
+
+    watch_page(user=user, page=page)
+    cleared = client.post("/watchlist/", {"action": "clear"})
+    assert cleared.status_code == 302
+    assert Watch.objects.filter(user=user).count() == 0
+
+
+def test_webui_watch_toggle_and_pages_form_set_expiry(user):
+    """Both the page toggle and the watched-pages form accept an expiry."""
+    page = create_page(title="Expiry Browser", main_content="Text", author=user).value
+    Watch.objects.filter(user=user).delete()
+    client = Client()
+    client.force_login(user)
+
+    watched = client.post("/watch/Expiry_Browser", {"action": "watch", "days": "7"})
+    assert watched.status_code == 302
+    watch = Watch.objects.get(user=user, page=page)
+    assert watch.expires_at is not None
+    assert watch.expires_at > timezone.now() + timedelta(days=6)
+
+    renewed = client.post("/watchlist/pages/", {"page_id": page.pk, "days": "30"})
+    assert renewed.status_code == 302
+    watch.refresh_from_db()
+    assert watch.expires_at > timezone.now() + timedelta(days=29)
+
+    cleared = client.post("/watchlist/pages/", {"page_id": page.pk, "action": "clear"})
+    assert cleared.status_code == 302
+    watch.refresh_from_db()
+    assert watch.expires_at is None
 
 
 def test_missing_page_offers_creation_and_creates_markdown(user):

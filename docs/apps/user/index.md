@@ -355,18 +355,51 @@ Tests cover group seeding/idempotency, block/unblock, expiry, self-block rejecti
 permissions, preference validation, grant/revoke/expiry/sync, autoconfirmed
 promotion, `no-create` registration, the email flows, and protection-expiry notices
 (soon/expired windows, recipient gating, dedupe, cascades, disabled mail and failed
-delivery). Watchlist notifications are covered in the section above.
+delivery). Watchlist notifications are covered in the section above; watch expiry,
+renewal, raw add/remove/clear and inactive-read behaviour are covered by
+`apps/user/tests/test_watchlist.py`.
 
 
 ## Watchlist
 
-`user.Watch` stores one row per `(user, page)`. `apps.user.services.watchlist` exposes
-`watch_page`, `unwatch_page`, `is_watching` and `watchlist_pages`; the latter filters
-through the core visibility rules so deleted/suppressed pages never appear.
+`user.Watch` stores one row per `(user, page)`. A row has a nullable `expires_at`:
+`None` means the watch never expires, and an expired row is kept but treated as
+inactive by every read path. A later watch reuses the same row (preserving
+`created_at`) instead of inserting a duplicate. See
+[ADR 0046](../../arch/decisions/0046-watchlist-raw-edit-and-expiry.md).
 
-- REST: `POST/DELETE /api/v1/pages/{id}/watch`, `GET /api/v1/watchlist/`.
-- MediaWiki: `action=watch` (with `unwatch=true`) and `list=watchlist`.
-- Web UI: a Watch/Unwatch button on pages and `/watchlist/`.
+`apps.user.services.watchlist` owns the write path, each function inside
+`transaction.atomic()`:
+
+| Function | Behaviour |
+| --- | --- |
+| `watch_page` / `toggle_watch` | Add or toggle a page, optionally with `expires_at`; `None` means permanent |
+| `unwatch_page` | Delete the caller's row |
+| `is_watching` | Active-only check; expired rows count as not watching |
+| `watchlist_pages` / `watchlist_entries` | Visible, unexpired pages (or `Watch` rows) newest first |
+| `watch_expiry_for` | `page_id -> expires_at` map for one caller |
+| `set_watchlist_expiry` | Set/clear one watch's expiry; rejects past values (`InvalidWatchExpiry`) and missing rows (`WatchNotFound`) |
+| `renew_watchlist` | Extend one watch to `now + days` and return the expiry |
+| `clear_watchlist` | Delete every watch row for the caller and return the count |
+| `edit_raw_watchlist` | Atomic bulk add/remove by title, reporting `added`/`removed`/`unchanged`/`invalid` per line |
+| `unexpired_watch_q` | Shared `Q` predicate (`expires_at IS NULL OR > now`) used by every read path |
+
+Expiry is evaluated at read time, so no cron job is needed to expire watches.
+The predicate is applied by the watchlist listing, the watchlist email sweep,
+protection-expiry recipients and recent-change watch emphasis. Raw editing
+normalizes each `Namespace:Title` line with the same title rules as every other
+surface, resolves the active `TitleBinding` and checks read permission; a title
+with no existing page is reported as a per-line failure rather than aborting the
+batch. Watching requires an existing `Page` (unlike MediaWiki, which can watch a
+title before creation).
+
+- REST: `POST/DELETE /api/v1/pages/{id}/watch`, `GET /api/v1/watchlist/`
+  (responses include `expires_at`).
+- MediaWiki: `action=watch` (with optional `expiry` and `unwatch=true`) and
+  `list=watchlist`.
+- Web UI: a Watch/Unwatch button on pages, `/watchlist/`,
+  `/watchlist/pages/` expiry controls, `/watchlist/raw/` bulk editing and a
+  "Clear watchlist" action.
 
 ## Watchlist change notifications
 
@@ -382,7 +415,8 @@ both foreign keys cascade.
 reads `revision.created` outbox events oldest first (at most `limit` events per
 pass; `None` reads the whole log) and sends one plain-text message per watcher. It
 does **not** mark outbox events delivered, so the relay and other consumers keep
-receiving them. For each event it loads the revision and page, excludes the
+receiving them. Expired `Watch` rows are excluded. For each event it loads the
+revision and page, excludes the
 author, and requires the watcher to be active, not deleted, have a confirmed
 address, `email_allow=True` and `watchlist_email=True`; a missing preference row
 is not eligible. Deleted/suppressed pages and suppressed revisions are skipped

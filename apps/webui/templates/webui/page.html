@@ -45,6 +45,9 @@
       <form class="doc-actions__form" method="post" action="{% url 'wiki-watch' title=title %}">
         {% csrf_token %}
         <input type="hidden" name="action" value="{{ watch_action }}">
+        {% if not watching %}
+          <input class="input" type="number" name="days" min="1" max="3650" aria-label="{% ui 'Days until this watch expires' %}" placeholder="∞">
+        {% endif %}
         <button class="button button--quiet button--small" type="submit" aria-pressed="{% if watching %}true{% else %}false{% endif %}" aria-label="{% if watching %}{% ui 'Unwatch' %}{% else %}{% ui 'Watch' %}{% endif %}">
           {% icon "star" %}<span class="page-tabs__label">{% if watching %}{% ui "Watching" %}{% else %}{% ui "Watch" %}{% endif %}</span>
         </button>
