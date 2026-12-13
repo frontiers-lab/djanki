@@ -3714,3 +3714,203 @@ msgstr "标题前缀"
 #: apps/webui/views/special.py
 msgid "You may not delete pages."
 msgstr "你无权删除页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "Answer once. The question expires after ten minutes and changes when a submission fails."
+msgstr "每次提交只回答一次。问题在十分钟后过期，提交失败时会更换。"
+
+#: apps/webui (coordinator mirror)
+msgid "Anti-abuse check"
+msgstr "反滥用检查"
+
+#: apps/webui (coordinator mirror)
+msgid "Autoconfirmed"
+msgstr "自动确认"
+
+#: apps/webui (coordinator mirror)
+msgid "Current username"
+msgstr "当前用户名"
+
+#: apps/webui (coordinator mirror)
+msgid "Delete"
+msgstr "删除"
+
+#: apps/webui (coordinator mirror)
+msgid "Delete page"
+msgstr "删除页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Deleted %(title)s."
+msgstr "已删除 %(title)s。"
+
+#: apps/webui (coordinator mirror)
+msgid "Deleted pages"
+msgstr "已删除页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Deleting %(title)s"
+msgstr "正在删除 %(title)s"
+
+#: apps/webui (coordinator mirror)
+msgid "Leave blank for indefinite protection."
+msgstr "留空表示永久保护。"
+
+#: apps/webui (coordinator mirror)
+msgid "Leaves no redirect at the old user-page titles."
+msgstr "不会在旧用户页标题留下重定向。"
+
+#: apps/webui (coordinator mirror)
+msgid "Move the User: and User talk: pages"
+msgstr "移动 User: 与 User talk: 页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Moved pages"
+msgstr "已移动页面"
+
+#: apps/webui (coordinator mirror)
+msgid "New username"
+msgstr "新用户名"
+
+#: apps/webui (coordinator mirror)
+msgid "None"
+msgstr "无"
+
+#: apps/webui (coordinator mirror)
+msgid "Pages left in place"
+msgstr "保留在原位的页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Protect"
+msgstr "保护"
+
+#: apps/webui (coordinator mirror)
+msgid "Protecting %(title)s"
+msgstr "正在保护 %(title)s"
+
+#: apps/webui (coordinator mirror)
+msgid "Protection updated for %(title)s."
+msgstr "已更新 %(title)s 的保护。"
+
+#: apps/webui (coordinator mirror)
+msgid "Rename an account and move its user pages."
+msgstr "重命名账户并移动其用户页。"
+
+#: apps/webui (coordinator mirror)
+msgid "Rename an account and optionally move its user pages."
+msgstr "重命名账户，并可选择移动其用户页。"
+
+#: apps/webui (coordinator mirror)
+msgid "Rename user"
+msgstr "重命名用户"
+
+#: apps/webui (coordinator mirror)
+msgid "Restore page"
+msgstr "恢复页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Restore revision"
+msgstr "恢复修订"
+
+#: apps/webui (coordinator mirror)
+msgid "Restore this deleted page"
+msgstr "恢复此已删除页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Restored %(title)s."
+msgstr "已恢复 %(title)s。"
+
+#: apps/webui (coordinator mirror)
+msgid "Restoring %(title)s"
+msgstr "正在恢复 %(title)s"
+
+#: apps/webui (coordinator mirror)
+msgid "Restrict who may edit, move or create this title. None removes a protection."
+msgstr "限制谁可以编辑、移动或创建此标题。\"无\"会移除保护。"
+
+#: apps/webui (coordinator mirror)
+msgid "Save protection"
+msgstr "保存保护"
+
+#: apps/webui (coordinator mirror)
+msgid "Shown in the deletion log and in recent changes."
+msgstr "显示在删除日志和最近更改中。"
+
+#: apps/webui (coordinator mirror)
+msgid "Shown in the protection log and in recent changes."
+msgstr "显示在保护日志和最近更改中。"
+
+#: apps/webui (coordinator mirror)
+msgid "Suppress revision"
+msgstr "隐藏修订"
+
+#: apps/webui (coordinator mirror)
+msgid "Sysop"
+msgstr "管理员"
+
+#: apps/webui (coordinator mirror)
+msgid "The account was renamed."
+msgstr "账户已重命名。"
+
+#: apps/webui (coordinator mirror)
+msgid "The page and its title bindings return to the wiki. A title that has been taken meanwhile blocks the restore."
+msgstr "页面及其标题绑定将回到 wiki。若标题在此期间被占用，恢复会被阻止。"
+
+#: apps/webui (coordinator mirror)
+msgid "The page leaves the wiki but its revisions remain restorable by administrators."
+msgstr "页面离开 wiki，但管理员仍可恢复其修订。"
+
+#: apps/webui (coordinator mirror)
+msgid "The page was not deleted"
+msgstr "页面未被删除"
+
+#: apps/webui (coordinator mirror)
+msgid "The page was not restored"
+msgstr "页面未被恢复"
+
+#: apps/webui (coordinator mirror)
+msgid "The protection was not changed"
+msgstr "保护未更改"
+
+#: apps/webui (coordinator mirror)
+msgid "The revision was restored."
+msgstr "修订已恢复。"
+
+#: apps/webui (coordinator mirror)
+msgid "The revision was suppressed."
+msgstr "修订已隐藏。"
+
+#: apps/webui (coordinator mirror)
+msgid "These pages were missing, already occupied, deleted or not movable by you."
+msgstr "这些页面不存在、已被占用、已删除，或你无权移动。"
+
+#: apps/webui (coordinator mirror)
+msgid "This is the account that will be renamed."
+msgstr "这是将被重命名的账户。"
+
+#: apps/webui (coordinator mirror)
+msgid "This page changed while you were updating revision visibility. Reload and try again."
+msgstr "更新修订可见性时页面已变更。请重新加载后再试。"
+
+#: apps/webui (coordinator mirror)
+msgid "You do not have permission to delete this page."
+msgstr "你无权删除此页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "You do not have permission to protect this page."
+msgstr "你无权保护此页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "You do not have permission to restore this page."
+msgstr "你无权恢复此页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "You may not change revision visibility."
+msgstr "你无权更改修订可见性。"
+
+#: apps/webui (coordinator mirror)
+msgid "suppress"
+msgstr "隐藏"
+
+#: apps/webui (coordinator mirror)
+msgid "suppressed must be true or false."
+msgstr "suppressed 必须是 true 或 false。"

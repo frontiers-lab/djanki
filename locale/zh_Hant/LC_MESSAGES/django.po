@@ -3589,3 +3589,283 @@ msgstr "標題前綴"
 #: apps/webui/views/special.py
 msgid "You may not delete pages."
 msgstr "你無權刪除頁面。"
+
+#: apps/webui (coordinator mirror)
+msgid "A partial block restricts only the checked actions."
+msgstr "部分封禁僅限制勾選的動作。"
+
+#: apps/webui (coordinator mirror)
+msgid "A partial block restricts only the selected namespaces."
+msgstr "部分封禁僅限制所選的命名空間。"
+
+#: apps/webui (coordinator mirror)
+msgid "All log types"
+msgstr "所有日誌類型"
+
+#: apps/webui (coordinator mirror)
+msgid "Create pages"
+msgstr "建立頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Delete pages"
+msgstr "刪除頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Edit pages"
+msgstr "編輯頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Hide log events"
+msgstr "隱藏日誌事件"
+
+#: apps/webui (coordinator mirror)
+msgid "Hiding a username cannot be combined with partial restrictions."
+msgstr "隱藏使用者名稱不能與部分限制同時使用。"
+
+#: apps/webui (coordinator mirror)
+msgid "Log type"
+msgstr "日誌類型"
+
+#: apps/webui (coordinator mirror)
+msgid "Move pages"
+msgstr "移動頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "One page title per line. Adds a partial page restriction."
+msgstr "每行一個頁面標題。加入部分頁面限制。"
+
+#: apps/webui (coordinator mirror)
+msgid "Restrict actions"
+msgstr "限制動作"
+
+#: apps/webui (coordinator mirror)
+msgid "Restrict namespaces"
+msgstr "限制命名空間"
+
+#: apps/webui (coordinator mirror)
+msgid "Restrict pages"
+msgstr "限制頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Send email"
+msgstr "傳送電子郵件"
+
+#: apps/webui (coordinator mirror)
+msgid "Upload files"
+msgstr "上傳檔案"
+
+#: apps/webui (coordinator mirror)
+msgid "action"
+msgstr "動作"
+
+#: apps/webui (coordinator mirror)
+msgid "log"
+msgstr "日誌"
+
+#: apps/webui (coordinator mirror)
+msgid "namespace"
+msgstr "命名空間"
+
+#: apps/webui (coordinator mirror)
+msgid "page"
+msgstr "頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Answer once. The question expires after ten minutes and changes when a submission fails."
+msgstr "每次提交只回答一次。問題在十分鐘後過期，提交失敗時會更換。"
+
+#: apps/webui (coordinator mirror)
+msgid "Anti-abuse check"
+msgstr "反濫用檢查"
+
+#: apps/webui (coordinator mirror)
+msgid "Autoconfirmed"
+msgstr "自動確認"
+
+#: apps/webui (coordinator mirror)
+msgid "Current username"
+msgstr "當前用戶名"
+
+#: apps/webui (coordinator mirror)
+msgid "Delete"
+msgstr "刪除"
+
+#: apps/webui (coordinator mirror)
+msgid "Delete page"
+msgstr "刪除頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Deleted %(title)s."
+msgstr "已刪除 %(title)s。"
+
+#: apps/webui (coordinator mirror)
+msgid "Deleted pages"
+msgstr "已刪除頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Deleting %(title)s"
+msgstr "正在刪除 %(title)s"
+
+#: apps/webui (coordinator mirror)
+msgid "Leave blank for indefinite protection."
+msgstr "留空表示永久保護。"
+
+#: apps/webui (coordinator mirror)
+msgid "Leaves no redirect at the old user-page titles."
+msgstr "不會在舊用戶頁標題留下重定向。"
+
+#: apps/webui (coordinator mirror)
+msgid "Move the User: and User talk: pages"
+msgstr "移動 User: 與 User talk: 頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Moved pages"
+msgstr "已移動頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "New username"
+msgstr "新用戶名"
+
+#: apps/webui (coordinator mirror)
+msgid "None"
+msgstr "無"
+
+#: apps/webui (coordinator mirror)
+msgid "Pages left in place"
+msgstr "保留在原位的頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Protect"
+msgstr "保護"
+
+#: apps/webui (coordinator mirror)
+msgid "Protecting %(title)s"
+msgstr "正在保護 %(title)s"
+
+#: apps/webui (coordinator mirror)
+msgid "Protection updated for %(title)s."
+msgstr "已更新 %(title)s 的保護。"
+
+#: apps/webui (coordinator mirror)
+msgid "Rename an account and move its user pages."
+msgstr "重命名賬戶並移動其用戶頁。"
+
+#: apps/webui (coordinator mirror)
+msgid "Rename an account and optionally move its user pages."
+msgstr "重命名賬戶，並可選擇移動其用戶頁。"
+
+#: apps/webui (coordinator mirror)
+msgid "Rename user"
+msgstr "重命名用戶"
+
+#: apps/webui (coordinator mirror)
+msgid "Restore page"
+msgstr "恢復頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Restore revision"
+msgstr "恢復修訂"
+
+#: apps/webui (coordinator mirror)
+msgid "Restore this deleted page"
+msgstr "恢復此已刪除頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Restored %(title)s."
+msgstr "已恢復 %(title)s。"
+
+#: apps/webui (coordinator mirror)
+msgid "Restoring %(title)s"
+msgstr "正在恢復 %(title)s"
+
+#: apps/webui (coordinator mirror)
+msgid "Restrict who may edit, move or create this title. None removes a protection."
+msgstr "限制誰可以編輯、移動或創建此標題。\"無\"會移除保護。"
+
+#: apps/webui (coordinator mirror)
+msgid "Save protection"
+msgstr "保存保護"
+
+#: apps/webui (coordinator mirror)
+msgid "Shown in the deletion log and in recent changes."
+msgstr "顯示在刪除日誌和最近更改中。"
+
+#: apps/webui (coordinator mirror)
+msgid "Shown in the protection log and in recent changes."
+msgstr "顯示在保護日誌和最近更改中。"
+
+#: apps/webui (coordinator mirror)
+msgid "Suppress revision"
+msgstr "隱藏修訂"
+
+#: apps/webui (coordinator mirror)
+msgid "Sysop"
+msgstr "管理員"
+
+#: apps/webui (coordinator mirror)
+msgid "The account was renamed."
+msgstr "賬戶已重命名。"
+
+#: apps/webui (coordinator mirror)
+msgid "The page and its title bindings return to the wiki. A title that has been taken meanwhile blocks the restore."
+msgstr "頁面及其標題綁定將回到 wiki。若標題在此期間被佔用，恢復會被阻止。"
+
+#: apps/webui (coordinator mirror)
+msgid "The page leaves the wiki but its revisions remain restorable by administrators."
+msgstr "頁面離開 wiki，但管理員仍可恢復其修訂。"
+
+#: apps/webui (coordinator mirror)
+msgid "The page was not deleted"
+msgstr "頁面未被刪除"
+
+#: apps/webui (coordinator mirror)
+msgid "The page was not restored"
+msgstr "頁面未被恢復"
+
+#: apps/webui (coordinator mirror)
+msgid "The protection was not changed"
+msgstr "保護未更改"
+
+#: apps/webui (coordinator mirror)
+msgid "The revision was restored."
+msgstr "修訂已恢復。"
+
+#: apps/webui (coordinator mirror)
+msgid "The revision was suppressed."
+msgstr "修訂已隱藏。"
+
+#: apps/webui (coordinator mirror)
+msgid "These pages were missing, already occupied, deleted or not movable by you."
+msgstr "這些頁面不存在、已被佔用、已刪除，或你無權移動。"
+
+#: apps/webui (coordinator mirror)
+msgid "This is the account that will be renamed."
+msgstr "這是將被重命名的賬戶。"
+
+#: apps/webui (coordinator mirror)
+msgid "This page changed while you were updating revision visibility. Reload and try again."
+msgstr "更新修訂可見性時頁面已變更。請重新加載後再試。"
+
+#: apps/webui (coordinator mirror)
+msgid "You do not have permission to delete this page."
+msgstr "你無權刪除此頁面。"
+
+#: apps/webui (coordinator mirror)
+msgid "You do not have permission to protect this page."
+msgstr "你無權保護此頁面。"
+
+#: apps/webui (coordinator mirror)
+msgid "You do not have permission to restore this page."
+msgstr "你無權恢復此頁面。"
+
+#: apps/webui (coordinator mirror)
+msgid "You may not change revision visibility."
+msgstr "你無權更改修訂可見性。"
+
+#: apps/webui (coordinator mirror)
+msgid "suppress"
+msgstr "隱藏"
+
+#: apps/webui (coordinator mirror)
+msgid "suppressed must be true or false."
+msgstr "suppressed 必須是 true 或 false。"
