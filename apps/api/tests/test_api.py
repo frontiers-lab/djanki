@@ -13,6 +13,33 @@ from apps.user.models import Watch
 pytestmark = pytest.mark.django_db
 
 
+def test_page_detail_watcher_count_is_additive_and_read_gated(user, plain_user):
+    """Detail responses add a watcher count; lists skip it and reads gate it."""
+    from apps.user.services.watchlist import watch_page
+
+    page = create_page(title="Watched API Page", main_content="x", author=user).value
+    empty = create_page(title="Unwatched API Page", main_content="x", author=user).value
+    # Page creation auto-watches for a user whose preference allows it.
+    Watch.objects.filter(user=user).delete()
+    watch_page(user=user, page=page)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    detail = client.get(f"/api/v1/pages/{page.pk}/")
+    empty_detail = client.get(f"/api/v1/pages/{empty.pk}/")
+    listing = client.get("/api/v1/pages/")
+
+    assert detail.status_code == 200
+    assert detail.data["watchers"] == 1
+    assert empty_detail.data["watchers"] == 0
+    assert all(row["watchers"] is None for row in listing.data["results"])
+
+    reader = APIClient()
+    reader.force_authenticate(user=plain_user)
+    denied = reader.get(f"/api/v1/pages/{page.pk}/")
+    assert denied.status_code == 403
+
+
 def test_create_get_edit_and_conflict(api_client):
     """The basic write path round-trips and rejects stale edits."""
     created = api_client.post(
@@ -571,8 +598,9 @@ def test_mediawiki_list_allimages(user, api_client, settings, tmp_path):
 
 
 def test_mediawiki_prop_info_inprop(user, api_client):
-    """``inprop=url|protection`` adds URLs and active protection rows."""
+    """``inprop`` adds URLs, protection rows and the watcher count."""
     from apps.core.services.protection import protect_page
+    from apps.user.services.watchlist import watch_page
 
     created = api_client.post(
         "/api/v1/pages/", {"title": "Compat Info", "main": "Text"}, format="json"
@@ -586,6 +614,9 @@ def test_mediawiki_prop_info_inprop(user, api_client):
         base_revid=revision_id,
         reason="test",
     )
+    from apps.core.models.page import Page
+
+    watch_page(user=user, page=Page.objects.get(pk=page_id))
 
     response = api_client.get(
         "/api.php",
@@ -593,12 +624,12 @@ def test_mediawiki_prop_info_inprop(user, api_client):
             "action": "query",
             "title": "Compat Info",
             "prop": "info",
-            "inprop": "url|protection",
+            "inprop": "url|protection|watchers",
         },
     )
     unknown = api_client.get(
         "/api.php",
-        {"action": "query", "title": "Compat Info", "inprop": "watchers"},
+        {"action": "query", "title": "Compat Info", "inprop": "notarealprop"},
     )
 
     assert response.status_code == 200
@@ -606,6 +637,7 @@ def test_mediawiki_prop_info_inprop(user, api_client):
     assert page["fullurl"] == "/wiki/Compat%20Info"
     assert page["editurl"] == "/wiki/Compat%20Info?action=edit"
     assert page["protection"] == [{"type": "edit", "level": "sysop", "expiry": "infinite"}]
+    assert page["watchers"] == 1
     assert unknown.status_code == 200
     assert unknown.data["error"]["code"] == "badvalue"
     assert "inprop" in unknown.data["error"]["details"]

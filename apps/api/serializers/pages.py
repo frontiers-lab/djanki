@@ -5,6 +5,8 @@ from rest_framework import serializers
 from apps.core.constants import MAIN_CONTENT_MODELS, ContentModel
 from apps.core.models.page import Page
 from apps.core.models.protection import PageProtection
+from apps.core.permissions import can
+from apps.core.selectors import watcher_count
 from apps.file.services.page_images import representative_image
 
 from .revisions import RevisionBriefSerializer
@@ -43,6 +45,7 @@ class PageSerializer(serializers.ModelSerializer):
     protections = serializers.SerializerMethodField()
     categories = serializers.SerializerMethodField()
     page_image = serializers.SerializerMethodField()
+    watchers = serializers.SerializerMethodField()
 
     class Meta:
         model = Page
@@ -57,6 +60,7 @@ class PageSerializer(serializers.ModelSerializer):
             "protections",
             "categories",
             "page_image",
+            "watchers",
             "is_deleted",
             "is_suppressed",
             "current_revision",
@@ -115,6 +119,23 @@ class PageSerializer(serializers.ModelSerializer):
         if image.height is not None:
             payload["height"] = image.height
         return payload
+
+    def get_watchers(self, obj) -> int | None:
+        """Return the page's unexpired watcher count, or ``None`` when skipped.
+
+        Like ``page_image`` this is opt-in per view: the detail endpoint sets
+        ``include_watchers`` and pays one count query, while list responses keep
+        their constant query budget and report ``null``. Counts never reveal
+        watcher identities, and the read check keeps the number off pages the
+        caller may not read.
+        """
+        if not self.context.get("include_watchers"):
+            return None
+        request = self.context.get("request")
+        viewer = getattr(request, "user", None)
+        if viewer is not None and not can(viewer, "read", obj):
+            return None
+        return watcher_count(obj)
 
 
 class WatchPageSerializer(serializers.Serializer):

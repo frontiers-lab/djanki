@@ -26,6 +26,7 @@
               <th scope="col">{% ui "Date" %}</th>
               <th scope="col">{% ui "Editor" %}</th>
               <th scope="col">{% ui "Summary" %}</th>
+              <th scope="col" class="is-numeric">{% ui "Size" %}</th>
               <th scope="col" class="is-numeric">{% ui "Revision" %}</th>
             </tr>
           </thead>
@@ -80,6 +81,10 @@
                       </form>
                     {% endif %}
                   {% endif %}
+                </td>
+                <td class="is-numeric is-nowrap" data-label="{% ui 'Size' %}">
+                  <span>{{ row.main_size|filesizeformat }}</span>
+                  <span class="faint">{{ row.byte_change_label }}</span>
                 </td>
                 <td class="is-numeric is-nowrap" data-label="{% ui 'Revision' %}">
                   <a href="{% url 'wiki-page' title=title %}?diff=prev&amp;oldid={{ row.revision.pk }}">{% ui "compare" %}</a>

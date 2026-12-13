@@ -9,15 +9,6 @@ from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import (
-    ExpressionWrapper,
-    F,
-    IntegerField,
-    OuterRef,
-    Subquery,
-    Value,
-)
-from django.db.models.functions import Coalesce
 from django.http import (
     Http404,
     HttpResponse,
@@ -57,6 +48,7 @@ from apps.core.namespaces import (
 from apps.core.permissions import can, can_review_suppressed
 from apps.core.selectors import (
     active_primary_bindings_prefetch,
+    annotate_byte_change,
     page_history,
     revision_tags_prefetch,
 )
@@ -162,7 +154,7 @@ def history_view(request, title: str) -> HttpResponse:
     if resolution.is_alias or resolution.is_redirect:
         return HttpResponsePermanentRedirect(wiki_history_url(canonical_title))
 
-    revisions = page_history(page)
+    revisions = annotate_byte_change(page_history(page))
     if not can_review_suppressed(request.user):
         revisions = revisions.filter(suppressed=False)
     page_obj = Paginator(revisions, 50).get_page(request.GET.get("page"))
@@ -175,6 +167,13 @@ def history_view(request, title: str) -> HttpResponse:
             "revision": revision,
             "revision_url": reverse("wiki-revision", kwargs={"lookup": revision.pk}),
             "tags": revision_tag_names(revision),
+            "main_size": revision.main_size or 0,
+            "byte_change": revision.byte_change or 0,
+            "byte_change_label": _signed_byte_change(
+                revision.byte_change or 0,
+                parent_absent=revision.parent_revision_id is None,
+            ),
+            "is_new": revision.parent_revision_id is None,
             "can_rollback": (
                 rollback_allowed
                 and revision.pk == page.current_revision_id
@@ -220,6 +219,18 @@ def revision_view(request, lookup: str) -> HttpResponse:
     state = get_revision_state(revision)
     page_title = page.primary_title or f"Page {page.pk}"
     main_slot = state[SlotRole.MAIN]
+    parent_size = 0
+    if revision.parent_revision_id is not None:
+        parent_size = (
+            RevisionSlot.objects.filter(
+                revision_id=revision.parent_revision_id,
+                role=SlotRole.MAIN,
+            )
+            .values_list("content__size", flat=True)
+            .first()
+            or 0
+        )
+    byte_change = main_slot.size - parent_size
     main_text = expand_templates(
         main_slot.text,
         user=request.user,
@@ -273,6 +284,12 @@ def revision_view(request, lookup: str) -> HttpResponse:
             "media_map": file_maps.viewer,
             "page_url": _page_url(page),
             "history_url": wiki_history_url(_full_title(page.namespace, page_title)),
+            "main_size": main_slot.size,
+            "byte_change": byte_change,
+            "byte_change_label": _signed_byte_change(
+                byte_change,
+                parent_absent=revision.parent_revision_id is None,
+            ),
             "can_suppress": can(request.user, "suppress", page),
             "suppress_value": "false" if revision.suppressed else "true",
             "can_thank": can_thank,
@@ -307,31 +324,16 @@ def _namespace_ids(request) -> list[int]:
     return sorted({int(part) for part in re.split(r"[;,]", raw) if part.strip().isdigit()})
 
 
-def _annotate_byte_change(queryset):
-    """Annotate main-slot size and the delta against the parent revision."""
-    main_size = Subquery(
-        RevisionSlot.objects.filter(
-            revision=OuterRef("pk"),
-            role=SlotRole.MAIN,
-        ).values(
-            "content__size"
-        )[:1],
-        output_field=IntegerField(),
-    )
-    parent_size = Subquery(
-        RevisionSlot.objects.filter(
-            revision_id=OuterRef("parent_revision_id"),
-            role=SlotRole.MAIN,
-        ).values("content__size")[:1],
-        output_field=IntegerField(),
-    )
-    return queryset.annotate(main_size=main_size, parent_size=parent_size).annotate(
-        byte_change=ExpressionWrapper(
-            Coalesce(F("main_size"), Value(0), output_field=IntegerField())
-            - Coalesce(F("parent_size"), Value(0), output_field=IntegerField()),
-            output_field=IntegerField(),
-        )
-    )
+def _signed_byte_change(byte_change: int, *, parent_absent: bool = False) -> str:
+    """Return a display label for a revision's byte delta.
+
+    A parentless first revision is labelled ``new`` because its whole size is
+    the change; every other row keeps an explicit sign so growth and shrinkage
+    are distinguishable at a glance.
+    """
+    if parent_absent:
+        return gettext("new")
+    return f"+{byte_change}" if byte_change >= 0 else str(byte_change)
 
 
 def _revision_rows(
@@ -1143,7 +1145,7 @@ def watchlist_view(request) -> HttpResponse:
         queryset = queryset.filter(minor=False)
     if hide_bots:
         queryset = queryset.filter(bot=False)
-    queryset = _annotate_byte_change(queryset).prefetch_related(
+    queryset = annotate_byte_change(queryset).prefetch_related(
         active_primary_bindings_prefetch("page__title_bindings"),
         revision_tags_prefetch(),
     )

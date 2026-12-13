@@ -4,10 +4,24 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db.models import Count, Prefetch, Q, QuerySet
+from django.db.models import (
+    Count,
+    ExpressionWrapper,
+    F,
+    IntegerField,
+    OuterRef,
+    Prefetch,
+    Q,
+    QuerySet,
+    Subquery,
+    Value,
+)
+from django.db.models.functions import Coalesce
 
+from apps.core.constants import SlotRole
 from apps.core.exceptions import PageNotFound
 from apps.core.models.page import Page
+from apps.core.models.slot import RevisionSlot
 from apps.core.models.tag import RevisionTag
 from apps.core.models.title_binding import TitleBinding
 from apps.core.permissions import can, can_review_suppressed
@@ -56,6 +70,52 @@ def revision_tags_prefetch(lookup: str = "revision_tags") -> Prefetch:
     ``"current_revision__revision_tags"``.
     """
     return Prefetch(lookup, queryset=RevisionTag.objects.select_related("tag"))
+
+
+def annotate_byte_change(queryset: QuerySet[Any]) -> QuerySet[Any]:
+    """Annotate a revision queryset with main-slot size and parent delta.
+
+    ``main_size`` is the revision's stored main-slot byte size; ``parent_size``
+    is the parent revision's main-slot size (zero when the parent is absent, so
+    a first revision's delta is its full size). ``byte_change`` is the signed
+    difference between them. The two correlated subqueries keep the listing at
+    one query regardless of the number of rows.
+    """
+    main_size = Subquery(
+        RevisionSlot.objects.filter(
+            revision=OuterRef("pk"),
+            role=SlotRole.MAIN,
+        ).values(
+            "content__size"
+        )[:1],
+        output_field=IntegerField(),
+    )
+    parent_size = Subquery(
+        RevisionSlot.objects.filter(
+            revision_id=OuterRef("parent_revision_id"),
+            role=SlotRole.MAIN,
+        ).values("content__size")[:1],
+        output_field=IntegerField(),
+    )
+    return queryset.annotate(main_size=main_size, parent_size=parent_size).annotate(
+        byte_change=ExpressionWrapper(
+            Coalesce(F("main_size"), Value(0), output_field=IntegerField())
+            - Coalesce(F("parent_size"), Value(0), output_field=IntegerField()),
+            output_field=IntegerField(),
+        )
+    )
+
+
+def watcher_count(page: Page) -> int:
+    """Return the number of unexpired watchers for ``page`` (count only).
+
+    Expired ``Watch`` rows are kept so a later watch can reuse them; they do not
+    count here. The caller must already have established read access to the
+    page: this helper deliberately never exposes watcher identities.
+    """
+    from apps.user.services.watchlist import unexpired_watch_q
+
+    return page.watches.filter(unexpired_watch_q()).count()
 
 
 def get_page_for_read(page_id: int) -> Page:

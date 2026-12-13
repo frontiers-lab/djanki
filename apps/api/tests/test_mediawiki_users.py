@@ -119,6 +119,37 @@ def test_usercontribs_and_allusers_filters(user, plain_user):
     assert plain_user.username in names
 
 
+def test_usercontribs_tag_and_show_filters(user, plain_user):
+    """``uctag`` and ``ucshow=top|!minor`` use the shared contribution filters."""
+    plain_user.groups.add(Group.objects.get(name="user"))
+    page = create_page(
+        title="Uc Filter Page",
+        main_content="one",
+        author=plain_user,
+        tags=["rollback"],
+    ).value
+    first = page.current_revision_id
+    assert first is not None
+    second = edit_page(
+        page_id=page.pk,
+        author=plain_user,
+        base_revid=first,
+        main="two",
+        minor=True,
+    ).value
+    client = _client(user)
+    base = {"action": "query", "list": "usercontribs", "ucuser": plain_user.username}
+
+    tagged = client.get("/api.php", {**base, "uctag": "rollback"})
+    top = client.get("/api.php", {**base, "ucshow": "top"})
+    no_minor = client.get("/api.php", {**base, "ucshow": "!minor"})
+
+    assert tagged.status_code == 200
+    assert [row["revid"] for row in tagged.data["query"]["usercontribs"]] == [first]
+    assert [row["revid"] for row in top.data["query"]["usercontribs"]] == [second.pk]
+    assert [row["revid"] for row in no_minor.data["query"]["usercontribs"]] == [first]
+
+
 def test_recentchanges_filters_hide_minor(user):
     """rchide=minor excludes minor revisions."""
     page = create_page(title="Filter Page", main_content="one", author=user).value

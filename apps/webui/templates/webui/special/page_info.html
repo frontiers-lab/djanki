@@ -29,6 +29,7 @@
           <dt>{% ui "Namespace" %}</dt><dd>{{ page.namespace }}</dd>
           <dt>{% ui "Revisions" %}</dt><dd>{{ page.revision_count }}</dd>
           <dt>{% ui "Main-slot size" %}</dt><dd>{{ size|filesizeformat }}</dd>
+          <dt>{% ui "Watchers" %}</dt><dd>{{ watchers }}</dd>
           <dt>{% ui "Protection" %}</dt>
           <dd>
             {% for row in protections %}<span class="chip">{{ row.action }}: {{ row.level }}</span> {% empty %}{% ui "none" %}{% endfor %}

@@ -51,6 +51,27 @@
         {% endfor %}
       </select>
     </div>
+    <div class="field">
+      <label class="field__label" for="month-filter">{% ui "Month" %}</label>
+      <input class="input filter__input" type="month" id="month-filter" name="month" value="{{ filters.month }}">
+    </div>
+    <div class="field">
+      <label class="field__label" for="start-filter">{% ui "From" %}</label>
+      <input class="input filter__input" type="date" id="start-filter" name="start" value="{{ filters.start }}">
+    </div>
+    <div class="field">
+      <label class="field__label" for="end-filter">{% ui "To" %}</label>
+      <input class="input filter__input" type="date" id="end-filter" name="end" value="{{ filters.end }}">
+    </div>
+    <div class="field">
+      <label class="field__label" for="tag-filter">{% ui "Tag" %}</label>
+      <input class="input filter__input" type="text" id="tag-filter" name="tag" value="{{ filters.tag }}">
+    </div>
+    <label class="checkbox"><input type="checkbox" name="hideminor" value="1"{% if filters.hide_minor %} checked{% endif %}> {% ui "Hide minor" %}</label>
+    <label class="checkbox"><input type="checkbox" name="top" value="1"{% if filters.top %} checked{% endif %}> {% ui "Top edits only" %}</label>
+    {% if can_view_deleted %}
+      <label class="checkbox"><input type="checkbox" name="deleted" value="1"{% if filters.deleted %} checked{% endif %}> {% ui "Deleted contributions" %}</label>
+    {% endif %}
     <button class="button" type="submit">{% icon "filter" %}{% ui "Filter" %}</button>
   </form>
 
@@ -70,13 +91,16 @@
             {% for row in rows %}
               <tr>
                 <td class="is-nowrap" data-label="{% ui 'Date' %}"><a href="{% url 'wiki-revision' lookup=row.revision.pk %}"><time datetime="{{ row.revision.created_at|date:'c' }}">{{ row.revision.created_at|date:"Y-m-d H:i" }}</time></a></td>
-                <td data-label="{% ui 'Page' %}">{% if row.page_url %}<a href="{{ row.page_url }}">{{ row.revision.page.primary_title|default:"(untitled)" }}</a>{% else %}{% ui "Untitled" %}{% endif %}</td>
+                <td data-label="{% ui 'Page' %}">{% if row.page_url %}<a href="{{ row.page_url }}">{{ row.page_title }}</a>{% else %}{{ row.page_title }}{% endif %}</td>
                 <td data-label="{% ui 'Summary' %}">
                   {% if row.revision.comment %}{{ row.revision.comment }}{% else %}<span class="faint">{% ui "No edit summary" %}</span>{% endif %}
                   <span class="rc-badges">
                     {% if row.revision.minor %}<span class="chip">{% ui "minor" %}</span>{% endif %}
                     {% if row.revision.bot %}<span class="chip">{% ui "bot" %}</span>{% endif %}
                     {% if row.revision.patrolled %}<span class="chip chip--success">{% ui "patrolled" %}</span>{% endif %}
+                    {% if row.revision.suppressed %}<span class="chip chip--danger">{% ui "suppressed" %}</span>{% endif %}
+                    {% if row.revision.deleted %}<span class="chip chip--danger">{% ui "deleted" %}</span>{% endif %}
+                    {% if row.revision.page.is_deleted %}<span class="chip chip--danger">{% ui "deleted page" %}</span>{% endif %}
                   </span>
                 </td>
                 <td class="is-numeric is-nowrap" data-label="{% ui 'Change' %}">

@@ -145,7 +145,11 @@ class PageDetailView(APIView):
         self.check_object_permissions(request, page)
         serializer = PageSerializer(
             page,
-            context={"request": request, "include_page_image": True},
+            context={
+                "request": request,
+                "include_page_image": True,
+                "include_watchers": True,
+            },
         )
         return Response(serializer.data)
 

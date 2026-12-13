@@ -141,7 +141,7 @@ rather than the generic IP error.
 | `/password-reset/` | `users.password_reset_request_view` | Request a reset link (always reports success) |
 | `/password-reset/{uidb64}/{token}/` | `users.password_reset_confirm_view` | Set a new password from a reset link |
 | `/confirm-email/{token}` | `users.confirm_email_view` | Confirm a pending email address |
-| `/contributions/{username}` | `users.contributions_view` | Profile and paginated revisions; also accepts an IP |
+| `/contributions/{username}` | `users.contributions_view` | Profile and paginated revisions; also accepts an IP, with namespace, tag, minor, top-edit, month/date-range and reviewer-only deleted-contribution filters |
 | `/user/{name}/email` | `users.email_user_view` | Wiki-mediated email (`user.send_email`) |
 | `/user/{name}` / `/user/{name}/talk` | `users.user_page_view` / `user_talk_view` | Redirect to the `User:`/`User talk:` page |
 | `/special/user-rights/` | `special_users.user_rights_view` | Load an account and change groups |
@@ -168,7 +168,7 @@ rather than the generic IP error.
 | `/special/checkuser/` | `checkuser.special_checkuser_view` | Superuser-only CheckUser lookups by account, IP or user agent with bounded event and aggregate tables and a retention note; every lookup writes `checkuser.lookup` (ADR 0063) |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
 | `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, bounded version history with per-version downloads, license/description metadata, rendered body, categories and download link; moderators can inspect a deleted file and restore it |
-| `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks and change-tag chips |
+| `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks, change-tag chips, and each row's main-slot size and signed parent delta |
 | `/edit/{title}` | `pages.edit_view` | Edit only the main slot with a summary, minor flag and comma-separated change tags; creates a missing page with a chosen content model (`markdown` default, `?model=` preselects), including `css`/`js`/`json` for `core.edit_content_model` holders |
 | `/properties/{title}` | `pages.properties_view` | Edit aliases, categories and infobox key/value rows; File pages also edit license, description, author and source |
 | `/move/{title}` | `pages.move_view` | Rename/swap a page, with an optional redirect; a File title calls `move_file()` so the file and description page move together |
@@ -199,6 +199,20 @@ rather than the generic IP error.
 
 Suppressed revisions are hidden from readers without `core.suppress_page`; deleted and
 suppressed pages follow the same read-permission rules as the REST API.
+
+History rows annotate each revision with its stored main-slot size and the signed
+difference from the parent revision; a first revision (no parent) is labelled `new`.
+Revision permalinks show the same pair. Both read `Content.size` through
+`apps.core.selectors.annotate_byte_change`, so a listing stays at one query.
+
+`/contributions/{username}` accepts `namespace`, `tag`, `hideminor`, `top`
+(current revision of each page), `month`/`year` and `start`/`end`, and applies
+the shared `apps.user.services.contributions` rules. `deleted=1` lists deleted
+contributions only and appears in the form only for callers holding the
+deleted-content review right; everyone else sees no deleted rows. A deleted
+page's row falls back to the newest released title binding, resolved once per
+page. `/special/page-info/` shows the page's unexpired watcher count (count only,
+read-gated). See [ADR 0070](../../arch/decisions/0070-watcher-counts-history-sizes-and-contribution-filters.md).
 
 The watchlist surfaces share `apps.user.services.watchlist`: the page toggle and the
 watched-pages forms pass a `days` count or an ISO `expiry` through
