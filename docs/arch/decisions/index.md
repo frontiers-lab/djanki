@@ -51,3 +51,4 @@ Each ADR follows the same structure: status, context, decision, consequences, re
 - [0042: Account renaming](0042-user-rename.md)
 - [0043: Nuke mass deletion](0043-nuke-mass-deletion.md)
 - [0044: Search namespace filtering and suggestions](0044-search-namespace-and-suggestions.md)
+- [0045: Action API protocol compatibility](0045-action-api-protocol-compatibility.md)

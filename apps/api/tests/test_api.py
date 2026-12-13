@@ -996,9 +996,11 @@ def test_mediawiki_search_filters_by_namespace(api_client):
     rows = filtered.data["query"]["search"]
     assert [row["pageid"] for row in rows] == [template]
     assert rows[0]["ns"] == 10
-    assert invalid.status_code == 400
+    assert invalid.status_code == 200
+    assert invalid.data["error"]["code"] == "badvalue"
     assert "srnamespace" in invalid.data["error"]["details"]
-    assert unknown.status_code == 400
+    assert unknown.status_code == 200
+    assert unknown.data["error"]["code"] == "badvalue"
     assert "srnamespace" in unknown.data["error"]["details"]
 
 
