@@ -29,7 +29,13 @@ lua`）嵌入 Lua。一次页面展开中的所有模块共用一个运行时。
 - `mw.ustring`（`len`、`sub`、`lower`、`upper`，按 Unicode 语义）
 - `mw.title.new`，含 `text`、`prefixedText`、`fullText`、`namespace`、`nsText`、
   `exists`、`id`、`isRedirect`、`getContent()`
-- `mw.site.siteName`、`mw.log`、`mw.logObject`
+- `mw.site.siteName`、`mw.site.stats`（`pages`、`articles`、`edits`、`files`、
+  `users`）、`mw.log` 与 `mw.logObject`
+- `mw.language`：`getContentLanguage()`、`new(code)`/`getLanguage(code)`、
+  `isRTL(code)`、`getDir(code)`、`formatNum(value, nocommafy)`、
+  `plural(n, ...)` 以及 `ucfirst`/`lcfirst`。语言对象以方法形式暴露相同操作。
+  内容语言为 `settings.LANGUAGE_CODE`；英语使用 `n == 1` 表示第一种复数形式，
+  `zh` 系语言对任何计数都使用第一种形式。
 
 模块返回值会作为 wikitext 再次解析，因此模块可以返回模板调用。
 
@@ -40,6 +46,34 @@ lua`）嵌入 Lua。一次页面展开中的所有模块共用一个运行时。
 
 模块是受信代码：沙箱用于约束 bug 而非恶意编辑者，因此只应把 Module 命名空间的编辑权
 授予可信用户。
+
+### 渲染预算
+
+每次页面展开还有一个墙钟截止时间，由模板嵌入、解析器函数和 Lua 模块调用共享。
+UTF-8 设置 `DJANKI_TEMPLATE_CPU_SECONDS`（默认 `2.0`；`0` 或更小禁用墙钟上限）
+从环境读取。Lua 调试钩子每 1000 条指令检查一次截止时间，并在捕获的 `pcall` 之后
+重新抛出，因此 `while true do end` 无法让请求一直挂起。超过墙钟或指令预算会记录
+一条警告，将整个展开渲染为空文本，并用 `Pages with script errors` 标记页面。
+
+`mw.site.stats` 每次页面展开用仅聚合查询计算一次。当追踪在修订写入期间计算时，
+计数是尽力而为的快照，包含该事务自己未提交的行；渲染路径会独立重新计算它们。
+
+`mw.html` 被有意不暴露。渲染器会转义所有非生成的标记，而原始 HTML 通道需要
+净化器、render-v2 契约和 Rust 对等；参见 ADR 0027。
+
+### 追踪分类
+
+`expand_templates_with_tracking()` 返回一个 `TemplateExpansion`，其中包含展开后的
+文本以及展开所隐含的追踪分类。`expand_templates()` 是纯文本包装器。模板循环和
+嵌套上限会添加 `Pages with template loops`；Lua 错误、缺失的 `lupa` 运行时和
+预算中止会添加 `Pages with script errors`。
+
+template 应用注册一个 properties 富化器，因此这些键会在每个新修订创建之前写入
+`properties.tracking_categories`。客户端输入无法设置该键，而 main 文本编辑会
+重新计算它，因此不再报错的页面会在下一次修订时失去追踪分类。这些键作为
+`CategoryBinding.is_tracking` 行合并到分类投影，并从普通分类页脚和
+`prop=categories` 输出中隐藏；参见
+[ADR 0027](../../arch/decisions/0027-scribunto-libraries-and-tracking-categories.md)。
 
 参见 [ADR 0025](../../arch/decisions/0025-template-modules-and-category-sort-keys.md)。
 

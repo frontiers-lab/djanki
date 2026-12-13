@@ -23,6 +23,8 @@
 | `ParagraphLock` | 锚定段落内容的独占段落编辑锁 |
 | `MergeProposal` | 自动生成、等待编辑审核的段落合并结果 |
 | `MergeProposalItem` | 提议中的单个段落变更及其审核决定 |
+| `ChangeTag` | 站点管理的标签定义：唯一 slug、显示名、描述、活跃标志 |
+| `RevisionTag` | 应用到一个修订的一个标签，含应用操作者和时间 |
 | `OutboxEvent` | 带版本化投递包络的事务性发件箱行 |
 
 每个修订始终恰好有两个槽位。未变更的槽位会复用先前的 `Content` 行，因此属性编辑不会重复文本，文本编辑也不会重复 properties JSON。
@@ -43,6 +45,7 @@
 | `services/locks.py` | `claim_paragraph_lock`, `release_paragraph_lock`, `active_paragraph_locks`, `locked_paragraph_conflicts` |
 | `services/proposals.py` | `submit_paragraph_edit`, `decide_merge_proposal`, `apply_merge_proposal`, `withdraw_merge_proposal` |
 | `services/patrol.py` | `patrol_revision`, `author_is_autopatrolled` —— 修订巡查 |
+| `services/tags.py` | `resolve_tags`, `define_change_tag`, `set_change_tag_active`, `apply_revision_tags`, `remove_revision_tags`, `seed_builtin_change_tags` —— 变更标签（ADR 0026） |
 | `services/parser.py` | `parse_wikitext`, `parse_markdown_facts`, `parse_cache`, `render_wikitext`, `WikitextParser` 协议 —— 解析器边界 |
 | `services/events.py` | `record_event`、载荷构建器 —— 事务性发件箱记录 |
 | `services/outbox.py` | `relay_outbox`, `resolve_sink`, `log_sink` —— 发件箱投递 |
@@ -54,6 +57,25 @@
 被隐藏的当前修订对普通读者不可见。所有会复用它内容的写入路径——`edit_page`、段落提交与应用、段落锁获取以及标题互换——都额外要求 `core.suppress_page`，否则编辑者可以把隐藏文本复制进新的可见修订。改变当前修订的隐藏状态会重新同步内容投影，搜索与界面消息因此停止提供隐藏文本，并在恢复后重新提供。
 
 `create_revision()` 会调用投影注册表（`projections.py`），因此标题以及所有已注册投影（分类、文件使用、模板、链接和搜索）都在同一个事务中从同一个 properties 对象派生。参见 [ADR 0011](../../arch/decisions/0011-projection-registry-and-parser-boundary.md)。删除页面会释放标题绑定和分类绑定；恢复会重新同步它们，如果标题已被占用则会以 `TitleConflict` 失败。生命周期钩子是 `common/hooks.py` 中的类型化 action 契约；它们在领域事务内按优先级同步运行，失败会回滚写入。`apps.special` 订阅规范化的 `operation` 事件以持久化统一操作日志。读取/渲染边界还暴露 `interface.text`、`render.html` 与 `search.query` 过滤点（ADR 0020）。
+
+## 变更标签
+
+`ChangeTag` 是站点管理的注册表（唯一 slug `name`、可选的
+`display_name`/`description`、`active` 以及定义操作者）。`RevisionTag`
+将一个标签应用到一个修订，具有 `(revision, tag)` 唯一约束和应用操作者快照。
+内置标签（`rollback`、`mw-undo`、`mw-manual-revert`、`mw-replace`、`mw-blank`）
+由迁移 `0012` 播种；反向迁移只移除这些名称，`manage.py seed_change_tags`
+重新运行同一个幂等辅助函数。
+
+`services/tags.py` 拥有写入路径。`resolve_tags(names, actor=...)` 校验注册表
+存在性以及（应用时）活跃状态和 `core.apply_change_tags` 权限，抛出
+`unknown_tag` / `inactive_tag`。`define_change_tag` 与 `set_change_tag_active`
+要求 `core.manage_change_tags`。页面创建/编辑/移动接受可选的 `tags`，并在与
+槽位相同的事务内写入 `RevisionTag` 行；无效标签会回滚整个修订。删除、恢复和
+保护变更不写修订，因此它们校验标签并把名称记录到操作日志的 `details.tags` 下；
+上传也是如此。`revision.created` 携带追加式 `tags` 数组。因此内置的
+`rollback`、撤销和手动回退实现无需第二次写入即可为其创建的修订打标签。带现有
+应用的标签删除被有意推迟（`RevisionTag.tag` 为 `PROTECT`）。
 
 ## 修订巡查
 
@@ -121,6 +143,7 @@ DJANKI_NAMESPACES = {
 
 - `rebuild_title_bindings [--check]` — 从当前修订重建标题投影。
 - `rebuild_link_bindings [--check]` — 从每个当前修订重建 `LinkBinding` 和 `ExternalLinkBinding` 行并报告漂移。
+- `seed_change_tags` — 幂等创建内置变更标签。同一辅助函数在迁移 `0012_change_tags` 中运行。
 - `gc_content [--check] [--batch-size N]` — 删除没有任何修订槽位引用的 `Content` 行，并报告回收的字节数。有引用的行永远不会被触碰（`RevisionSlot.content` 为 `on_delete=PROTECT`）。
 - `relay_outbox [--limit N] [--sink dotted.path]` — 将待处理的 `OutboxEvent` 行投递到 sink（默认 `DJANKI_OUTBOX_SINK`，会记录 JSON），标记为已投递，并记录失败以供重试。包络为 [events-v1](../../contracts/events-v1.md)；投递至少一次，并以事件 UUID 为键。
 
@@ -130,4 +153,4 @@ DJANKI_NAMESPACES = {
 uv run pytest apps/core/tests -q
 ```
 
-测试覆盖槽位不变量、内容去重、过期 `base_revid` 回滚、标题/别名及释放历史、移动/重定向/交换、删除/恢复、结构化保护与过期、被封禁的编辑者以及重建的幂等性。段落机制由 `test_paragraph_merge.py`（切分 + diff3）、`test_paragraph_locks.py`（锁生命周期）和 `test_merge_edits.py`（提交、审核、应用）覆盖。
+测试覆盖槽位不变量、内容去重、过期 `base_revid` 回滚、标题/别名及释放历史、移动/重定向/交换、删除/恢复、结构化保护与过期、被封禁的编辑者、重建的幂等性，以及变更标签（应用、权限拒绝、非活跃/未知回滚和操作日志详情）。段落机制由 `test_paragraph_merge.py`（切分 + diff3）、`test_paragraph_locks.py`（锁生命周期）和 `test_merge_edits.py`（提交、审核、应用）覆盖。

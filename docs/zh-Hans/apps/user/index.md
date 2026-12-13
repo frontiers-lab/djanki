@@ -11,6 +11,7 @@
 - `is_deleted`、`last_used_ip`
 - `is_currently_blocked` 属性
 - `BotCredential` 记录、哈希密码、过期/吊销状态及最后使用时间
+- `UserPreferences`（一对一）、`GroupGrant` 与 `ProtectionExpiryNotice` 记录
 
 封禁状态不存储在用户上。它位于仅追加的 `Block` 模型中，并通过
 `Block.active_for(user)` 推导。
@@ -71,9 +72,12 @@ OAuth2 访问令牌使用 RFC 7662 风格的 introspection。需同时配置
 | `core.Page` | `edit_page`, `move_page`, `protect_page`, `suppress_page`, `patrol_revision`, `autopatrol_revision` |
 | `file.File` | `upload_file`, `move_file`，外加 Django 内置的 `delete_file` |
 | `user.WikiUser` | `block_user`, `unblock_user`, `change_user_rights`, `send_email`, `bot` |
+| `core.ChangeTag` | `manage_change_tags`, `apply_change_tags` |
 
 Django 还会创建标准的 `add_*`、`change_*`、`delete_*`、`view_*` 权限。页面删除使用
-内置的 `core.delete_page`。
+内置的 `core.delete_page`。`core.ChangeTag` 拥有 `manage_change_tags`（定义/激活
+标签）和 `apply_change_tags`（为修订或操作打标签）；sysop 持有两者，而 `user`、
+`autoconfirmed` 和 `bot` 只持有应用权限。
 
 ## 用户组
 
@@ -81,11 +85,11 @@ Django 还会创建标准的 `add_*`、`change_*`、`delete_*`、`view_*` 权限
 
 | 用户组 | 权限 |
 | --- | --- |
-| `user` | 读取、编辑、移动 |
+| `user` | 读取、编辑、移动、apply_change_tags |
 | `autoconfirmed` | user + send_email、upload_file |
-| `sysop` | 读取、编辑、移动、删除、保护、巡查、自动巡查、导入、导出、封禁、解除封禁、change_user_rights |
+| `sysop` | 读取、编辑、移动、删除、保护、巡查、自动巡查、导入、导出、封禁、解除封禁、change_user_rights、manage_change_tags、apply_change_tags |
 | `interface-admin` | 读取、编辑、移动、edit_interface、edit_content_model |
-| `bot` | 读取、编辑、自动巡查、bot |
+| `bot` | 读取、编辑、自动巡查、apply_change_tags、bot |
 | `suppress` | 读取、suppress_page |
 | `bureaucrat` | 读取、change_user_rights |
 
@@ -133,7 +137,8 @@ uv run python manage.py seed_groups
 uv run pytest apps/user/tests -q
 ```
 
-测试覆盖用户组初始化/幂等性、封禁/解封、过期、自我封禁拒绝以及权限检查。
+测试覆盖用户组初始化/幂等性、封禁/解封、过期、自我封禁拒绝、权限检查，以及保护
+过期通知（soon/expired 窗口、收件人门控、去重、级联、禁用邮件和投递失败）。
 
 
 ## 监视列表
@@ -189,7 +194,10 @@ uv run pytest apps/user/tests -q
 `apps.user.services.tokens` 提供创建、吊销、轮换与批量吊销。自己的令牌无需额外权限，
 为他人创建需要 `user.change_user_rights`；明文密钥只在创建响应中出现一次。
 `ApiTokenAuthentication` 接受 `Authorization: Token <key>`，拒绝过期、已吊销和
-已删除用户的令牌。持有 `user.bot` 的用户可在偏好页自助创建/吊销 bot 密码。
+已删除用户的令牌。持有 `user.bot` 的用户可在偏好页或 `Special:BotPasswords` 创建
+bot 密码；创建需要 `user.bot`，而列出和撤销在该权限被移除后仍可用。为他人创建仍
+需要 `user.change_user_rights`。生成的密钥仅在直接 POST 响应中显示一次，并带
+`Cache-Control: no-store`。bot 密码有意在账户密码更改后继续有效。
 
 `user.AuthEvent` 是私有审计表（没有公开 API），`identifier_hash` 是节流键。
 登录失败在 15 分钟内达到 10 次即返回通用错误；重置请求对未知标识也会记录，每小时
@@ -241,6 +249,27 @@ uv run pytest apps/user/tests -q
 发送者地址已确认、接收者未退出）以及 `email_available`。默认使用控制台后端；生产在
 设置 `DJANKI_EMAIL_HOST` 后使用 SMTP。测试使用 locmem 后端。
 
+## 保护过期通知
+
+`user.ProtectionExpiryNotice` 为每个 `(protection, kind, expires_at, user)`
+记录一次成功通知。`kind` 为 `soon` 或 `expired`；`expires_at` 在发送时快照
+保护过期时间，因此更改日期会产生新通知；`sent_at` 记录投递。两个外键都会级联。
+
+`apps.user.services.protection_notifications.notify_protection_expiry()` 扫描
+非空 `PageProtection.expires_at` 行，并将其分类为 `expired`
+（`expires_at <= now`）或 `soon`（`now < expires_at <= now + warning_days`）。
+它跳过软删除或已隐藏页面（包括已隐藏的当前修订）和 `open` 级别。收件人是
+保护者（`set_by`）加上页面的监视者；每个人都必须活跃、未删除、拥有已确认地址，
+且未设置 `UserPreferences.email_allow=False`（缺失行表示允许）。邮件不可用时，
+每个候选人都计为跳过。投递失败会被记录并计为失败，且不写去重行，因此后续运行
+会重试。
+
+`manage.py notify_protection_expiry [--days N]` 是 cron 入口点，并打印
+`sent=… skipped=… failed=…`。`DJANKI_PROTECTION_EXPIRY_WARNING_DAYS`（默认 7）
+设置警告窗口，也驱动保护日志的 `soon` 筛选。消息通过 `DJANKI_SITE_URL` 链接到
+页面和 `/special/protection-log/`。`send_protection_expiry_email()` 格式化一条
+消息；清扫拥有资格判断和去重。
+
 ## 浏览器路由
 
 | 路由 | 行为 |
@@ -256,6 +285,7 @@ uv run pytest apps/user/tests -q
 | `GET /special/group-rights/` | 组 × 权限矩阵 |
 | `GET/POST /special/block/` | 放置封禁（`user.block_user`） |
 | `GET/POST /special/unblock/` | 解除封禁（`user.unblock_user`） |
+| `GET/POST /special/bot-passwords/` | 仅限所有者的机器人密码管理；创建需要 `user.bot`，列出/撤销不需要 |
 
 ## API
 
