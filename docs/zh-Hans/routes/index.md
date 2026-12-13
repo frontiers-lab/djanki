@@ -136,7 +136,8 @@ render-v1/markdown-v1 契约渲染，包括链接图片的 `<img>` 渲染和
 History API 导航期间替换内容区域（ADR 0017）。没有路由是仅片段的，
 也没有任何东西要求 JavaScript。
 
-界面通过 Django 的 `gettext` 目录（`en`、`zh-hans`）翻译。
+界面通过 Django 的 `gettext` 目录（`en`、`zh-hans`、`zh-hant`）翻译。区域中文代码
+（`zh-cn`、`zh-tw` 等）会启用对应字形目录，同时保留区域代码用于渲染期的字词转换。
 `/i18n/setlang/` 由页脚语言切换、登录卡片和“偏好设置”中的语言字段使用；
 偏好保存在 `UserPreferences.language`，页脚切换则通过 session/cookie 覆盖匿名读者。
 设计令牌、组件理由和断点记录在

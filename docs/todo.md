@@ -88,8 +88,9 @@ the small follow-ups that remain unscheduled. Development guides are in
   revisions and rebuildable with `rebuild_template_bindings`.
 - Synchronous, named extension hooks and a unified operation log with target/time
   filters at `/api/v1/operations/`.
-- English/Simplified Chinese locale negotiation and a gettext catalog workflow,
-  with translated operation-history labels and API messages.
+- English/Simplified/Traditional Chinese variant negotiation and a gettext catalog
+  workflow, including render-time `-{...}-` conversion, regional Chinese options, and
+  translated operation-history labels and API messages.
 - Revision-synchronized current-page search with a rebuild/check command and
   paginated read-permission-aware query endpoint.
 - Storage-backed file uploads and downloads with immutable file revision metadata,

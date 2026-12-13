@@ -148,7 +148,9 @@ receives the same page template with a fragment base, so `djanki.js` can swap th
 content region during History API navigation (ADR 0017). No route is fragment-only,
 and nothing requires JavaScript.
 
-The interface is translated through Django's `gettext` catalogs (`en`, `zh-hans`).
+The interface is translated through Django's `gettext` catalogs (`en`, `zh-hans`,
+`zh-hant`). Regional Chinese codes (`zh-cn`, `zh-tw`, ...) activate a script catalog
+while keeping the regional code for render-time content conversion.
 `/i18n/setlang/` is reached by the footer language switch, the sign-in card and the
 language field in Preferences; the preference is stored on `UserPreferences.language`
 and the footer switch sets the session/cookie for anonymous readers. Design tokens,
