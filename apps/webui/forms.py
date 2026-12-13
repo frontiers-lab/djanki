@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, cast
 
 from django import forms
@@ -9,6 +10,7 @@ from django.conf import settings
 from django.utils import timezone
 from apps.interface.services.messages import ui_lazy as _
 from apps.core.namespaces import namespace_registry
+from apps.template.services.templatedata import PARAM_TYPE_SET
 from apps.user.services.accounts import MIN_PASSWORD_LENGTH
 from apps.user.services.rights import assignable_group_options
 
@@ -245,6 +247,120 @@ class PropertiesForm(forms.Form):
             cleaned["aliases"] = self._text_rows("alias", "remove_alias")
             cleaned["categories"] = self._category_entries()
             cleaned["infobox"] = self._infobox_rows()
+        except forms.ValidationError as exc:
+            self.add_error(None, exc)
+        return cleaned
+
+
+class TemplateDataForm(forms.Form):
+    """Validate the structured TemplateData editor's description and parameter rows.
+
+    Parameter rows are repeated inputs because the number of parameters is
+    unbounded. Removed rows carry a ``remove_param`` checkbox whose value is the
+    row index; required parameters carry a ``param_required`` checkbox with the
+    same index.
+    """
+
+    base_revid = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+    description = forms.CharField(
+        label=_("Template description"),
+        required=False,
+        max_length=2000,
+        widget=forms.Textarea(attrs={"class": "textarea", "rows": 3}),
+    )
+    minor = forms.BooleanField(
+        label=_("This is a minor edit"),
+        required=False,
+        widget=forms.CheckboxInput(),
+    )
+    comment = forms.CharField(
+        label=_("Edit summary"),
+        required=False,
+        max_length=255,
+        widget=forms.TextInput(
+            attrs={
+                "class": "input",
+                "placeholder": _("What did you change?"),
+                "maxlength": 500,
+            }
+        ),
+    )
+
+    def _posted_list(self, name: str) -> list[str]:
+        """Return every submitted value for a repeated input."""
+        getlist = getattr(self.data, "getlist", None)
+        if getlist is None:
+            value = self.data.get(name)
+            return [value] if value else []
+        return list(getlist(name))
+
+    def _parameter_rows(self) -> list[dict[str, Any]]:
+        """Collect the submitted parameter rows into validated row dictionaries."""
+        values = {
+            field: self._posted_list(f"param_{field}")
+            for field in (
+                "name",
+                "label",
+                "description",
+                "type",
+                "default",
+                "example",
+                "aliases",
+            )
+        }
+        removed = set(self._posted_list("remove_param"))
+        required = set(self._posted_list("param_required"))
+        rows: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for index, raw_name in enumerate(values["name"]):
+            if str(index) in removed:
+                continue
+
+            def value(field: str) -> str:
+                """Return the submitted value for one field at ``index``."""
+                field_values = values[field]
+                return field_values[index] if index < len(field_values) else ""
+
+            raw_type = value("type").strip()
+            aliases = [
+                alias.strip() for alias in re.split(r"[,\n]", value("aliases")) if alias.strip()
+            ]
+            row: dict[str, Any] = {
+                "name": raw_name.strip(),
+                "label": value("label").strip(),
+                "description": value("description").strip(),
+                "type": raw_type or "unknown",
+                "default": value("default").strip(),
+                "example": value("example").strip(),
+                "aliases": aliases,
+                "required": str(index) in required,
+            }
+            if not any(
+                row[field]
+                for field in ("name", "label", "description", "default", "example", "aliases")
+            ):
+                # A wholly blank row is the editor's add-row placeholder.
+                continue
+            if not row["name"]:
+                raise forms.ValidationError(_("Every TemplateData parameter needs a name."))
+            if row["name"] in seen:
+                raise forms.ValidationError(
+                    _("TemplateData parameter names must be unique: %(name)s")
+                    % {"name": row["name"]}
+                )
+            if row["type"] not in PARAM_TYPE_SET:
+                raise forms.ValidationError(
+                    _("Unknown TemplateData parameter type: %(type)s") % {"type": row["type"]}
+                )
+            seen.add(row["name"])
+            rows.append(row)
+        return rows
+
+    def clean(self):
+        """Collect parameter rows for the view that writes the block."""
+        cleaned = super().clean() or {}
+        try:
+            cleaned["parameter_rows"] = self._parameter_rows()
         except forms.ValidationError as exc:
             self.add_error(None, exc)
         return cleaned

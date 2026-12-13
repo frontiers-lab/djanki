@@ -59,6 +59,9 @@
         {% if can_edit %}
           <a class="action-menu__item" href="{{ properties_url }}">{% icon "tag" %}{% ui "Properties" %}</a>
         {% endif %}
+        {% if can_edit and is_template_page %}
+          <a class="action-menu__item" href="{{ templatedata_url }}">{% icon "info" %}{% ui "TemplateData" %}</a>
+        {% endif %}
         {% if can_move %}
           <a class="action-menu__item" href="{{ move_url }}">{% icon "arrow-right" %}{% ui "Move" %}</a>
         {% endif %}
@@ -129,6 +132,63 @@
             </li>
           {% endfor %}
         </ul>
+      </section>
+    {% endif %}
+
+    {% if is_template_page %}
+      <section class="section" id="templatedata">
+        <h2 class="section__title">{% ui "TemplateData" %}</h2>
+        {% if templatedata_error %}
+          <div class="notice notice--danger" role="alert">
+            <span class="notice__icon" aria-hidden="true">{% icon "x-circle" %}</span>
+            <span class="notice__text">
+              <span class="notice__title">{% ui "The TemplateData block is invalid" %}</span>
+              {{ templatedata_error }}
+            </span>
+          </div>
+        {% elif templatedata %}
+          {% if templatedata_description %}
+            <p class="section__lede">{{ templatedata_description }}</p>
+          {% endif %}
+          {% if templatedata_params %}
+            <div class="table-wrap">
+              <table class="table table--responsive">
+                <thead>
+                  <tr>
+                    <th scope="col">{% ui "Parameter" %}</th>
+                    <th scope="col">{% ui "Type" %}</th>
+                    <th scope="col">{% ui "Required" %}</th>
+                    <th scope="col">{% ui "Description" %}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for param in templatedata_params %}
+                    <tr>
+                      <th scope="row">
+                        {% if param.label %}<span class="table__primary">{{ param.label }}</span>{% endif %}
+                        <code>{{ param.name }}</code>
+                        {% if param.aliases %}<span class="faint">{% ui "Aliases: %(aliases)s" aliases=param.aliases|join:", " %}</span>{% endif %}
+                      </th>
+                      <td>{{ param.type }}</td>
+                      <td>{% if param.required %}{% ui "Yes" %}{% else %}{% ui "No" %}{% endif %}</td>
+                      <td>
+                        {{ param.description }}
+                        {% if param.default %}<span class="faint">{% ui "Default: %(default)s" default=param.default %}</span>{% endif %}
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <p class="faint">{% ui "No parameters are documented yet." %}</p>
+          {% endif %}
+        {% else %}
+          <p class="faint">{% ui "This template has no TemplateData yet." %}</p>
+        {% endif %}
+        {% if can_edit %}
+          <p><a class="button button--small" href="{{ templatedata_url }}">{% icon "edit" %}{% ui "Edit TemplateData" %}</a></p>
+        {% endif %}
       </section>
     {% endif %}
   </div>

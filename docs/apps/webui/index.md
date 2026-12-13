@@ -270,6 +270,27 @@ region alone (ADR 0017).
 The full design rationale — tokens, breakpoints, and why each component exists — is in
 [design/index.md](design/index.md).
 
+## TemplateData
+
+Template-namespace pages get two TemplateData surfaces (ADR 0052):
+
+- The reading view renders a read-only section with the description and a
+  responsive parameter table (name, label, type, required, default, aliases).
+  The raw JSON block is stripped before rendering, so it never appears as page
+  text, is never expanded as wikitext and does not reach the transclusion or
+  tracking-category paths. A malformed block shows a validation notice instead
+  of crashing the page.
+- `/templatedata/{title}` (route `wiki-templatedata`, linked from the page action
+  menu) is a structured editor with a description field and repeated parameter
+  rows (name, label, type, aliases, description, default, example, required) plus
+  add/remove controls. It posts through `TemplateDataForm` and
+  `set_templatedata()`, so CSRF, edit permission, protection and the
+  `base_revid` conflict check behave like the content editor. A stale revision
+  re-renders with a 409 conflict notice; unsupported keys already in the block
+  (`format`, `maps`, `suggestedvalues`, future keys) are preserved on save.
+- Template insertion in the content editor does not yet read this parameter
+  metadata; that remains a follow-up.
+
 ## Interfaces
 
 - Consumes: `resolve_title`, `resolve_revision`, `get_revision_state`, `page_history`,

@@ -42,6 +42,7 @@ from .revisions import (
     RevisionSuppressView,
 )
 from .tags import TagDetailView, TagListCreateView, TagRevisionsView
+from .templatedata import TemplateDataView
 from .titles import TitleBindingsView, TitleResolveView
 from .tokens import TokenListCreateView, TokenRevokeView, TokenRotateView
 from .user_rights import (
@@ -110,6 +111,7 @@ __all__ = [
     "TagDetailView",
     "TagListCreateView",
     "TagRevisionsView",
+    "TemplateDataView",
     "TitleBindingsView",
     "TitleResolveView",
     "TokenListCreateView",

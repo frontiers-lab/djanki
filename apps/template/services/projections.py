@@ -18,6 +18,7 @@ from apps.core.services.parser import parse_markdown_facts, parse_wikitext
 from apps.core.services.revisions import get_revision_state
 from apps.core.services.titles import resolve_title
 from apps.template.models import TemplateBinding
+from apps.template.services.templatedata import strip_templatedata
 from apps.template.services.transclusion import (
     expand_templates_with_tracking,
     module_targets,
@@ -53,7 +54,7 @@ def enrich_tracking_categories(
     context_title = f"{prefix}:{primary}" if prefix else primary
     try:
         result = expand_templates_with_tracking(
-            main_text,
+            strip_templatedata(main_text),
             user=author,
             context_title=context_title,
         )
@@ -71,10 +72,11 @@ def enrich_tracking_categories(
 def _resolved_templates(revision: Revision) -> dict[int, tuple[str, str]]:
     """Resolve distinct template and module targets in a revision to their pages."""
     main = get_revision_state(revision)[SlotRole.MAIN]
+    text = strip_templatedata(main.text)
     if main.content_model == ContentModel.MARKDOWN:
-        targets = parse_markdown_facts(main.text).template_targets
+        targets = parse_markdown_facts(text).template_targets
     else:
-        targets = parse_wikitext(main.text).template_targets
+        targets = parse_wikitext(text).template_targets
     desired: dict[int, tuple[str, str]] = {}
     for raw_title in targets:
         try:
@@ -85,7 +87,7 @@ def _resolved_templates(revision: Revision) -> dict[int, tuple[str, str]]:
             resolution.requested.key,
             resolution.canonical_binding.display_title,
         )
-    for module_name in module_targets(main.text):
+    for module_name in module_targets(text):
         try:
             resolution = resolve_title(module_name, MODULE)
         except (InvalidTitle, PageNotFound, RedirectLoop):

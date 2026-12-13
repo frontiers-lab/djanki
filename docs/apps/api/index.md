@@ -453,6 +453,29 @@ hidden without the delete/suppress review rights, and `content` is returned unde
 the classic `"*"` key. Unknown props or rvprops are a `400` instead of being
 ignored.
 
+## TemplateData
+
+TemplateData (ADR 0052) is exposed under the template lookup, without the
+`Template:` prefix:
+
+- `GET /api/v1/templates/{lookup}/templatedata` returns
+  `{"title", "page_id", "base_revid", "templatedata": {...}}`, where
+  `templatedata` is the parsed and validated JSON block. A template without a
+  block is `404 templatedata_not_found`; a malformed block is
+  `400 invalid_templatedata`.
+- `PUT` or `POST` the same URL replaces the block and creates an ordinary
+  revision. `base_revid` is mandatory and a stale value is `409 edit_conflict`.
+  The body may nest the structure under `templatedata` or flatten it into
+  `description`, `params`, `paramOrder`, `format` and `maps`; sending both forms
+  is a validation error. Optional `comment` and `minor` map to the revision.
+- `GET` requires `core.read`; writes go through `edit_page()`, so the page's
+  edit permission, protection and Template-namespace rule apply. Errors use the
+  standard `{"error": {"code", "message", "details"}}` envelope.
+
+Lookups may contain slashes (for example `Infobox/row`). The supported schema
+subset is documented in `docs/apps/template/index.md`; unknown keys round-trip
+unchanged.
+
 ## Tests
 
 ```bash

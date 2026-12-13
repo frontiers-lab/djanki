@@ -1,0 +1,198 @@
+{% extends base_template|default:"webui/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Editing TemplateData of %(title)s" title=title %} — Djanki{% endblock %}
+
+{% block content %}
+<div class="page-column">
+  <header class="doc-head">
+    <p class="faint"><a href="{% url 'wiki-page' title=title %}">{{ title }}</a></p>
+    <h1 class="doc-title">{% ui "Editing TemplateData of %(title)s" title=title %}</h1>
+  </header>
+
+  <nav class="editor-tabs" aria-label="{% ui 'Editor sections' %}">
+    <a class="editor-tabs__link" href="{% url 'wiki-edit' title=title %}">{% icon "edit" %}{% ui "Content" %}</a>
+    <a class="editor-tabs__link" href="{% url 'wiki-properties' title=title %}">{% icon "tag" %}{% ui "Properties" %}</a>
+    <a class="editor-tabs__link" href="{% url 'wiki-templatedata' title=title %}" aria-current="page">{% icon "info" %}{% ui "TemplateData" %}</a>
+  </nav>
+
+  {% if parse_error %}
+    <div class="notice notice--danger" role="alert">
+      <span class="notice__icon" aria-hidden="true">{% icon "x-circle" %}</span>
+      <span class="notice__text">
+        <span class="notice__title">{% ui "The existing TemplateData could not be read" %}</span>
+        {{ parse_error }}
+      </span>
+    </div>
+  {% endif %}
+
+  {% if form.non_field_errors %}
+    <div class="notice notice--danger" role="alert">
+      <span class="notice__icon" aria-hidden="true">{% icon "x-circle" %}</span>
+      <span class="notice__text">
+        <span class="notice__title">{% ui "Your changes were not saved" %}</span>
+        {{ form.non_field_errors }}
+      </span>
+    </div>
+  {% endif %}
+
+  <form class="form" method="post">
+    {% csrf_token %}
+    {{ form.base_revid }}
+
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">{% ui "Template documentation" %}</h2>
+      </div>
+      <div class="card__body">
+        <div class="field">
+          {{ form.description.label_tag }}
+          {{ form.description }}
+          {{ form.description.errors }}
+          <p class="field__hint">{% ui "Shown above the parameter table on the template page and in template insertion tools." %}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">{% ui "Parameters" %}</h2>
+      </div>
+      <div class="card__body">
+        <p class="field__hint">{% ui "Each row documents one template parameter. Aliases are comma-separated. Row order becomes paramOrder." %}</p>
+        <div class="property-rows" data-property-rows="templatedata">
+          {% for row in parameter_rows %}
+            <div class="property-row property-row--stacked{% if row.removed %} is-removed{% endif %}">
+              <div class="form-grid property-row__fields">
+                <div class="field">
+                  <label for="param-name-{{ forloop.counter0 }}">{% ui "Name" %}</label>
+                  <input class="input" id="param-name-{{ forloop.counter0 }}" type="text" name="param_name" value="{{ row.name }}" placeholder="{% ui 'For example: title' %}">
+                </div>
+                <div class="field">
+                  <label for="param-label-{{ forloop.counter0 }}">{% ui "Label" %}</label>
+                  <input class="input" id="param-label-{{ forloop.counter0 }}" type="text" name="param_label" value="{{ row.label }}">
+                </div>
+                <div class="field">
+                  <label for="param-type-{{ forloop.counter0 }}">{% ui "Type" %}</label>
+                  <select class="input" id="param-type-{{ forloop.counter0 }}" name="param_type">
+                    {% for param_type in param_types %}
+                      <option value="{{ param_type }}"{% if param_type == row.type %} selected{% endif %}>{{ param_type }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="param-aliases-{{ forloop.counter0 }}">{% ui "Aliases" %}</label>
+                  <input class="input" id="param-aliases-{{ forloop.counter0 }}" type="text" name="param_aliases" value="{{ row.aliases }}" placeholder="{% ui 'Comma-separated names' %}">
+                </div>
+                <div class="field field--wide">
+                  <label for="param-description-{{ forloop.counter0 }}">{% ui "Description" %}</label>
+                  <textarea class="textarea" id="param-description-{{ forloop.counter0 }}" name="param_description" rows="2">{{ row.description }}</textarea>
+                </div>
+                <div class="field">
+                  <label for="param-default-{{ forloop.counter0 }}">{% ui "Default" %}</label>
+                  <input class="input" id="param-default-{{ forloop.counter0 }}" type="text" name="param_default" value="{{ row.default }}">
+                </div>
+                <div class="field">
+                  <label for="param-example-{{ forloop.counter0 }}">{% ui "Example" %}</label>
+                  <input class="input" id="param-example-{{ forloop.counter0 }}" type="text" name="param_example" value="{{ row.example }}">
+                </div>
+                <div class="field field--checkbox">
+                  <label>
+                    <input type="checkbox" name="param_required" value="{{ forloop.counter0 }}"{% if row.required %} checked{% endif %}>
+                    {% ui "Required" %}
+                  </label>
+                </div>
+              </div>
+              <span class="property-row__remove">
+                <input type="checkbox" name="remove_param" value="{{ forloop.counter0 }}"{% if row.removed %} checked{% endif %}>
+                <button class="button button--small button--quiet" type="button" data-remove-row
+                  data-remove-label="{% ui 'Remove' %}" data-undo-label="{% ui 'Restore' %}">{% if row.removed %}{% ui "Restore" %}{% else %}{% ui "Remove" %}{% endif %}</button>
+              </span>
+            </div>
+          {% endfor %}
+        </div>
+        <p><button type="button" class="button button--small" data-add-property-row="templatedata">{% icon "plus" %}{% ui "Add parameter" %}</button></p>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">{% ui "Publish" %}</h2>
+      </div>
+      <div class="card__body">
+        <div class="field">
+          {{ form.comment.label_tag }}
+          {{ form.comment }}
+          {{ form.comment.errors }}
+          <p class="field__hint">{% ui "One line, shown in the history and in recent changes." %}</p>
+        </div>
+        <div class="field field--checkbox">
+          <label>
+            {{ form.minor }}
+            {% ui "This is a minor edit" %}
+          </label>
+          {{ form.minor.errors }}
+        </div>
+        <div class="form-actions">
+          <button class="button button--primary" type="submit">{% ui "Save TemplateData" %}</button>
+          <a class="button button--quiet" href="{% url 'wiki-page' title=title %}">{% ui "Cancel" %}</a>
+          <span class="form-actions__spacer"></span>
+          {% if form.base_revid.value %}
+            <span class="faint">{% ui "Editing revision %(rev)s" rev=form.base_revid.value %}</span>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+    <template data-property-template="templatedata">
+      <div class="property-row property-row--stacked">
+        <div class="form-grid property-row__fields">
+          <div class="field">
+            <label>{% ui "Name" %}</label>
+            <input class="input" type="text" name="param_name" value="" placeholder="{% ui 'For example: title' %}">
+          </div>
+          <div class="field">
+            <label>{% ui "Label" %}</label>
+            <input class="input" type="text" name="param_label" value="">
+          </div>
+          <div class="field">
+            <label>{% ui "Type" %}</label>
+            <select class="input" name="param_type">
+              {% for param_type in param_types %}
+                <option value="{{ param_type }}">{{ param_type }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label>{% ui "Aliases" %}</label>
+            <input class="input" type="text" name="param_aliases" value="" placeholder="{% ui 'Comma-separated names' %}">
+          </div>
+          <div class="field field--wide">
+            <label>{% ui "Description" %}</label>
+            <textarea class="textarea" name="param_description" rows="2"></textarea>
+          </div>
+          <div class="field">
+            <label>{% ui "Default" %}</label>
+            <input class="input" type="text" name="param_default" value="">
+          </div>
+          <div class="field">
+            <label>{% ui "Example" %}</label>
+            <input class="input" type="text" name="param_example" value="">
+          </div>
+          <div class="field field--checkbox">
+            <label>
+              <input type="checkbox" name="param_required" value="">
+              {% ui "Required" %}
+            </label>
+          </div>
+        </div>
+        <span class="property-row__remove">
+          <input type="checkbox" name="remove_param" value="">
+          <button class="button button--small button--quiet" type="button" data-remove-row
+            data-remove-label="{% ui 'Remove' %}" data-undo-label="{% ui 'Restore' %}">{% ui "Remove" %}</button>
+        </span>
+      </div>
+    </template>
+  </form>
+</div>
+{% endblock %}

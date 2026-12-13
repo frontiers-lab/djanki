@@ -2621,6 +2621,15 @@
     flex: 0 1 14rem;
   }
 
+  .property-row--stacked {
+    align-items: flex-start;
+  }
+
+  .property-row__fields {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
   .property-row.is-removed {
     opacity: 0.45;
   }

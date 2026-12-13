@@ -7,17 +7,32 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.utils import timezone
 
+from apps.core.constants import SlotRole
+from apps.core.exceptions import EditConflict, PermissionDenied
 from apps.core.models.protection import PageProtection
 from apps.core.permissions import can
 from apps.core.services.pages import create_page, edit_page
 from apps.core.services.protection import protect_page
 from apps.core.services.parser import render_wikitext
+from apps.core.services.revisions import get_revision_state
 from apps.template.models import TemplateBinding
 from apps.template.services.projections import rebuild_template_bindings
+from apps.template.services.templatedata import (
+    InvalidTemplateData,
+    find_templatedata_block,
+    format_templatedata_block,
+    parse_templatedata,
+    replace_templatedata,
+    set_templatedata,
+    strip_templatedata,
+    summarize_templatedata,
+    validate_templatedata,
+)
 from apps.template.services.transclusion import (
     expand_templates,
     expand_templates_with_tracking,
 )
+from tests.factories import make_user
 
 pytestmark = pytest.mark.django_db
 
@@ -886,3 +901,255 @@ def test_expansion_limit_preserves_partial_text(user):
     assert over.text == ("T" * 200) + "{{Simple T}}"
     assert within.tracking_categories == ()
     assert over.tracking_categories == ()
+
+
+# --- TemplateData (ADR 0052) ------------------------------------------------
+
+SAMPLE_TEMPLATEDATA = {
+    "description": "An infobox template",
+    "params": {
+        "title": {
+            "label": "Title",
+            "description": "The displayed title",
+            "type": "string",
+            "required": True,
+            "default": "Untitled",
+            "example": "Example",
+            "aliases": ["name", "heading"],
+            "suggestedvalues": ["Alpha", "Beta"],
+        },
+        "count": {"label": "Count", "type": "number"},
+    },
+    "paramOrder": ["count", "title"],
+    "format": "block",
+    "maps": {"infobox": {"name": "Infobox", "params": {"title": "title"}}},
+}
+
+
+def test_parse_templatedata_ignores_surrounding_wikitext(user):
+    """The block is found inside ordinary template markup and validated."""
+    text = "Intro {{warning}}\n" + format_templatedata_block(SAMPLE_TEMPLATEDATA) + "\nOutro\n"
+
+    parsed = parse_templatedata(text)
+
+    assert parsed == SAMPLE_TEMPLATEDATA
+    block = find_templatedata_block(text)
+    assert block is not None
+    assert text[block.start : block.end].startswith("<templatedata>")
+    assert text[block.start : block.end].endswith("</templatedata>")
+
+
+def test_parse_templatedata_returns_none_when_absent():
+    """A page without a block is not an error."""
+    assert parse_templatedata("Just {{{1}}} and {{#if:1|yes}}") is None
+    assert find_templatedata_block("Just text") is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<templatedata>{ not json }</templatedata>",
+        "<templatedata></templatedata>",
+        "<templatedata>[]</templatedata>",
+        "<templatedata>{}</templatedata",
+    ],
+)
+def test_parse_templatedata_rejects_malformed_blocks(text):
+    """Malformed JSON, empty blocks, non-objects and unterminated tags all fail."""
+    with pytest.raises(InvalidTemplateData):
+        parse_templatedata(text)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"params": []},
+        {"params": {"title": {"type": "not-a-type"}}},
+        {"params": {"title": {"required": "yes"}}},
+        {"params": {"title": {"aliases": [1]}}},
+        {"paramOrder": "title"},
+        {"format": "grid"},
+        {"maps": []},
+        {"description": 3},
+    ],
+)
+def test_validate_templatedata_rejects_out_of_schema_values(data):
+    """The documented subset is type checked while unknown keys are tolerated."""
+    with pytest.raises(InvalidTemplateData):
+        validate_templatedata(data)
+
+
+def test_validate_templatedata_preserves_unknown_keys():
+    """Keys outside the documented subset survive validation unchanged."""
+    data = {
+        "description": "Doc",
+        "params": {"title": {"label": "Title", "future": {"nested": True}}},
+        "futureTopLevel": [1, 2],
+    }
+
+    assert validate_templatedata(data) == data
+
+
+def test_replace_templatedata_preserves_text_outside_the_block():
+    """Everything before and after the JSON span is left byte-for-byte intact."""
+    original = "Leading {{tag}}\n" + format_templatedata_block({"params": {}}) + "\nTrailing  \n"
+    updated = replace_templatedata(original, SAMPLE_TEMPLATEDATA)
+
+    assert updated.startswith("Leading {{tag}}\n<templatedata>")
+    assert updated.endswith("</templatedata>\nTrailing  \n")
+    assert parse_templatedata(updated) == SAMPLE_TEMPLATEDATA
+
+
+def test_replace_templatedata_appends_when_absent():
+    """A page without a block gains one after a blank line."""
+    updated = replace_templatedata("Documentation only", {"description": "Doc", "params": {}})
+
+    assert updated.startswith("Documentation only\n\n<templatedata>")
+    assert parse_templatedata(updated) == {"description": "Doc", "params": {}}
+    assert replace_templatedata("", {"params": {}}).startswith("<templatedata>")
+
+
+def test_strip_templatedata_is_inert_and_handles_unterminated_blocks():
+    """Rendering never sees the block, and an unclosed tag removes its JSON."""
+    complete = "A<templatedata>{}</templatedata>B"
+    assert strip_templatedata(complete) == "AB"
+    assert strip_templatedata("A<templatedata>{bad json}") == "A"
+
+
+def test_summarize_templatedata_orders_params_and_keeps_aliases():
+    """paramOrder drives the summary followed by any undocumented order tail."""
+    data = {
+        "description": "Doc",
+        "params": {
+            "second": {"label": "Second"},
+            "first": {"label": "First", "aliases": ["uno"]},
+        },
+        "paramOrder": ["first"],
+    }
+
+    summary = summarize_templatedata(data)
+
+    assert summary["description"] == "Doc"
+    assert [row["name"] for row in summary["params"]] == ["first", "second"]
+    assert summary["params"][0]["aliases"] == ["uno"]
+
+
+def test_set_templatedata_creates_revision_and_preserves_surrounding_text(user):
+    """Updating the block creates an ordinary revision with a clean diff elsewhere."""
+    page = create_page(
+        title="Card",
+        namespace=10,
+        main_content='Intro\n<templatedata>{"params": {}}</templatedata>\nOutro',
+        author=user,
+        content_model="wikitext",
+    ).value
+    base_revid = page.current_revision_id
+    assert base_revid is not None
+
+    revision = set_templatedata(
+        page_id=page.pk,
+        author=user,
+        base_revid=base_revid,
+        data=SAMPLE_TEMPLATEDATA,
+        comment="Document parameters",
+    )
+
+    page.refresh_from_db()
+    assert revision.pk == page.current_revision_id
+    assert revision.page_rev_number == 2
+    current = page.current_revision
+    assert current is not None
+    state = get_revision_state(current)
+    text = state[SlotRole.MAIN].text
+    assert text.startswith("Intro\n<templatedata>")
+    assert text.endswith("</templatedata>\nOutro")
+    assert parse_templatedata(text) == SAMPLE_TEMPLATEDATA
+    assert revision.comment == "Document parameters"
+
+
+def test_set_templatedata_requires_template_namespace(user):
+    """Main-namespace pages cannot store TemplateData."""
+    page = create_page(title="Not a template", main_content="Body", author=user).value
+    base_revid = page.current_revision_id
+    assert base_revid is not None
+
+    with pytest.raises(InvalidTemplateData):
+        set_templatedata(
+            page_id=page.pk,
+            author=user,
+            base_revid=base_revid,
+            data={"params": {}},
+        )
+
+
+def test_set_templatedata_requires_edit_permission(user):
+    """A user without edit rights cannot rewrite TemplateData."""
+    page = create_page(
+        title="Protected card",
+        namespace=10,
+        main_content='<templatedata>{"params": {}}</templatedata>',
+        author=user,
+    ).value
+    base_revid = page.current_revision_id
+    assert base_revid is not None
+    reader = make_user(username="td-reader")
+
+    with pytest.raises(PermissionDenied):
+        set_templatedata(
+            page_id=page.pk,
+            author=reader,
+            base_revid=base_revid,
+            data={"params": {}},
+        )
+
+
+def test_set_templatedata_rejects_stale_base_revid(user):
+    """The service inherits the page edit service's optimistic concurrency check."""
+    page = create_page(
+        title="Stale card",
+        namespace=10,
+        main_content='<templatedata>{"params": {}}</templatedata>',
+        author=user,
+    ).value
+    base_revid = page.current_revision_id
+    assert base_revid is not None
+    edit_page(
+        page_id=page.pk,
+        author=user,
+        base_revid=base_revid,
+        main="Body only",
+    )
+
+    with pytest.raises(EditConflict):
+        set_templatedata(
+            page_id=page.pk,
+            author=user,
+            base_revid=base_revid,
+            data={"params": {}},
+        )
+
+
+def test_templatedata_is_never_executed_as_template_code(user):
+    """JSON descriptions and defaults are inert, even when they contain braces."""
+    create_page(title="Boom", main_content="EXECUTED", author=user)
+    page = create_page(
+        title="Safe card",
+        namespace=10,
+        main_content=(
+            '<templatedata>{"description":"{{Boom}}","params":'
+            '{"title":{"default":"{{Boom}}"}}}</templatedata>Body'
+        ),
+        author=user,
+        content_model="wikitext",
+    ).value
+    base_revid = page.current_revision_id
+    assert base_revid is not None
+
+    assert expand_templates("{{Safe card}}", user=user) == "Body"
+    current = page.current_revision
+    assert current is not None
+    state = get_revision_state(current)
+    parsed = parse_templatedata(state[SlotRole.MAIN].text)
+    assert parsed is not None
+    assert parsed["description"] == "{{Boom}}"
+    assert parsed["params"]["title"]["default"] == "{{Boom}}"
