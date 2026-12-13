@@ -4430,3 +4430,95 @@ msgstr "XML 文件"
 #: apps/webui (coordinator mirror)
 msgid "You may not import pages."
 msgstr "你无权导入页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "A language subpage such as Djanki:Edit/zh-hans overrides the site default for that language."
+msgstr "像 Djanki:Edit/zh-hans 这样的语言子页面会覆盖该语言的站点默认值。"
+
+#: apps/webui (coordinator mirror)
+msgid "A search string is required."
+msgstr "必须提供搜索字符串。"
+
+#: apps/webui (coordinator mirror)
+msgid "All namespaces"
+msgstr "所有命名空间"
+
+#: apps/webui (coordinator mirror)
+msgid "Context"
+msgstr "上下文"
+
+#: apps/webui (coordinator mirror)
+msgid "Customize interface text and site CSS or JavaScript through Djanki-namespace pages."
+msgstr "通过 Djanki 命名空间页面自定义界面文本和站点 CSS/JavaScript。"
+
+#: apps/webui (coordinator mirror)
+msgid "Find and replace text across many pages, with a dry-run preview."
+msgstr "在多个页面中查找并替换文本，支持试运行预览。"
+
+#: apps/webui (coordinator mirror)
+msgid "Find and replace text across the current revision of many pages."
+msgstr "在多个页面的当前修订中查找并替换文本。"
+
+#: apps/webui (coordinator mirror)
+msgid "Match case"
+msgstr "区分大小写"
+
+#: apps/webui (coordinator mirror)
+msgid "Matched pages"
+msgstr "匹配页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Matches"
+msgstr "匹配项"
+
+#: apps/webui (coordinator mirror)
+msgid "Maximum number of pages to inspect (1–500)."
+msgstr "最多检查的页面数（1–500）。"
+
+#: apps/webui (coordinator mirror)
+msgid "No pages match this search."
+msgstr "没有页面匹配此搜索。"
+
+#: apps/webui (coordinator mirror)
+msgid "Occurrences"
+msgstr "出现次数"
+
+#: apps/webui (coordinator mirror)
+msgid "Only replace text in pages in this category."
+msgstr "只替换此分类中的页面文本。"
+
+#: apps/webui (coordinator mirror)
+msgid "Page limit"
+msgstr "页面上限"
+
+#: apps/webui (coordinator mirror)
+msgid "Regular expression"
+msgstr "正则表达式"
+
+#: apps/webui (coordinator mirror)
+msgid "Replace result"
+msgstr "替换结果"
+
+#: apps/webui (coordinator mirror)
+msgid "Replace text"
+msgstr "替换文本"
+
+#: apps/webui (coordinator mirror)
+msgid "Replaceable"
+msgstr "可替换"
+
+#: apps/webui (coordinator mirror)
+msgid "Report matches without writing any page or revision."
+msgstr "只报告匹配项，不写入任何页面或修订。"
+
+#: apps/webui (coordinator mirror)
+msgid "The page limit was reached; narrow the filters or raise the limit to see more pages."
+msgstr "已达到页面上限；请缩小筛选范围或提高上限以查看更多页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "Treat the search as a regular expression and the replacement as a template."
+msgstr "将搜索视为正则表达式，将替换视为模板。"
+
+#: apps/webui (coordinator mirror)
+msgid "You may not edit pages."
+msgstr "你无权编辑页面。"
