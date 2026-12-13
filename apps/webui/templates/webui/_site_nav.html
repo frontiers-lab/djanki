@@ -2,70 +2,115 @@
 {% comment %}
   One navigation tree, two presentations: the sidebar on wide viewports and the
   header drawer on narrow ones. Keep the groups identical so a reader learns one
-  map; only the container changes. A site-editable sidebar would replace the
-  contents of this partial, not the containers around it.
+  map; only the container changes.
+
+  When ``sidebar_nav`` is present, it is the parsed tree from the wiki page
+  ``Djanki:Sidebar`` (ADR 0076). Otherwise the built-in groups below render, so a
+  missing, unreadable or invalid sidebar never leaves the shell without a map.
 {% endcomment %}
 <nav class="site-nav" aria-label="{% ui 'Site navigation' %}">
-  <div class="site-nav__group">
-    <p class="site-nav__heading">{% ui "Explore" %}</p>
-    <ul class="site-nav__list">
-      <li>
-        <a class="site-nav__link" href="{% url 'wiki-home' %}">
-          {% icon "home" %}<span>{% ui "Main page" %}</span>
-        </a>
-      </li>
-      <li>
-        <a class="site-nav__link" href="{% url 'wiki-special-random' %}">
-          {% icon "random" %}<span>{% ui "Random page" %}</span>
-        </a>
-      </li>
-      <li>
-        <a class="site-nav__link" href="{% url 'wiki-recent-changes' %}"
-          {% if request.resolver_match.url_name == 'wiki-recent-changes' %}aria-current="page"{% endif %}>
-          {% icon "clock" %}<span>{% ui "Recent changes" %}</span>
-        </a>
-      </li>
-      <li>
-        <a class="site-nav__link" href="{% url 'wiki-search' %}"
-          {% if request.resolver_match.url_name == 'wiki-search' %}aria-current="page"{% endif %}>
-          {% icon "search" %}<span>{% ui "Search" %}</span>
-        </a>
-      </li>
-    </ul>
-  </div>
-
-  {% if perms.core.edit or perms.file.upload_file %}
+  {% if sidebar_nav %}
+    {% for group in sidebar_nav %}
+      <div class="site-nav__group">
+        {% if group.heading %}<p class="site-nav__heading">{{ group.heading }}</p>{% endif %}
+        <ul class="site-nav__list">
+          {% for item in group.items %}
+            <li>
+              <a class="site-nav__link" href="{{ item.url }}"
+                {% if item.active %}aria-current="page"{% endif %}>
+                {% if item.icon %}{% icon item.icon %}{% endif %}<span>{{ item.label }}</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endfor %}
+  {% else %}
     <div class="site-nav__group">
-      <p class="site-nav__heading">{% ui "Contribute" %}</p>
-      <ul class="site-nav__list">
-        {% if perms.core.edit %}
-          <li>
-            <a class="site-nav__link" href="{% url 'wiki-create' %}"
-              {% if request.resolver_match.url_name == 'wiki-create' %}aria-current="page"{% endif %}>
-              {% icon "plus" %}<span>{% ui "Create page" %}</span>
-            </a>
-          </li>
-        {% endif %}
-        {% if perms.file.upload_file %}
-          <li>
-            <a class="site-nav__link" href="{% url 'wiki-upload' %}"
-              {% if request.resolver_match.url_name == 'wiki-upload' %}aria-current="page"{% endif %}>
-              {% icon "upload" %}<span>{% ui "Upload file" %}</span>
-            </a>
-          </li>
-        {% endif %}
-      </ul>
-    </div>
-  {% endif %}
-
-  {% if user.is_authenticated %}
-    <div class="site-nav__group">
-      <p class="site-nav__heading">{% ui "Mine" %}</p>
+      <p class="site-nav__heading">{% ui "Explore" %}</p>
       <ul class="site-nav__list">
         <li>
-          <a class="site-nav__link" href="{% url 'wiki-watchlist' %}"
-            {% if request.resolver_match.url_name == 'wiki-watchlist' or request.resolver_match.url_name == 'wiki-watchlist-pages' %}aria-current="page"{% endif %}>
-            {% icon "eye" %}<span>{% ui "Watchlist" %}</span>
+          <a class="site-nav__link" href="{% url 'wiki-home' %}">
+            {% icon "home" %}<span>{% ui "Main page" %}</span>
+          </a>
+        </li>
+        <li>
+          <a class="site-nav__link" href="{% url 'wiki-special-random' %}">
+            {% icon "random" %}<span>{% ui "Random page" %}</span>
+          </a>
+        </li>
+        <li>
+          <a class="site-nav__link" href="{% url 'wiki-recent-changes' %}"
+            {% if request.resolver_match.url_name == 'wiki-recent-changes' %}aria-current="page"{% endif %}>
+            {% icon "clock" %}<span>{% ui "Recent changes" %}</span>
+          </a>
+        </li>
+        <li>
+          <a class="site-nav__link" href="{% url 'wiki-search' %}"
+            {% if request.resolver_match.url_name == 'wiki-search' %}aria-current="page"{% endif %}>
+            {% icon "search" %}<span>{% ui "Search" %}</span>
+          </a>
+        </li>
+      </ul>
+    </div>
+
+    {% if perms.core.edit or perms.file.upload_file %}
+      <div class="site-nav__group">
+        <p class="site-nav__heading">{% ui "Contribute" %}</p>
+        <ul class="site-nav__list">
+          {% if perms.core.edit %}
+            <li>
+              <a class="site-nav__link" href="{% url 'wiki-create' %}"
+                {% if request.resolver_match.url_name == 'wiki-create' %}aria-current="page"{% endif %}>
+                {% icon "plus" %}<span>{% ui "Create page" %}</span>
+              </a>
+            </li>
+          {% endif %}
+          {% if perms.file.upload_file %}
+            <li>
+              <a class="site-nav__link" href="{% url 'wiki-upload' %}"
+                {% if request.resolver_match.url_name == 'wiki-upload' %}aria-current="page"{% endif %}>
+                {% icon "upload" %}<span>{% ui "Upload file" %}</span>
+              </a>
+            </li>
+          {% endif %}
+        </ul>
+      </div>
+    {% endif %}
+
+    {% if user.is_authenticated %}
+      <div class="site-nav__group">
+        <p class="site-nav__heading">{% ui "Mine" %}</p>
+        <ul class="site-nav__list">
+          <li>
+            <a class="site-nav__link" href="{% url 'wiki-watchlist' %}"
+              {% if request.resolver_match.url_name == 'wiki-watchlist' or request.resolver_match.url_name == 'wiki-watchlist-pages' %}aria-current="page"{% endif %}>
+              {% icon "eye" %}<span>{% ui "Watchlist" %}</span>
+            </a>
+          </li>
+          <li>
+            <a class="site-nav__link" href="{% url 'wiki-contributions' username=user.username %}"
+              {% if request.resolver_match.url_name == 'wiki-contributions' %}aria-current="page"{% endif %}>
+              {% icon "user" %}<span>{% ui "My contributions" %}</span>
+            </a>
+          </li>
+          <li>
+            <a class="site-nav__link" href="{% url 'wiki-preferences' %}"
+              {% if request.resolver_match.url_name == 'wiki-preferences' %}aria-current="page"{% endif %}>
+              {% icon "settings" %}<span>{% ui "Preferences" %}</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+    {% endif %}
+
+    <div class="site-nav__group">
+      <p class="site-nav__heading">{% ui "Tools" %}</p>
+      <ul class="site-nav__list">
+        <li>
+          <a class="site-nav__link" href="{% url 'wiki-special-index' %}"
+            {% if '/special/' in request.path %}aria-current="page"{% endif %}>
+            {% icon "shield" %}<span>{% ui "Special pages" %}</span>
           </a>
         </li>
         <li>
@@ -81,36 +126,26 @@
           </a>
         </li>
         <li>
-          <a class="site-nav__link" href="{% url 'wiki-preferences' %}"
-            {% if request.resolver_match.url_name == 'wiki-preferences' %}aria-current="page"{% endif %}>
-            {% icon "settings" %}<span>{% ui "Preferences" %}</span>
+          <a class="site-nav__link" href="{% url 'wiki-special-page-info' %}"
+            {% if request.resolver_match.url_name == 'wiki-special-page-info' %}aria-current="page"{% endif %}>
+            {% icon "info" %}<span>{% ui "Page information" %}</span>
+          </a>
+        </li>
+        <li>
+          <a class="site-nav__link" href="{% url 'wiki-special-category-tree' %}"
+            {% if request.resolver_match.url_name == 'wiki-special-category-tree' %}aria-current="page"{% endif %}>
+            {% icon "tag" %}<span>{% ui "Category tree" %}</span>
           </a>
         </li>
       </ul>
     </div>
   {% endif %}
 
-  <div class="site-nav__group">
-    <p class="site-nav__heading">{% ui "Tools" %}</p>
-    <ul class="site-nav__list">
-      <li>
-        <a class="site-nav__link" href="{% url 'wiki-special-index' %}"
-          {% if '/special/' in request.path %}aria-current="page"{% endif %}>
-          {% icon "shield" %}<span>{% ui "Special pages" %}</span>
-        </a>
-      </li>
-      <li>
-        <a class="site-nav__link" href="{% url 'wiki-special-page-info' %}"
-          {% if request.resolver_match.url_name == 'wiki-special-page-info' %}aria-current="page"{% endif %}>
-          {% icon "info" %}<span>{% ui "Page information" %}</span>
-        </a>
-      </li>
-      <li>
-        <a class="site-nav__link" href="{% url 'wiki-special-category-tree' %}"
-          {% if request.resolver_match.url_name == 'wiki-special-category-tree' %}aria-current="page"{% endif %}>
-          {% icon "tag" %}<span>{% ui "Category tree" %}</span>
-        </a>
-      </li>
-    </ul>
-  </div>
+  {% if perms.core.edit_interface %}
+    <div class="site-nav__group site-nav__group--edit">
+      <a class="site-nav__link" href="{% url 'wiki-edit' title='Djanki:Sidebar' %}">
+        {% icon "edit" %}<span>{% ui "Edit" %} Sidebar</span>
+      </a>
+    </div>
+  {% endif %}
 </nav>

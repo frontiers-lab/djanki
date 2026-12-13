@@ -10,7 +10,7 @@ from django.shortcuts import render
 from django.utils.translation import get_language
 
 from apps.core.permissions import can
-from apps.interface.constants import RESERVED_MESSAGE_KEYS
+from apps.interface.constants import RESERVED_MESSAGE_KEYS, SIDEBAR_KEY
 from apps.interface.services.catalog import message_catalog
 from apps.interface.services.messages import normalize_language, site_asset, ui
 from apps.webui.links import wiki_edit_url
@@ -42,7 +42,7 @@ def all_messages_view(request) -> HttpResponse:
             "text": site_asset(key),
             "edit_url": wiki_edit_url(f"Djanki:{key}"),
         }
-        for key in sorted(RESERVED_MESSAGE_KEYS)
+        for key in sorted(RESERVED_MESSAGE_KEYS - {SIDEBAR_KEY})
     ]
     return render(
         request,
@@ -55,6 +55,8 @@ def all_messages_view(request) -> HttpResponse:
             "rows": page_obj.object_list,
             "can_edit": can_edit,
             "assets": assets,
+            "sidebar_text": site_asset(SIDEBAR_KEY),
+            "sidebar_edit_url": wiki_edit_url("Djanki:Sidebar"),
             "prev_label": ui("Previous"),
             "next_label": ui("Next"),
         },

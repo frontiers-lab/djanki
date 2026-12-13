@@ -1017,6 +1017,11 @@
     gap: var(--s1);
   }
 
+  .site-nav__group--edit {
+    padding-block-start: var(--s3);
+    border-block-start: 1px solid var(--rule);
+  }
+
   .site-nav__heading {
     padding-inline: var(--s3);
     margin-block-end: var(--s1);
