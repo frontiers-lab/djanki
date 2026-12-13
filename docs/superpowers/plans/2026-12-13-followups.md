@@ -165,10 +165,10 @@ is a separate project; document that decision in ADR 0027.
   rollback/parse-render boundaries — ADR 0030 follow-up.
 - Tag management (`Special:Tags`, REST tag administration, MediaWiki `list=tags`) —
   ADR 0034.
+- Partial blocks (page/namespace/action restriction model) — ADR 0035.
 - Watchlist change notifications (opt-in watcher email on revision create, deduped
-  through the outbox) — ADR 0035.
-- Recent-changes log-row interleaving and grouped rows — ADR 0036.
-- Partial blocks (page/namespace/action restriction model) — ADR 0037.
+  through the outbox) — ADR 0036.
+- Recent-changes log-row interleaving and grouped rows — ADR 0037.
 
 ## Progress (2026-12-13)
 

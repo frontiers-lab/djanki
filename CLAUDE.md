@@ -21,7 +21,8 @@ uv run python manage.py rebuild_interface_messages --check
 uv run python manage.py extract_interface_messages --check   # {% ui %} key 注册表
 uv run python manage.py plugins [--hooks] [--json] [--check]
 uv run python manage.py relay_outbox           # 投递待发 outbox 事件
-uv run python manage.py notify_protection_expiry [--days N]  # 保护到期提醒邮件uv run python manage.py push_search_index      # 重置并推送 Rust 搜索索引
+uv run python manage.py notify_protection_expiry [--days N]  # 保护到期提醒邮件
+uv run python manage.py push_search_index      # 重置并推送 Rust 搜索索引
 
 cargo test --manifest-path services/parser/Cargo.toml   # Rust parse-v1/render-v1
 cargo test --manifest-path services/search/Cargo.toml   # Rust search-v1
