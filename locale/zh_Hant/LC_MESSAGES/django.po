@@ -4121,3 +4121,151 @@ msgstr "是"
 #: apps/webui (coordinator mirror)
 msgid "You may not edit interface configuration."
 msgstr "你無權編輯界面配置。"
+
+#: apps/webui (coordinator mirror)
+msgid "Add parameter"
+msgstr "添加參數"
+
+#: apps/webui (coordinator mirror)
+msgid "Aliases: %(aliases)s"
+msgstr "別名：%(aliases)s"
+
+#: apps/webui (coordinator mirror)
+msgid "Comma-separated names"
+msgstr "逗號分隔的名稱"
+
+#: apps/webui (coordinator mirror)
+msgid "Current"
+msgstr "當前"
+
+#: apps/webui (coordinator mirror)
+msgid "Default: %(default)s"
+msgstr "默認值：%(default)s"
+
+#: apps/webui (coordinator mirror)
+msgid "Each row documents one template parameter. Aliases are comma-separated. Row order becomes paramOrder."
+msgstr "每一行記錄一個模板參數。別名用逗號分隔。行順序會成爲 paramOrder。"
+
+#: apps/webui (coordinator mirror)
+msgid "Edit TemplateData"
+msgstr "編輯 TemplateData"
+
+#: apps/webui (coordinator mirror)
+msgid "Editing TemplateData of %(title)s"
+msgstr "正在編輯 %(title)s 的 TemplateData"
+
+#: apps/webui (coordinator mirror)
+msgid "Every TemplateData parameter needs a name."
+msgstr "每個 TemplateData 參數都需要名稱。"
+
+#: apps/webui (coordinator mirror)
+msgid "Example"
+msgstr "示例"
+
+#: apps/webui (coordinator mirror)
+msgid "File versions"
+msgstr "文件版本"
+
+#: apps/webui (coordinator mirror)
+msgid "For example: title"
+msgstr "例如：title"
+
+#: apps/webui (coordinator mirror)
+msgid "Its upload versions remain available for review and restoration."
+msgstr "其上傳版本仍可供審核和恢復。"
+
+#: apps/webui (coordinator mirror)
+msgid "Move file"
+msgstr "移動文件"
+
+#: apps/webui (coordinator mirror)
+msgid "No comment"
+msgstr "無摘要"
+
+#: apps/webui (coordinator mirror)
+msgid "No parameters are documented yet."
+msgstr "尚未記錄任何參數。"
+
+#: apps/webui (coordinator mirror)
+msgid "Parameter"
+msgstr "參數"
+
+#: apps/webui (coordinator mirror)
+msgid "Parameters"
+msgstr "參數"
+
+#: apps/webui (coordinator mirror)
+msgid "Replacing the current version of %(title)s."
+msgstr "正在替換 %(title)s 的當前版本。"
+
+#: apps/webui (coordinator mirror)
+msgid "Required"
+msgstr "必填"
+
+#: apps/webui (coordinator mirror)
+msgid "Save TemplateData"
+msgstr "保存 TemplateData"
+
+#: apps/webui (coordinator mirror)
+msgid "Showing the newest 50 versions; the REST revision history lists the rest."
+msgstr "顯示最新的 50 個版本；其餘版本可通過 REST 修訂歷史查看。"
+
+#: apps/webui (coordinator mirror)
+msgid "Shown above the parameter table on the template page and in template insertion tools."
+msgstr "顯示在模板頁參數表上方，以及模板插入工具中。"
+
+#: apps/webui (coordinator mirror)
+msgid "Submitted file: %(name)s (%(size)s). Choose the file again after reloading."
+msgstr "已提交文件：%(name)s（%(size)s）。重新加載後請再次選擇文件。"
+
+#: apps/webui (coordinator mirror)
+msgid "Template description"
+msgstr "模板說明"
+
+#: apps/webui (coordinator mirror)
+msgid "Template documentation"
+msgstr "模板文檔"
+
+#: apps/webui (coordinator mirror)
+msgid "TemplateData"
+msgstr "模板數據"
+
+#: apps/webui (coordinator mirror)
+msgid "TemplateData parameter names must be unique: %(name)s"
+msgstr "TemplateData 參數名稱必須唯一：%(name)s"
+
+#: apps/webui (coordinator mirror)
+msgid "The TemplateData block is invalid"
+msgstr "TemplateData 塊無效"
+
+#: apps/webui (coordinator mirror)
+msgid "The existing TemplateData could not be read"
+msgstr "無法讀取現有 TemplateData"
+
+#: apps/webui (coordinator mirror)
+msgid "The file and its description page move together; the old title keeps a redirect."
+msgstr "文件及其描述頁會一起移動；舊標題會保留重定向。"
+
+#: apps/webui (coordinator mirror)
+msgid "This file has been deleted"
+msgstr "此文件已刪除"
+
+#: apps/webui (coordinator mirror)
+msgid "This template has no TemplateData yet."
+msgstr "此模板尚無 TemplateData。"
+
+#: apps/webui (coordinator mirror)
+msgid "Unknown TemplateData parameter type: %(type)s"
+msgstr "未知的 TemplateData 參數類型：%(type)s"
+
+#: apps/webui (coordinator mirror)
+msgid "Upload a new version"
+msgstr "上傳新版本"
+
+#: apps/webui (coordinator mirror)
+msgid "Upload new version"
+msgstr "上傳新版本"
+
+#: apps/webui (coordinator mirror)
+msgid "Uploader"
+msgstr "上傳者"

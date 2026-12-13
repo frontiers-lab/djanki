@@ -57,3 +57,6 @@ Each ADR follows the same structure: status, context, decision, consequences, re
 - [0048: Interwiki map](0048-interwiki-map.md)
 - [0049: Grouped recent changes and live updates](0049-grouped-recent-changes-and-live-updates.md)
 - [0050: Search highlighting and opensearch](0050-search-highlighting-and-opensearch.md)
+- [0051: File version history and management UI](0051-file-history-and-management-ui.md)
+- [0052: TemplateData](0052-templatedata.md)
+- [0053: PageImages and CiteThisPage](0053-pageimages-and-citethispage.md)
