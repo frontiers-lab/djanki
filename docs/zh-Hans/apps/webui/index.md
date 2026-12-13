@@ -36,14 +36,16 @@
 | `/recent-changes/` | `navigation.recent_changes_view` | 最新可见修订，支持 MediaWiki 风格筛选、字节变化与巡查状态 |
 | `/recent-changes/feed/` | `feeds.RecentChangesFeed` | 最新可见修订的 RSS |
 | `/patrol/{revision_id}` | `navigation.patrol_revision_view` | POST：标记修订为已巡查 |
+| `/rollback/{title}` | `navigation.rollback_view` | POST：回退一个编辑者最新的连续编辑（ADR 0031） |
 | `/preferences/` | `users.preferences_view` | 资料、最近更改、监视列表、邮件、密码、会话与令牌分区 |
 | `/password-reset/` 等 | `users.password_reset_*` | 申请与完成密码重置 |
 | `/confirm-email/{token}` | `users.confirm_email_view` | 确认待定邮件地址 |
 | `/contributions/{username}` | `users.contributions_view` | 资料与分页贡献；也接受 IP |
 | `/user/{name}` / `/user/{name}/talk` | `users.user_page_view` / `user_talk_view` | 重定向到用户页/讨论页 |
 | `/user/{name}/email` | `users.email_user_view` | wiki 中介邮件 |
-| `/special/user-rights/` 等 | `special_users.*` | 用户权限、组权限、封禁与解封 |
+| `/special/user-rights/` 等 | `special_users.*` | 用户权限、组权限、封禁与解封；封禁支持禁止邮件、自己的讨论页与隐藏用户选项，解封接受 `#123` |
 | `/special/bot-passwords/` | `users.bot_passwords_view` | 仅限所有者的机器人密码列表/创建/撤销；生成的密钥以 `no-store` 显示一次；`/wiki/Special:BotPasswords` 重定向到这里 |
+| `/special/log/{type}/` | `special.special_log_view` | 一种专用 MediaWiki 日志（`delete`、`block`、`rights`、`upload`、`move`、`patrol`）；未知类型 404 |
 | `/search/` | `navigation.search_view` | 搜索表单和分页的当前修订结果 |
 | `/watchlist/` | `navigation.watchlist_view` | 已登录用户监视页面的最近更改 |
 | `/watchlist/pages/` | `navigation.watchlist_pages_view` | 监视页面的纯列表 |
@@ -58,6 +60,14 @@ REST API 相同的读取权限规则。
 
 - 读取路径使用 `apps.core.selectors` 和权限服务；该应用仅负责呈现。
 - 历史和最近更改列表每页 50 行；搜索最多返回 50 条纯文本片段结果。
+- 特殊操作日志位于 `/special/log/`；专用的 `/special/log/{type}/` 页面用
+  `target`、`performer` 和 `days` 过滤同一 `OperationLog` 历史，每页 50 行，带共享
+  tab 条以及来自统一日志的事件单元格链接。可见性遵循共享的
+  `visible_log_history()` 规则；封禁日志要求 `user.block_user`。
+- 对于拥有 `core.rollback` 的调用者，历史与最近更改会在页面的当前修订上渲染受 CSRF
+  保护的回退表单。它把 `base_revid`、目标用户名和安全的 `next` 目标 POST 到
+  `/rollback/{title}`；成功与领域失败显示为 flash 消息，服务会在写入前重新检查页面
+  保护、封禁和历史。
 - 最近更改理解 `days`、`limit`、`namespace`、`user`、`tag`、`hideminor`、
   `hidebots`、`hideanons`、`hideliu`、`hidemyself`、`hidepatrolled` 和
   `since=last`。行携带差异/历史链接、字节变化、新/小编辑/机器人/已巡查标志、

@@ -23,8 +23,10 @@
 单元格）。`services/cells.py` 为页面、标题、修订和普通值构建 `{"text", "url"}` 单元格。
 `services/visibility.py` 应用与 `visible_pages` 相同的已删除/已隐藏过滤器（调用方仍需
 过滤 `is_deleted`）。删除/恢复的日志行需要 `can_view_deleted`。迁移 0009 为现有 wiki
-回填链接投影；`manage.py rebuild_link_bindings` 仍是修复命令。通用 Web 视图每页 50 条，
-需要 `core.read`，并遵循列表的 `required_action`（封禁列表需要 `user.block_user`）。
+回填链接投影；`manage.py rebuild_link_bindings` 仍是修复命令。列表还可以提供可选的
+`decorate` 钩子；渲染器会用页面的对象调用它一次，以便批量解析关联值而不产生 N+1
+查询（专用日志用它解析页面命名空间）。通用 Web 视图每页 50 条，需要 `core.read`，
+并遵循列表的 `required_action`（封禁列表需要 `user.block_user`）。
 
 目录涵盖新页面、损坏/双重重定向、孤立页面、重定向、所有页面、受保护页面/标题、
 保护日志、短/长页面、修订最多/分类最多、未分类页面、分类、文件
@@ -35,6 +37,25 @@
 `/special/page-info/`、`/special/category-tree/`、`/special/statistics/`、
 `/special/version/` 和 `/special/namespaces/` 是基于相同投影构建的定制视图；
 `/special/random/` 重定向到一个随机的可见页面。
+
+### 专用日志
+
+`/special/log/<log_type>/` 从统一 `OperationLog` 渲染一种 MediaWiki 风格日志类型：
+`delete`、`block`、`rights`、`upload`、`move` 和 `patrol`。未知类型返回 404，统一的
+`/special/log/` 列表保持不变。目录位于 `services/catalog/logs.py`；
+`get_log_listing()` 选择一个声明式 `Listing`，共享的 Web 渲染器提供筛选和 50 行分页。
+每个页面显示时间戳、动作、目标、执行者、原因和类型特定详情（封禁过期/标志、新增/
+移除的组、上传大小、旧 → 新标题、巡查状态）。目标链接到页面、文件、修订或贡献视图，
+页面命名空间通过列表的 `decorate` 钩子在一次查询中解析。
+
+筛选为 `target`（部分标题）、`performer` 和 `days`（1–3650，留空表示全部时间）。
+`services/operations.py` 暴露 `LOG_TYPE_EVENTS` / `EVENT_LOG_TYPES` 和
+`visible_log_history()`：删除/恢复行需要 `core.delete_page` 或
+`core.suppress_page`；已删除目标需要 `can_view_deleted`；已隐藏页面和修订需要
+`core.suppress_page`；IP 形状的封禁行需要 `user.block_user`。封禁日志页面本身要求
+`user.block_user`，而权限、上传、移动和巡查页面只要求 `core.read`。统一日志的事件
+单元格链接到匹配的专用页面，每个日志页面携带 tab 条，封禁、权限、上传和移动界面
+链接到各自的日志。特殊页面索引增加 Logs 分区。参见 ADR 0032。
 
 ### 保护日志
 
@@ -52,12 +73,17 @@
 | --- | --- | --- |
 | `/special/user-rights/` | `user.change_user_rights` | 载入账户，带原因与可选过期添加/移除用户组，并显示授权历史 |
 | `/special/group-rights/` | `core.read` | 带标签、描述与成员数的组 × 权限矩阵 |
-| `/special/block/` | `user.block_user` | 封禁用户名、IP 或 CIDR 范围，支持原因、过期、自动封禁、禁止创建与软封禁 |
-| `/special/unblock/` | `user.unblock_user` | 解除用户名、IP 或 CIDR 范围的生效封禁 |
+| `/special/block/` | `user.block_user` | 封禁用户名、IP 或 CIDR 范围，支持原因、过期、自动封禁、禁止创建、禁止邮件、讨论页与隐藏用户选项 |
+| `/special/unblock/` | `user.unblock_user` | 解除用户名、IP 或 CIDR 范围的生效封禁，或按 `#123` 封禁 ID 解除一行 |
 
 这些页面调用 `apps.user.services.rights` 与 `apps.user.services.blocks`，不增加新的写
 路径。`users` 列表接受 `prefix` 与 `group` 参数，`active-users`/`users` 行链接到
 `/contributions/<name>`。
+
+`blocks` 列表增加 `Restrictions` 列（`hidden`、`no email`、`talk allowed`、`soft`）
+以及基于 ID 的 `Unblock` 链接。其行渲染器接收请求用户并调用
+`Block.display_target_for(user)`，因此 `hide_user` 目标会对没有 `user.hide_user` 的
+调用者显示为 `(hidden)`（包括持有 `user.block_user` 但没有隐藏权限的调用者）。
 
 ## 维护操作
 

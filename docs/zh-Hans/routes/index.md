@@ -25,6 +25,7 @@
 | POST | `/api/v1/pages/{id}/restore` |
 | POST | `/api/v1/pages/{id}/move` |
 | POST | `/api/v1/pages/{id}/protect` |
+| POST | `/api/v1/pages/{id}/rollback` |
 | POST/DELETE | `/api/v1/pages/{id}/watch` |
 | GET | `/api/v1/watchlist/` |
 | GET | `/api/v1/revisions/{revid-or-slug}/` |
@@ -89,6 +90,7 @@
 | GET | `/recent-changes/?days=&limit=&namespace=&user=&hideminor=&hidebots=&hideanons=&hideliu=&hidemyself=&hidepatrolled=&since=last` |
 | GET | `/recent-changes/feed/` |
 | POST | `/patrol/{revision_id}` |
+| POST | `/rollback/{title}` |
 | GET | `/watchlist/` |
 | GET | `/watchlist/pages/` |
 | GET/POST | `/upload/` |
@@ -109,6 +111,8 @@
 | GET | `/special/group-rights/` |
 | GET/POST | `/special/block/` |
 | GET/POST | `/special/unblock/` |
+| GET | `/special/protection-log/?page=...&action=...&level=...&expiry=...&performer=...` |
+| GET | `/special/log/<log_type>/?target=...&performer=...&days=...`（`delete`、`block`、`rights`、`upload`、`move`、`patrol`） |
 | GET | `/api/schema/`, `/api/docs/` |
 
 `{revid-or-slug}` 接受十进制全局 revid 或 `p{page_id}-r{page_rev_number}`。

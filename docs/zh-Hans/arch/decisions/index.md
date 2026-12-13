@@ -33,4 +33,7 @@
 - [0026：变更标签 v1](0026-change-tags.md)
 - [0027：Scribunto 库、CPU 预算与追踪分类](0027-scribunto-libraries-and-tracking-categories.md)
 - [0028：机器人密码管理、保护日志与过期通知](0028-bot-passwords-protection-log-and-notifications.md)
+- [0029：封禁对等标志、讨论页例外与隐藏用户](0029-block-parity.md)
 - [0030：类型化钩子补全与插件宿主加固](0030-typed-hook-completion.md)
+- [0031：回退](0031-rollback.md)
+- [0032：专用操作日志页面](0032-dedicated-log-pages.md)

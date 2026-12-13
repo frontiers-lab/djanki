@@ -37,8 +37,8 @@
 
 - 匿名滥用现在可以在没有账户的情况下受到制裁；一旦注册功能存在，`no_create` 也适用于
   从被封禁地址创建账户。
-- 中间件在设计上是粗粒度的：硬封禁也会阻止匿名读取。如有需要，
-  软性（仅编辑）IP 封禁是后续工作。
+- 中间件在设计上是粗粒度的：硬封禁也会阻止匿名读取。软性（仅编辑）IP 封禁已实现：
+  `soft=True` 行允许安全读取，并对匿名和已认证客户端拒绝不安全方法。
 - `WikiUser.is_currently_blocked` 仍然只反映用户封禁——IP 封禁不会
   归属到账户；派生的自动封禁仅在显式
   `autoblock=True` 时放置。
@@ -58,5 +58,7 @@
 
 - 自动封禁触发器（已实现）：当用户封禁带有 `autoblock=True` 时，会捕获
   最后使用的 IP，并放置一个派生封禁，且随其来源一并解除。
-- 限流式软性（仅编辑）封禁。`/special/blocks/` 列表已实现
-  并要求 `user.block_user`。
+- 软性（仅编辑）封禁（已实现）：`block_ip(soft=True)` 写入该标志，且
+  `BlockedIpMiddleware` 区分安全读取与不安全方法。
+- `noemail`、`allow_usertalk`、`hide_user`、按封禁 ID 解除以及类型化
+  `block.create`/`block.lift` 钩子由 [ADR 0029](0029-block-parity.md) 覆盖。

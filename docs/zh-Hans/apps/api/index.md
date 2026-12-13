@@ -45,6 +45,7 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 | POST | `/api/v1/pages/{id}/restore` | 恢复软删除的页面 |
 | POST | `/api/v1/pages/{id}/move` | 重命名、重定向或交换 |
 | POST | `/api/v1/pages/{id}/protect` |
+| POST | `/api/v1/pages/{id}/rollback` | 回退一个用户最新的连续编辑（`base_revid`，`user_id`/`user` 之一，可选 `summary`） |
 | POST/DELETE | `/api/v1/pages/{id}/watch` |
 | GET | `/api/v1/watchlist/` | 设置保护 |
 | GET | `/api/v1/revisions/{lookup}/` | 按 revid 或 `p42-r7` 获取修订，含主槽位大小和 SHA-1 |
@@ -64,6 +65,7 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 | POST | `/api/v1/revisions/{lookup}/patrol` | 标记/取消标记修订为已巡查 |
 | POST | `/api/v1/blocks/` | 封禁用户、IP 或 CIDR 范围（恰好一个 `target_*` 字段） |
 | POST | `/api/v1/blocks/lift` | 解除任意目标类型的封禁 |
+| POST | `/api/v1/blocks/{id}/lift/` | 精确解除一个封禁及其派生自动封禁 |
 | GET | `/api/v1/blocks/ip/?ip=...` | 覆盖某 IP 的活跃封禁 |
 | GET | `/api/v1/revisions/{lookup}/diff/?against=...` | 槽位级比较（默认：父修订） |
 | GET | `/api/v1/namespaces/` | 命名空间注册表：ID、名称、大小写规则 |
@@ -93,7 +95,9 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 
 ## 写入契约
 
-每次编辑、移动、删除、恢复和保护变更都需要 `base_revid`。不匹配会返回 `409 edit_conflict`，且数据库保持不变。
+每次编辑、移动、删除、恢复、保护和回退变更都需要 `base_revid`。不匹配会返回
+`409 edit_conflict`，且数据库保持不变。非冲突的回退失败（顶部修订由其他用户所作，或
+连续编辑到达第一个修订）使用 `400 rollback_error` 信封。
 
 ```json
 {
@@ -129,7 +133,9 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 }
 ```
 
-领域错误映射为：400 校验/标题/内容/封禁错误，403 权限，404 页面/修订/用户未找到，409 编辑/标题冲突或重定向循环。
+领域错误映射为：400 校验/标题/内容/封禁错误，403 权限，404 页面/修订/用户/封禁未找到，
+409 编辑/标题冲突或重定向循环。`BlockNotFound` 使用 `block_not_found`；按封禁 ID
+解除非生效行返回 `400 invalid_block`。
 
 ## 封禁请求
 
@@ -138,11 +144,23 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
   "reason": "vandalism",
   "expires_at": "2026-12-01T00:00:00Z",
   "autoblock": false,
-  "no_create": false
+  "no_create": false,
+  "noemail": true,
+  "allow_usertalk": false,
+  "hide_user": false
 }
 ```
 
-`expires_at` 可为 `null` 表示无限期封禁。过去的过期时间、自我封禁以及针对已删除用户的封禁会返回 `400 invalid_block`。
+`expires_at` 可为 `null` 表示无限期封禁。`noemail` 默认为 `true`，因此新封禁保留
+历史的“被封禁用户不能发邮件”规则；传入 `false` 可允许邮件。`allow_usertalk` 与
+`hide_user` 仅对用户目标接受。`hide_user` 需要 `user.hide_user`，否则返回
+`400 invalid_block`。过去的过期时间、自我封禁以及针对已删除用户的封禁会返回
+`400 invalid_block`。
+
+封禁创建/列表响应会暴露这三个标志。隐藏目标序列化为 `target: null`、
+`target_username: null` 和 `target_label: "(hidden)"`，除非调用者是目标或持有
+`user.hide_user`。`POST /blocks/{id}/lift/` 返回 `{"unblocked": N, "block_id": id}`
+并解除该行及其派生自动封禁。
 
 ## 保护请求
 
@@ -181,13 +199,21 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 
 ## MediaWiki 兼容性
 
-`/api.php` 支持一个刻意保持精简的 `action=query/parse/edit/move/delete/undelete/protect/upload/maniptags` 子集。查询使用 GET；编辑和移动使用 POST 并需要 `baserevid`。可识别来自当前命名空间注册表的命名空间前缀。请求会转换为与 REST 相同的核心服务；不支持的操作和属性不会被模拟。成功时使用 MediaWiki 风格的响应对象，而错误仍保留 Djanki 的标准错误包络。领域模型保持独立于 MediaWiki 的响应结构。
+`/api.php` 支持一个刻意保持精简的 `action=query/parse/edit/move/delete/undelete/protect/upload/watch/options/userrights/block/unblock/patrol/maniptags/rollback` 子集。查询使用 GET；编辑、移动和用户管理动作使用 POST，并在适用处需要 `baserevid`。可识别来自当前命名空间注册表的命名空间前缀。请求会转换为与 REST 相同的核心服务；不支持的操作和属性不会被模拟。成功时使用 MediaWiki 风格的响应对象，而错误仍保留 Djanki 的标准错误包络。领域模型保持独立于 MediaWiki 的响应结构。
 
 `action=edit`、`move`、`delete`、`undelete`、`protect` 和 `upload` 接受竖线分隔的
 `tags` 参数。适配器调用相同的标签感知服务，因此未知/非活跃标签会使动作失败。
 `action=maniptags`（POST）接受 `revid` 以及 `tags`/`addtags` 和/或 `removetags`，
 调用 `apply_revision_tags` / `remove_revision_tags`，要求
 `core.apply_change_tags`，并返回修订的有效标签名。
+
+`action=rollback` 仅支持 POST，接受 `title` 或 `pageid`、目标 `user`（用户名）、
+可选的 `summary` 以及 MediaWiki `token` 参数。它调用 `rollback_page()`，该服务要求
+`core.rollback`（以及常规编辑检查），回退目标最新的连续编辑，应用 `rollback` 标签，
+并返回 `rollback: {title, pageid, old_revid, new_revid, summary}`（含历史拼写
+`oldrevid`/`newrevid`）。顶部修订由其他用户所作、连续编辑到达第一个修订，或基础修订
+过期时会显式失败；`token` 为客户端兼容而接受，与适配器的其他写入动作一样，因为认证
+由会话/API 凭据类处理。
 
 `action=delete` 与 `action=undelete` 仅支持 POST，接受 `title` 以及可选的 `baserevid`/`reason`，并调用 `delete_page` / `restore_page`；服务会强制删除权限。Undelete 通过其已释放的标题绑定历史找到软删除的页面。
 
@@ -197,9 +223,20 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 
 `action=watch`（POST）将页面加入或移出调用者的监视列表；传入 `unwatch=true` 可移除。
 
+`action=options`（POST）用 MediaWiki 风格名称（`language`、`timezone`、`signature`、
+`rc_days`、`rc_limit`、`hideminor`、`hidebots`、`hideanons`、`hidepatrolled`、
+`hidemyself`）修改调用者偏好。`action=userrights`（POST）接受 `user` 以及竖线分隔的
+`add`/`remove`、可选的 `expiry` 和 `reason`，并调用带审计的权限服务。`action=block`
+接受 `user`（用户名、IP 或 CIDR 网段）以及适用时的 `expiry`、`reason`、`autoblock`、
+`nocreate`、`softblock`、`noemail`、`allowusertalk` 和 `hideuser`；仅限账户的标志
+对 IP 目标会被拒绝，`hideuser` 需要 `user.hide_user`。`action=unblock` 接受 `user`
+或 `id`（单个封禁行）以及可选的 `reason`。`action=patrol` 接受 `revid` 并标记其
+为已巡查。`list=blocks` 报告 `noemail`/`allowusertalk`/`hideuser`，并把隐藏用户名
+渲染为 `(hidden)`；`list=logevents` 会对没有 `hideuser` 的调用者遮蔽隐藏封禁目标。
+
 `action=parse`（GET 或 POST）接受 `page`（或 `title`）以及命名空间，返回 `parse: {title, pageid, revid, text: {"*": html}}`，其中 HTML 由 `expand_templates` + `render_wikitext` 在调用者的读取权限下生成。
 
-`action=query` 支持 `list=allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist` 作为 `title` 的替代。`allpages` 返回按命名空间和标题排序的活跃主标题（使用 `aplimit`）；`search` 使用搜索服务，接受 `srsearch`/`srlimit`，返回页面 ID、标题和摘要；`recentchanges` 返回按时间倒序的编辑行（`rclimit`），含 revid、old_revid、用户、时间戳、注释、标志、巡查状态和 `tags`；它接受 `rchide`/`rcshow`（`minor`、`bot`、`anons`、`liu`、`patrolled`、`myself`，以及变更标签名）、`rctag` / `tagfilter`、`rcnamespace` 和 `rcuser`；`prefixsearch` 按规范化前缀匹配活跃标题（`pssearch`/`pslimit`）；`watchlist` 列出已登录调用者监视的页面（`wllimit`）；`allusers` 和 `allcategories` 枚举活跃账户和分类标题（`aulimit`/`aufrom`、`aclimit`/`acfrom`）；`allimages` 列出活跃文件记录，含 `ailimit`/`aifrom` 和下载 URL；`logevents` 将操作日志条目映射为 MediaWiki 日志类型/操作（`letype`/`lelimit`），并在没有删除审核权限时隐藏删除日志。没有审核权限时，已删除和已隐藏页面会被隐藏；未知的 list 模块或日志类型会返回 `400`。
+`action=query` 支持 `list=allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist|usercontribs|blocks` 作为 `title` 的替代。`allpages` 返回按命名空间和标题排序的活跃主标题（使用 `aplimit`）；`search` 使用搜索服务，接受 `srsearch`/`srlimit`，返回页面 ID、标题和摘要；`recentchanges` 返回按时间倒序的编辑行（`rclimit`），含 revid、old_revid、用户、时间戳、注释、标志、巡查状态和 `tags`；它接受 `rchide`/`rcshow`（`minor`、`bot`、`anons`、`liu`、`patrolled`、`myself`，以及变更标签名）、`rctag` / `tagfilter`、`rcnamespace` 和 `rcuser`；`prefixsearch` 按规范化前缀匹配活跃标题（`pssearch`/`pslimit`）；`watchlist` 列出已登录调用者监视的页面（`wllimit`）；`allusers` 接受 `augroup`、`auprefix` 和 `auprop=groups|editcount|registration`；`allcategories` 枚举分类标题（`aclimit`/`acfrom`）；`allimages` 列出活跃文件记录，含 `ailimit`/`aifrom` 和下载 URL；`usercontribs` 返回一个账户或 IP 的编辑（`ucuser`、`uclimit`、`ucnamespace`、`ucstart`、`ucend`）；`blocks` 按 `bkusers` 或 `bkip` 列出活跃封禁（`bklimit`）；`logevents` 将操作日志条目映射为 MediaWiki 日志类型/操作（`letype`/`lelimit`），并在没有删除审核权限时隐藏删除日志，同时对没有 `hideuser` 的调用者遮蔽隐藏封禁目标。没有审核权限时，已删除和已隐藏页面会被隐藏；未知的 list 模块或日志类型会返回 `400`。
 
 列表模块支持 MediaWiki 续页：还有更多行时，响应会包含 `continue: {"continue": "||", "<module>continue": token}`；把每个续页键都回传（包括 `continue`）以获取下一页。`allpages`/`prefixsearch` 的令牌是标题键，而 `search`/`recentchanges`/`logevents` 的令牌是偏移量。模块耗尽时会省略 `continue`。
 
