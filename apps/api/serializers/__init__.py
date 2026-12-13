@@ -22,7 +22,11 @@ from .paragraphs import (
     ParagraphOpSerializer,
     ParagraphSerializer,
 )
-from .revisions import RevisionBriefSerializer, RevisionSerializer
+from .revisions import (
+    RevisionBriefSerializer,
+    RevisionSerializer,
+    SuppressRevisionSerializer,
+)
 from .tags import (
     ChangeTagSerializer,
     DefineChangeTagSerializer,
@@ -55,6 +59,7 @@ __all__ = [
     "RevisionBriefSerializer",
     "RollbackPageSerializer",
     "RevisionSerializer",
+    "SuppressRevisionSerializer",
     "ChangeTagSerializer",
     "DefineChangeTagSerializer",
     "SetTagActiveSerializer",

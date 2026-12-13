@@ -73,6 +73,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | GET | `/api/v1/users/{id}/contributions/` | Paginated contributions (`namespace`, `before`, `limit`) |
 | GET | `/api/v1/groups/` | Group metadata and permissions |
 | POST | `/api/v1/revisions/{lookup}/patrol` | Mark a revision patrolled/unpatrolled |
+| POST | `/api/v1/revisions/{lookup}/suppress` | Set or clear revision suppression (`suppressed`, optional `reason`); returns the revision summary |
 | POST | `/api/v1/blocks/` | Block a user, IP or CIDR range (exactly one `target_*` field) |
 | POST | `/api/v1/blocks/lift` | Lift blocks for any target kind |
 | POST | `/api/v1/blocks/{id}/lift/` | Lift exactly one block and its derived autoblocks |
@@ -110,6 +111,25 @@ Read endpoints require the `read` right: `/api/v1/categories/members/`,
 deletion by `core.delete_page` (or `core.suppress_page`); title and category
 binding history hide suppressed/deleted page titles from callers without those
 rights.
+
+### Revision suppression
+
+`POST /api/v1/revisions/{lookup}/suppress` accepts `lookup` as a global revid or
+a `p{page_id}-r{number}` slug and a JSON body:
+
+```json
+{"suppressed": true, "reason": "personal information"}
+```
+
+It requires `core.suppress_page` on the revision's page and returns the
+`RevisionBriefSerializer` summary (`revid`, `suppressed`, `page_id`, flags,
+tags). The service also receives the page's **current** revision id as its
+concurrency base, so a concurrent edit returns the standard `409 edit_conflict`
+rather than changing visibility under an outdated page state. `reason` is
+carried on the `revision.deleted` / `revision.restored` event for audit
+consumers. Readers without the suppress right cannot call the endpoint, and
+their revision/history reads continue to hide suppressed rows. See
+[ADR 0038](../../arch/decisions/0038-browser-moderation-actions.md).
 
 Page responses include:
 

@@ -16,7 +16,7 @@ from apps.core.models.page import Page
 from apps.core.models.protection import PageProtection, ProtectionLog
 from apps.core.models.slot import RevisionSlot
 from apps.core.models.title_binding import TitleBinding
-from apps.core.namespaces import CATEGORY
+from apps.core.namespaces import CATEGORY, namespace_name
 from apps.core.permissions import can_view_deleted
 from apps.core.selectors import active_primary_bindings_prefetch
 from apps.property.models.category import CategoryBinding
@@ -681,8 +681,60 @@ PROTECTION_LOG = Listing(
 )
 
 
+def _deleted_pages(request, params):
+    """Return soft-deleted pages with their latest primary title for restoration."""
+    latest_title = TitleBinding.objects.filter(
+        page_id=OuterRef("pk"),
+        is_primary=True,
+    ).order_by("-id")
+    queryset = Page.objects.filter(is_deleted=True).annotate(
+        deleted_title=Subquery(latest_title.values("display_title")[:1]),
+        deleted_title_key=Subquery(latest_title.values("normalized_title")[:1]),
+    )
+    prefix = _normalized_prefix(params.get("prefix", ""))
+    if prefix:
+        queryset = queryset.filter(deleted_title_key__startswith=prefix)
+    return queryset.order_by("-updated_at", "-pk")
+
+
+def _deleted_page_row(page: Page, user) -> list[dict[str, str]]:
+    """Return the title, deletion time and restore link for one deleted page."""
+    deleted_title = getattr(page, "deleted_title", None)
+    title = deleted_title or f"Page {page.pk}"
+    namespace = namespace_name(page.namespace)
+    full_title = f"{namespace}:{title}" if namespace else title
+    restore = (
+        url_cell(
+            "Restore",
+            reverse("wiki-undelete", kwargs={"title": full_title}),
+        )
+        if deleted_title
+        else text_cell("—")
+    )
+    return [text_cell(title), datetime_cell(page.updated_at), restore]
+
+
+DELETED_PAGES = Listing(
+    slug="deleted-pages",
+    title="Deleted pages",
+    description="Soft-deleted pages that an administrator can restore, newest first.",
+    section="pages",
+    columns=(
+        Column("title", "Title", "text"),
+        Column("deleted", "Deleted at", "datetime"),
+        Column("restore", "Restore", "text"),
+    ),
+    source=_deleted_pages,
+    row=_deleted_page_row,
+    params=(Param("prefix", "Title prefix"),),
+    empty_message="No deleted pages match this filter.",
+    required_action="delete",
+)
+
+
 CATALOG: dict[str, Listing] = {
     NEW_PAGES.slug: NEW_PAGES,
+    DELETED_PAGES.slug: DELETED_PAGES,
     BROKEN_REDIRECTS.slug: BROKEN_REDIRECTS,
     LONELY_PAGES.slug: LONELY_PAGES,
     BLOCKS.slug: BLOCKS,

@@ -237,6 +237,81 @@ class MovePageForm(forms.Form):
     )
 
 
+class DeletePageForm(forms.Form):
+    """Confirm a soft deletion with a reason and the displayed revision."""
+
+    reason = forms.CharField(
+        label=_("Reason"),
+        required=False,
+        max_length=500,
+        widget=forms.TextInput(attrs={"class": "input"}),
+    )
+    base_revid = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+
+
+class UndeletePageForm(forms.Form):
+    """Restore a soft-deleted page, recording the reason and a base revision."""
+
+    reason = forms.CharField(
+        label=_("Reason"),
+        required=False,
+        max_length=500,
+        widget=forms.TextInput(attrs={"class": "input"}),
+    )
+    base_revid = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+
+
+def _protection_level_choices() -> list[tuple[str, str]]:
+    """Return the protection levels a browser caller may choose.
+
+    ``open`` removes the row, and the two restricted levels match the service's
+    ``ProtectionLevel`` values. The ``delete`` action is intentionally absent:
+    this form exposes the MediaWiki edit/move/create triad.
+    """
+    return [
+        ("open", _("None")),
+        ("autoconfirmed", _("Autoconfirmed")),
+        ("sysop", _("Sysop")),
+    ]
+
+
+class ProtectPageForm(forms.Form):
+    """Set edit, move and create protection with one shared expiry."""
+
+    edit_level = forms.ChoiceField(
+        label=_("Edit"),
+        choices=_protection_level_choices,
+    )
+    move_level = forms.ChoiceField(
+        label=_("Move"),
+        choices=_protection_level_choices,
+    )
+    create_level = forms.ChoiceField(
+        label=_("Create"),
+        choices=_protection_level_choices,
+    )
+    expires = forms.DateTimeField(
+        label=_("Expiry (optional)"),
+        required=False,
+        help_text=_("Leave blank for indefinite protection."),
+        widget=forms.DateTimeInput(attrs={"class": "input", "type": "datetime-local"}),
+    )
+    reason = forms.CharField(
+        label=_("Reason"),
+        required=False,
+        max_length=500,
+        widget=forms.TextInput(attrs={"class": "input"}),
+    )
+    base_revid = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+
+    def clean_expires(self):
+        """Reject an expiry in the past, matching the protection service."""
+        expires = self.cleaned_data.get("expires")
+        if expires is not None and expires <= timezone.now():
+            raise forms.ValidationError(_("The expiry must be in the future."))
+        return expires
+
+
 class UploadFileForm(forms.Form):
     """Upload one file and optionally choose its File-namespace title."""
 

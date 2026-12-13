@@ -520,8 +520,22 @@ def restore_page(
         return WriteResult(page)
 
 
-def suppress_revision(*, revision_id: int, author, suppressed: bool = True) -> WriteResult[None]:
-    """Set or clear the suppression flag on a revision."""
+def suppress_revision(
+    *,
+    revision_id: int,
+    author,
+    suppressed: bool = True,
+    base_revid: int | None = None,
+    reason: str = "",
+) -> WriteResult[None]:
+    """Set or clear the suppression flag on a revision.
+
+    ``base_revid`` is optional for service compatibility but every browser and
+    REST caller passes the page's current revision id. When supplied, a newer
+    current revision raises the standard :class:`EditConflict`, so a concurrent
+    edit cannot be overlooked while visibility is being changed. ``reason`` is
+    carried on the revision visibility event for audit consumers.
+    """
     from apps.core.models.revision import Revision
 
     with transaction.atomic():
@@ -532,6 +546,8 @@ def suppress_revision(*, revision_id: int, author, suppressed: bool = True) -> W
         except Revision.DoesNotExist as exc:
             raise RevisionNotFound(details={"revision_id": revision_id}) from exc
         require(author, "suppress", revision.page)
+        if base_revid is not None and revision.page.current_revision_id != base_revid:
+            raise edit_conflict(base_revid=base_revid, page=revision.page)
         revision.suppressed = suppressed
         revision.save(update_fields=["suppressed"])
         page = revision.page
@@ -549,6 +565,7 @@ def suppress_revision(*, revision_id: int, author, suppressed: bool = True) -> W
                 page_id=revision.page_id,
                 revision_id=revision.pk,
                 suppressed=suppressed,
+                reason=reason,
             ),
         )
     return WriteResult(None)

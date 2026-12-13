@@ -1,0 +1,40 @@
+{% extends base_template|default:"webui/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Restoring %(title)s" title=title %} — Djanki{% endblock %}
+
+{% block content %}
+<div class="page-column page-column--narrow">
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "Restoring %(title)s" title=title %}</h1>
+    <p class="doc-subtitle">{% ui "The page and its title bindings return to the wiki. A title that has been taken meanwhile blocks the restore." %}</p>
+  </header>
+
+  <p class="muted"><a href="{% url 'wiki-special-listing' 'deleted-pages' %}">{% ui "Deleted pages" %}</a></p>
+
+  {% if form.non_field_errors %}
+    <div class="notice notice--danger" role="alert">
+      <span class="notice__icon" aria-hidden="true">{% icon "x-circle" %}</span>
+      <span class="notice__text">
+        <span class="notice__title">{% ui "The page was not restored" %}</span>
+        {{ form.non_field_errors }}
+      </span>
+    </div>
+  {% endif %}
+
+  <form class="form card form-card" method="post">
+    {% csrf_token %}
+    {{ form.base_revid }}
+    <div class="field">
+      {{ form.reason.label_tag }}
+      {{ form.reason }}
+      {{ form.reason.errors }}
+      <p class="field__hint">{% ui "Shown in the deletion log and in recent changes." %}</p>
+    </div>
+    <div class="form-actions">
+      <button class="button button--primary" type="submit">{% icon "undo" %}{% ui "Restore page" %}</button>
+      <a class="button button--quiet" href="{% url 'wiki-special-listing' 'deleted-pages' %}">{% ui "Cancel" %}</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

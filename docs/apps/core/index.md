@@ -205,6 +205,27 @@ requires `core.protect_page`, and updates rows + logs atomically. There is no
 free-form `Page.protection` JSON field anymore. Which group each level requires is
 data (`permissions.LEVEL_REQUIREMENTS`), not an inline branch.
 
+## Deleted-page resolution and revision visibility
+
+Deleting a page releases its `TitleBinding` rows, so `resolve_title()` no longer
+finds it. `selectors.find_deleted_page(raw_title)` normalizes the requested title,
+walks the released binding history and returns the newest row whose page is still
+soft-deleted. The browser undelete route uses it to resolve the page id and
+current revision before calling `restore_page()`; callers must check the restore
+permission before exposing the result. Restoring re-synchronizes titles and
+projections and can still fail with `TitleConflict` if another page has claimed a
+title in the meantime.
+
+`suppress_revision()` accepts optional `base_revid` and `reason` in addition to
+`revision_id`, `author` and `suppressed`. When `base_revid` is supplied it must
+match the page's current revision, and a mismatch raises the standard
+`edit_conflict`; the browser and REST suppression routes pass the current revision
+themselves. Suppressing or restoring the current revision re-synchronizes content
+projections, while historical revisions only change their visibility flag. The
+revision visibility event records the optional reason. Permission checks still use
+`require(author, "suppress", revision.page)`, so `core.suppress_page`, page
+protection, blocks and deleted-page rules all apply.
+
 ## Titles and URLs
 
 `properties.titles` is the source of truth:

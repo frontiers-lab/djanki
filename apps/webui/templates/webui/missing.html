@@ -14,10 +14,13 @@
     <span class="empty__title">{% ui "You are looking at a gap in the wiki" %}</span>
     <p>{% ui "Any link to this title leads here. Writing the first revision turns it into a page that every later link will reach." %}</p>
     <div class="empty__actions">
+      {% if undelete_url %}
+        <a class="button button--primary" href="{{ undelete_url }}">{% icon "undo" %}{% ui "Restore this deleted page" %}</a>
+      {% endif %}
       {% if can_edit %}
-        <a class="button button--primary" href="{{ edit_url }}">{% icon "plus" %}{% ui "Create this page" %}</a>
+        <a class="button {% if undelete_url %}button--quiet{% else %}button--primary{% endif %}" href="{{ edit_url }}">{% icon "plus" %}{% ui "Create this page" %}</a>
       {% else %}
-        <a class="button button--primary" href="{% url 'wiki-login' %}?next={{ edit_url|urlencode }}">{% icon "user" %}{% ui "Sign in to create this page" %}</a>
+        <a class="button {% if undelete_url %}button--quiet{% else %}button--primary{% endif %}" href="{% url 'wiki-login' %}?next={{ edit_url|urlencode }}">{% icon "user" %}{% ui "Sign in to create this page" %}</a>
       {% endif %}
       <a class="button" href="{% url 'wiki-search' %}?q={{ title|urlencode }}">{% icon "search" %}{% ui "Search for this title" %}</a>
     </div>

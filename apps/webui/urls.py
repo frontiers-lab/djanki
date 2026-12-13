@@ -13,17 +13,21 @@ from apps.webui.views.navigation import (
     revision_view,
     rollback_view,
     search_view,
+    suppress_revision_view,
     watchlist_pages_view,
     watchlist_view,
 )
 from apps.webui.views.interface import all_messages_view
 from apps.webui.views.pages import (
     create_view,
+    delete_view,
     edit_preview_view,
     edit_view,
     move_view,
     page_view,
     properties_view,
+    protect_view,
+    undelete_view,
     watch_view,
     upload_view,
 )
@@ -90,6 +94,11 @@ urlpatterns = [
     path("watchlist/", watchlist_view, name="wiki-watchlist"),
     path("watchlist/pages/", watchlist_pages_view, name="wiki-watchlist-pages"),
     path("patrol/<int:revision_id>", patrol_revision_view, name="wiki-patrol-revision"),
+    path(
+        "suppress/<int:revision_id>",
+        suppress_revision_view,
+        name="wiki-suppress-revision",
+    ),
     path("rollback/<path:title>", rollback_view, name="wiki-rollback"),
     path("upload/", upload_view, name="wiki-upload"),
     path("search/", search_view, name="wiki-search"),
@@ -154,6 +163,9 @@ urlpatterns = [
     path("edit/<path:title>", edit_view, name="wiki-edit"),
     path("properties/<path:title>", properties_view, name="wiki-properties"),
     path("move/<path:title>", move_view, name="wiki-move"),
+    path("delete/<path:title>", delete_view, name="wiki-delete"),
+    path("undelete/<path:title>", undelete_view, name="wiki-undelete"),
+    path("protect/<path:title>", protect_view, name="wiki-protect"),
     path("history/<path:title>", history_view, name="wiki-history"),
     path("watch/<path:title>", watch_view, name="wiki-watch"),
     path(

@@ -19,6 +19,12 @@
       {% if has_page and can_move %}
         <a class="button" href="{{ move_url }}">{% icon "arrow-right" %}{% ui "Move" %}</a>
       {% endif %}
+      {% if has_page and can_protect %}
+        <a class="button" href="{{ protect_url }}">{% icon "shield" %}{% ui "Protect" %}</a>
+      {% endif %}
+      {% if has_page and can_delete %}
+        <a class="button button--danger" href="{{ delete_url }}">{% icon "trash" %}{% ui "Delete" %}</a>
+      {% endif %}
       {% if not has_page and can_create %}
         <a class="button button--primary" href="{{ create_url }}">{% icon "plus" %}{% ui "Create description" %}</a>
       {% endif %}
