@@ -7,6 +7,7 @@ import pytest
 from django.utils import timezone
 
 from apps.core.exceptions import PermissionDenied
+from apps.core.namespaces import HELP, MAIN, TEMPLATE
 from apps.core.services.pages import create_page, edit_page
 from apps.search.backends import DatabaseSearchBackend
 from apps.search.conformance import (
@@ -19,7 +20,11 @@ from apps.search.conformance import (
     load_search_contract,
 )
 from apps.search.models import SearchDocument
-from apps.search.services.index import rebuild_search_index, search_documents
+from apps.search.services.index import (
+    rebuild_search_index,
+    search_documents,
+    search_suggestions,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -73,6 +78,74 @@ def test_search_requires_read_permission(plain_user):
     """Search does not expose indexed content without the site's read right."""
     with pytest.raises(PermissionDenied):
         search_documents(query="anything", user=plain_user)
+
+
+def test_search_documents_filters_by_namespace(user):
+    """The namespace filter narrows hits without relaxing visibility rules."""
+    main = create_page(
+        title="Namespace main target",
+        main_content="shared namespace token",
+        author=user,
+    ).value
+    template = create_page(
+        title="Template:Namespace template target",
+        main_content="shared namespace token",
+        author=user,
+    ).value
+
+    everybody = search_documents(query="shared namespace token", user=user)
+    assert {document.page_id for document in everybody} == {main.pk, template.pk}
+
+    main_only = search_documents(query="shared namespace token", user=user, namespaces=[MAIN])
+    assert [document.page_id for document in main_only] == [main.pk]
+
+    template_only = search_documents(
+        query="shared namespace token", user=user, namespaces=[TEMPLATE]
+    )
+    assert [document.page_id for document in template_only] == [template.pk]
+
+    assert not search_documents(
+        query="shared namespace token", user=user, namespaces=[HELP]
+    ).exists()
+
+
+def test_search_suggestions_match_misspelled_titles(user):
+    """Did-you-mean suggestions match close titles case-insensitively."""
+    create_page(
+        title="Lighthouse keeper",
+        main_content="A title page",
+        author=user,
+    )
+
+    suggestions = search_suggestions("Lighthous keeper", user)
+
+    assert [suggestion.title for suggestion in suggestions] == ["Lighthouse keeper"]
+
+
+def test_search_suggestions_skip_hidden_pages(user):
+    """Suppressed pages never appear in did-you-mean suggestions."""
+    page = create_page(
+        title="Hidden Lighthouse",
+        main_content="Hidden content",
+        author=user,
+    ).value
+    page.is_suppressed = True
+    page.save(update_fields=["is_suppressed"])
+
+    assert search_suggestions("Hidden Lighthous", user) == []
+
+
+def test_search_suggestions_return_nothing_without_a_close_match(user):
+    """A query with no close title yields an empty suggestion list."""
+    create_page(title="Coast", main_content="A lighthouse stands here", author=user)
+
+    assert search_suggestions("zzzzzzzzzz", user) == []
+
+
+def test_search_suggestions_require_read_permission(plain_user):
+    """Suggestions expose titles and therefore require the read right."""
+    with pytest.raises(PermissionDenied):
+        search_suggestions("anything", plain_user)
 
 
 def test_title_matches_rank_before_body_matches(user):

@@ -35,7 +35,8 @@ only edits wikitext pages and creates new pages as wikitext.
 | DELETE | `/api/v1/tokens/{id}/` | Revoke one of the caller's tokens |
 | POST | `/api/v1/tokens/{id}/rotate/` | Revoke and reissue, returning the new key once |
 | GET | `/api/v1/operations/` | Paginated operations filtered by event, target and time |
-| GET | `/api/v1/search/?q=...` | Search current page titles, text and properties |
+| GET | `/api/v1/search/?q=...` | Search current page titles, text and properties; optional `namespace=0,4` filters ids |
+| GET | `/api/v1/search/suggestions/?q=...` | Up to five close active titles for a did-you-mean link |
 | POST | `/api/v1/bot-credentials/` | Issue a one-time bot secret (self-service with `user.bot`, otherwise user-rights permission) |
 | DELETE | `/api/v1/bot-credentials/{uuid}/` | Revoke a bot secret |
 | POST | `/api/v1/files/` | Upload or version a file (multipart); optional `description`, `license`, `author`, `source`, `categories` create the description page |
@@ -117,6 +118,14 @@ Read endpoints require the `read` right: `/api/v1/categories/members/`,
 deletion by `core.delete_page` (or `core.suppress_page`); title and category
 binding history hide suppressed/deleted page titles from callers without those
 rights.
+
+Search accepts comma-separated namespace ids and validates each against the
+namespace registry; an invalid or unknown id is a `400` with a `namespace`
+field error. Suggestions return
+`{"query": ..., "suggestions": [{"title": ..., "url": ...}]}`, where `url` is a
+site-relative page path including the namespace prefix. Both endpoints require
+`core.read` and omit deleted, suppressed and `MediaWiki`-namespace pages. See
+[ADR 0044](../../arch/decisions/0044-search-namespace-and-suggestions.md).
 
 Page responses include:
 
@@ -354,7 +363,9 @@ produced by `expand_templates` + `render_wikitext` under the caller's read right
 `list=allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist|usercontribs|blocks|tags`
 as an alternative to `title`. `allpages` returns active primary titles ordered by
 namespace and title (with `aplimit`); `search` uses the search service with
-`srsearch`/`srlimit` and returns page ids, titles and snippets; `recentchanges`
+`srsearch`/`srlimit`/`srnamespace` and returns page ids, titles and snippets;
+`srnamespace` accepts pipe- or comma-separated ids, rejects unknown ids with a
+`400`, and must be resent with each `srcontinue` page; `recentchanges`
 returns a newest-first interleaved stream of edit and operation-log rows
 (`rclimit`). `rctype=all|revision|log` defaults to `all`; `revision` reproduces
 the historical edit-only rows. Edit rows carry `type=edit`, revid, old_revid,

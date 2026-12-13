@@ -1,5 +1,5 @@
 """Search API views."""
 
-from .query import SearchView
+from .query import SearchSuggestionsView, SearchView
 
-__all__ = ["SearchView"]
+__all__ = ["SearchSuggestionsView", "SearchView"]

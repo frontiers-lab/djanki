@@ -742,7 +742,11 @@ class MediaWikiActionView(APIView):
                 continuation["apcontinue"] = token
         if "search" in modules:
             rows, next_offset = self._search_list(
-                request, values["srsearch"], values["srlimit"], values["srcontinue"]
+                request,
+                values["srsearch"],
+                values["srlimit"],
+                values["srcontinue"],
+                values["srnamespace_set"],
             )
             payload["search"] = rows
             if next_offset is not None:
@@ -1265,11 +1269,20 @@ class MediaWikiActionView(APIView):
         return rows, next_token
 
     def _search_list(
-        self, request, query: str, limit: int, offset: int
+        self, request, query: str, limit: int, offset: int, namespaces: list[int]
     ) -> tuple[list[dict], int | None]:
-        """Return search hits in the MediaWiki ``list=search`` shape."""
+        """Return search hits in the MediaWiki ``list=search`` shape.
+
+        ``namespaces`` is the validated ``srnamespace`` filter and is applied on
+        every page of an offset continuation, so clients must resend it alongside
+        ``srcontinue``.
+        """
         documents = list(
-            search_documents(query=query, user=request.user)[offset : offset + limit + 1]
+            search_documents(
+                query=query,
+                user=request.user,
+                namespaces=namespaces or None,
+            )[offset : offset + limit + 1]
         )
         has_more = len(documents) > limit
         rows = [

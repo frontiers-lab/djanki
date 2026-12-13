@@ -19,6 +19,15 @@
       <label class="field__label" for="search-query">{% ui "Search pages" %}</label>
       <input class="input filter__input" id="search-query" type="search" name="q" value="{{ query }}" placeholder="{% ui 'Search titles and text' %}" maxlength="255">
     </div>
+    <div class="field">
+      <label class="field__label" for="search-namespace">{% ui "Namespace" %}</label>
+      <select class="select" id="search-namespace" name="namespace">
+        <option value=""{% if selected_namespace is None %} selected{% endif %}>{% ui "All" %}</option>
+        {% for namespace in namespaces %}
+          <option value="{{ namespace.id }}"{% if namespace.id == selected_namespace %} selected{% endif %}>{% if namespace.name %}{{ namespace.name }}{% else %}{% ui "(Main)" %}{% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
     <button class="button button--primary" type="submit">{% icon "search" %}{% ui "Search" %}</button>
   </form>
 
@@ -35,11 +44,9 @@
         {% endfor %}
       </ul>
     </div>
-    {% with encoded=query|urlencode %}
-      {% ui "Previous" as prev_label %}
-      {% ui "Next" as next_label %}
-      {% include "webui/_pager.html" with prev_label=prev_label next_label=next_label query_prefix="q="|add:encoded|add:"&" %}
-    {% endwith %}
+    {% ui "Previous" as prev_label %}
+    {% ui "Next" as next_label %}
+    {% include "webui/_pager.html" with prev_label=prev_label next_label=next_label query_prefix=page_query_prefix %}
   {% elif query %}
     <div class="empty">
       <span class="empty__title">{% ui "Nothing matches “%(query)s”" query=query %}</span>
@@ -57,6 +64,15 @@
     <div class="empty">
       <span class="empty__title">{% ui "Search the wiki" %}</span>
       <p>{% ui "Type a title or a few words above to find a page." %}</p>
+    </div>
+  {% endif %}
+
+  {% if suggestions %}
+    <div class="card search-suggestions">
+      <p class="list__note">
+        {% ui "Did you mean:" %}
+        {% for suggestion in suggestions %}<a href="{{ suggestion.page_url }}">{{ suggestion.title }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+      </p>
     </div>
   {% endif %}
 </div>

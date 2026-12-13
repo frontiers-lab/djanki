@@ -9,12 +9,36 @@ metadata and plain-text excerpts, not an external search engine or FTS ranking.
 ## Interfaces
 
 - `GET /api/v1/search/?q=...` returns paginated page ids, titles, revision ids and
-  snippets. Search requires `core.read` and omits deleted/suppressed pages from
-  results; indexed rows are retained for rebuild consistency.
+  snippets.
+- `GET /api/v1/search/?q=...&namespace=0,4` limits hits to comma-separated
+  namespace ids; non-numeric or unregistered ids are a `400` validation error.
+  `GET /api/v1/search/suggestions/?q=...` returns up to five close titles with
+  site-relative page URLs for a did-you-mean link.
+- Search requires `core.read` and omits deleted/suppressed pages from results;
+  indexed rows are retained for rebuild consistency.
+- The web UI at `/search/` offers a namespace select and preserves the filter in
+  pagination links; when a query has fewer than three matches it shows the
+  did-you-mean titles.
 - Run `uv run python manage.py rebuild_search_index` to reconstruct the index, or
   pass `--check` to report drift without writing.
 - Search uses current revisions only; historical content and file metadata are not
   included.
+
+## Namespace filtering and suggestions
+
+`search_documents(query=..., user=..., namespaces=[...])` applies the namespace
+filter before ranking and through the same visibility predicates as an
+unfiltered search. `None` means all searchable namespaces; an empty iterable
+matches nothing.
+
+`search_suggestions(query, user, limit=5)` runs `difflib.get_close_matches` over
+case-folded visible titles. It reads at most `SUGGESTION_SCAN_LIMIT` rows from a
+title-prefix query and the most recently updated visible rows, so it never loads
+the whole table. The candidate queryset uses the same read and visibility
+predicates as `search_documents`, so hidden and unreadable pages are excluded.
+An empty query returns no suggestions; a caller without `core.read` raises
+`PermissionDenied`. See
+[ADR 0044](../../arch/decisions/0044-search-namespace-and-suggestions.md).
 
 ## Contract and conformance
 

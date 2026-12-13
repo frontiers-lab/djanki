@@ -889,6 +889,147 @@ def test_mediawiki_query_list_search_uses_the_search_service(api_client):
     assert "lighthouse" in hit["snippet"]
 
 
+def test_search_api_filters_by_namespace_and_validates(api_client):
+    """REST search accepts comma-separated namespace ids and rejects unknown ones."""
+    main = api_client.post(
+        "/api/v1/pages/",
+        {"title": "Namespace API main", "main": "namespace api token"},
+        format="json",
+    ).data["id"]
+    template = api_client.post(
+        "/api/v1/pages/",
+        {"title": "Template:Namespace API template", "main": "namespace api token"},
+        format="json",
+    ).data["id"]
+
+    unfiltered = api_client.get("/api/v1/search/", {"q": "namespace api token"})
+    filtered = api_client.get(
+        "/api/v1/search/",
+        {"q": "namespace api token", "namespace": "10"},
+    )
+    invalid = api_client.get("/api/v1/search/", {"q": "token", "namespace": "abc"})
+    unknown = api_client.get("/api/v1/search/", {"q": "token", "namespace": "999"})
+
+    assert {row["page_id"] for row in unfiltered.data["results"]} == {main, template}
+    assert [row["page_id"] for row in filtered.data["results"]] == [template]
+    assert invalid.status_code == 400
+    assert "namespace" in invalid.data["error"]["details"]
+    assert unknown.status_code == 400
+    assert "namespace" in unknown.data["error"]["details"]
+
+
+def test_search_suggestions_api_returns_close_titles(api_client):
+    """The suggestions endpoint returns close titles with page URLs."""
+    api_client.post(
+        "/api/v1/pages/",
+        {"title": "Lighthouse keeper", "main": "A title page"},
+        format="json",
+    )
+
+    response = api_client.get(
+        "/api/v1/search/suggestions/",
+        {"q": "Lighthous keeper"},
+    )
+
+    assert response.status_code == 200
+    assert response.data["query"] == "Lighthous keeper"
+    suggestion = response.data["suggestions"][0]
+    assert suggestion["title"] == "Lighthouse keeper"
+    assert suggestion["url"].endswith("/wiki/Lighthouse%20keeper")
+
+
+def test_mediawiki_search_filters_by_namespace(api_client):
+    """``srnamespace`` restricts hits and rejects unknown namespace ids."""
+    api_client.post(
+        "/api/v1/pages/",
+        {"title": "Namespace search main", "main": "namespace search token"},
+        format="json",
+    )
+    template = api_client.post(
+        "/api/v1/pages/",
+        {"title": "Template:Namespace search template", "main": "namespace search token"},
+        format="json",
+    ).data["id"]
+
+    filtered = api_client.get(
+        "/api.php",
+        {
+            "action": "query",
+            "list": "search",
+            "srsearch": "namespace search token",
+            "srnamespace": "10",
+        },
+    )
+    invalid = api_client.get(
+        "/api.php",
+        {
+            "action": "query",
+            "list": "search",
+            "srsearch": "token",
+            "srnamespace": "abc",
+        },
+    )
+    unknown = api_client.get(
+        "/api.php",
+        {
+            "action": "query",
+            "list": "search",
+            "srsearch": "token",
+            "srnamespace": "999",
+        },
+    )
+
+    rows = filtered.data["query"]["search"]
+    assert [row["pageid"] for row in rows] == [template]
+    assert rows[0]["ns"] == 10
+    assert invalid.status_code == 400
+    assert "srnamespace" in invalid.data["error"]["details"]
+    assert unknown.status_code == 400
+    assert "srnamespace" in unknown.data["error"]["details"]
+
+
+def test_mediawiki_search_continuation_keeps_namespace(api_client):
+    """Each continuation page reapplies the validated ``srnamespace`` filter."""
+    for title in ("Template:Ns One", "Template:Ns Two", "Template:Ns Three"):
+        api_client.post(
+            "/api/v1/pages/",
+            {"title": title, "main": "namespace continuation token"},
+            format="json",
+        )
+    api_client.post(
+        "/api/v1/pages/",
+        {"title": "Namespace continuation main", "main": "namespace continuation token"},
+        format="json",
+    )
+
+    first = api_client.get(
+        "/api.php",
+        {
+            "action": "query",
+            "list": "search",
+            "srsearch": "namespace continuation token",
+            "srnamespace": "10",
+            "srlimit": 2,
+        },
+    )
+    second = api_client.get(
+        "/api.php",
+        {
+            "action": "query",
+            "list": "search",
+            "srsearch": "namespace continuation token",
+            "srnamespace": "10",
+            "srlimit": 2,
+            "srcontinue": first.data["continue"]["srcontinue"],
+        },
+    )
+
+    rows = first.data["query"]["search"] + second.data["query"]["search"]
+    assert len(rows) == 3
+    assert {row["ns"] for row in rows} == {10}
+    assert "continue" not in second.data
+
+
 def test_mediawiki_query_list_validation_is_explicit(api_client):
     """Unknown list modules and missing search terms fail with field errors."""
     unknown = api_client.get("/api.php", {"action": "query", "list": "random"})

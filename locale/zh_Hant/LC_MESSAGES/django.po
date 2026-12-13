@@ -3518,3 +3518,7 @@ msgstr "標籤已保存。"
 #: apps/webui/views/tags.py
 msgid "You may not manage change tags."
 msgstr "您無權管理更改標籤。"
+
+#: apps/webui/templates/webui/search.html
+msgid "Did you mean:"
+msgstr "您是否想找："

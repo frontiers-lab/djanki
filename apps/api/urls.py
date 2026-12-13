@@ -60,7 +60,7 @@ from apps.api.views import (
     UserRenameView,
     UserUnblockView,
 )
-from apps.search.views import SearchView
+from apps.search.views import SearchSuggestionsView, SearchView
 from apps.special.views import OperationHistoryView
 
 urlpatterns = [
@@ -77,6 +77,11 @@ urlpatterns = [
     ),
     path("operations/", OperationHistoryView.as_view(), name="api-operation-history"),
     path("search/", SearchView.as_view(), name="api-search"),
+    path(
+        "search/suggestions/",
+        SearchSuggestionsView.as_view(),
+        name="api-search-suggestions",
+    ),
     path("bot-credentials/", BotCredentialCreateView.as_view(), name="api-bot-credential-create"),
     path(
         "bot-credentials/<uuid:credential_id>/",

@@ -3643,3 +3643,7 @@ msgstr "日志类型"
 #: apps/webui/templates/webui/recent_changes.html
 msgid "log"
 msgstr "日志"
+
+#: apps/webui/templates/webui/search.html
+msgid "Did you mean:"
+msgstr "您是否想找："
