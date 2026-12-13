@@ -55,6 +55,13 @@ The existing lifecycle actions (`page.created`, `page.edited`, `page.moved`,
 unchanged for backwards compatibility. Before-hooks and after-hooks are additive:
 a service may emit both `page.delete` (before) and `page.deleted` (after).
 
+Phase E2 wires every core service boundary. A veto from a before-action is
+translated at the service edge so callers see a domain error: `HookVetoed`
+(revision, page and protection services), `InvalidBlock` (block service) or
+`EmailUnavailable` (email). After-the-fact listeners still propagate their own
+exception, which rolls back the enclosing transaction. The parser/render filters
+remain for the workstream that owns those call sites.
+
 ## Audit: declared vs fired
 
 Every declared contract, where it currently fires and whether its payload is
@@ -78,12 +85,12 @@ specific to the event.
 | `file.uploaded` | `apps/file/services/files.py:upload_file` | generic envelope |
 | `file.moved` | `apps/file/services/files.py:move_file` | generic envelope |
 | `interface.message_saved` | `apps/interface/services/projection.py` (direct `emit`) | generic envelope, no operation-log row |
-| `revision.after_create` | not yet fired | typed payload |
-| `page.delete`, `page.restore` | not yet fired | typed payload |
-| `block.create`, `block.lift` | not yet fired | typed payload |
-| `protection.change` | not yet fired | typed payload |
-| `tag.apply`, `tag.remove` | not yet fired | typed payload |
-| `rollback.perform` | not yet fired | typed payload |
+| `revision.after_create` | `apps/core/services/revisions.py:create_revision` | typed payload |
+| `page.delete`, `page.restore` | `apps/core/services/pages.py:delete_page` / `restore_page` | typed payload |
+| `block.create`, `block.lift` | `apps/user/services/blocks.py` (block/lift paths) | typed payload |
+| `protection.change` | `apps/core/services/protection.py:protect_page` (one per action) | typed payload |
+| `tag.apply`, `tag.remove` | `apps/core/services/tags.py:apply_revision_tags` / `remove_revision_tags` | typed payload |
+| `rollback.perform` | `apps/core/services/rollback.py:rollback_page` | typed payload |
 
 ### Filters and first-result hooks
 
@@ -92,10 +99,10 @@ specific to the event.
 | `interface.text` | `apps/interface/services/messages.py:resolve_interface_text` | `str` |
 | `render.html` | `apps/webui/views/{pages,navigation}.py`, `apps/api/mediawiki/views.py:parse` | `str` |
 | `search.query` | `apps/search/services/index.py:search_documents` | `str` |
-| `revision.before_create` | not yet fired | `dict` |
-| `email.send` | not yet fired | `dict` |
-| `parser.before_parse` | not yet fired | `str` |
-| `renderer.before_render` | not yet fired | `str` |
+| `revision.before_create` | `apps/core/services/revisions.py:create_revision` | `dict` |
+| `email.send` | `apps/user/services/email.py` (every outbound message) | `dict` |
+| `parser.before_parse` | not yet fired (parser/render workstream) | `str` |
+| `renderer.before_render` | not yet fired (parser/render workstream) | `str` |
 | `extension.lookup` (`first`) | not yet fired; reference plugin and tests only | any non-`None` value |
 
 ### Untyped or generic contracts

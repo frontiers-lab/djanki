@@ -91,6 +91,13 @@ for accounts that qualify by age alone.
   recipient who has not opted out; the site address hides both mailboxes.
 - `email_available` — `SiteConfig.email_enabled` plus a non-dummy Django backend.
 
+Every outbound message passes the `email.send` filter through
+`filter_email_envelope()`, with `kind` one of `confirmation`, `password_reset`,
+`new_device`, `protection_expiry` or `user`. A listener may rewrite the
+recipients, subject, body, sender, `reply_to` or headers; an empty recipient list
+suppresses delivery; raising `HookVeto` blocks it and surfaces as
+`EmailUnavailable`. See [hooks-v1](../../contracts/hooks-v1.md).
+
 Configuration lives in `config/settings/base.py`: the console backend is the default
 (so a local wiki can exercise the flows), and production uses SMTP when
 `DJANKI_EMAIL_HOST` is set. Tests use the locmem backend through an autouse fixture.

@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Mapping, Sequence
 
 from django.db import transaction
 from django.utils import timezone
 
+from common.hooks import HookVeto
 from common.utils import actor_name
 from apps.core.constants import ContentModel, SlotRole
 from apps.core.exceptions import (
     ContentValidationError,
     EditConflict,
+    HookVetoed,
     InvalidRevisionSlug,
     RevisionNotFound,
     RevisionStateError,
@@ -21,10 +24,16 @@ from apps.core.models.page import Page
 from apps.core.models.revision import Revision
 from apps.core.models.slot import RevisionSlot
 from apps.core.projections import sync_projections
+from apps.core.services.content import get_or_create_content, validate_properties
 from apps.core.services.events import (
     REVISION_CREATED,
     record_event,
     revision_created_payload,
+)
+from apps.core.services.hooks_helpers import (
+    apply_revision_before_create,
+    build_revision_draft,
+    emit_revision_after_create,
 )
 from apps.core.services.patrol import author_is_autopatrolled
 from apps.core.services.tags import apply_revision_tags
@@ -76,6 +85,75 @@ def get_revision_state(revision: Revision) -> dict[str, Content]:
     return slots
 
 
+def _run_before_create_hook(
+    *,
+    page: Page,
+    author,
+    base_revid: int | None,
+    main_content: Content,
+    properties_content: Content,
+    comment: str,
+) -> tuple[Content, Content, str]:
+    """Run ``revision.before_create`` and canonicalize any transformed slots.
+
+    The draft starts from the caller's already-canonical ``Content`` rows, so an
+    untouched edit reuses them. A listener may rewrite ``main``, ``properties``,
+    ``comment`` or the main ``content_model``: changed values are re-canonicalized
+    through :func:`~apps.core.services.content.get_or_create_content` and
+    properties pass :func:`~apps.core.services.content.validate_properties`, which
+    keeps a transformed draft under the same validation as an ordinary edit.
+
+    Returns:
+        The effective ``(main_content, properties_content, comment)`` triple.
+
+    Raises:
+        HookVetoed: If a listener vetoed the write.
+        ContentValidationError: If a listener returned an invalid draft.
+    """
+    original_properties = copy.deepcopy(properties_content.as_json())
+    draft = build_revision_draft(
+        main=main_content.text,
+        properties=copy.deepcopy(original_properties),
+        comment=comment,
+        content_model=main_content.content_model,
+    )
+    try:
+        effective = apply_revision_before_create(
+            draft,
+            page_id=page.pk,
+            actor=author,
+            base_revid=base_revid,
+        )
+    except HookVeto as exc:
+        raise HookVetoed(str(exc) or None) from exc
+
+    raw_main = effective.get("main")
+    raw_properties = effective.get("properties")
+    raw_comment = effective.get("comment", "")
+    raw_model = effective.get("content_model") or main_content.content_model
+    if not isinstance(raw_main, str):
+        raise ContentValidationError("revision.before_create must leave main as text")
+    if not isinstance(raw_properties, dict):
+        raise ContentValidationError("revision.before_create must leave properties as an object")
+    if not isinstance(raw_comment, str):
+        raise ContentValidationError("revision.before_create must leave comment as text")
+    if not isinstance(raw_model, str) or not raw_model.strip():
+        raise ContentValidationError("revision.before_create left an invalid content_model")
+
+    if raw_model != main_content.content_model or raw_main != main_content.text:
+        main_object, _ = get_or_create_content(raw_model, raw_main)
+    else:
+        main_object = main_content
+
+    if raw_properties == original_properties:
+        properties_object = properties_content
+    else:
+        validated_properties = validate_properties(copy.deepcopy(raw_properties))
+        properties_object, _ = get_or_create_content(ContentModel.JSON, validated_properties)
+
+    return main_object, properties_object, raw_comment
+
+
 def create_revision(
     *,
     page: Page,
@@ -98,9 +176,18 @@ def create_revision(
     same transaction, so an unknown, inactive or unauthorised tag rolls the whole
     revision back.
 
+    The ``revision.before_create`` filter runs after the page lock and base-revision
+    check but before any row is written. A listener may transform the main text,
+    properties or comment, or raise ``HookVeto`` to abort; the effective draft is
+    still validated and permission-checked by the normal write path.
+    ``revision.after_create`` fires after slots, the page pointer, tags and
+    projections are durable.
+
     Raises:
         EditConflict: If ``base_revid`` does not match the page's current revision.
-        ContentValidationError: If the properties content is not JSON.
+        ContentValidationError: If the properties content is not JSON or a listener
+            returned an invalid draft.
+        HookVetoed: If a ``revision.before_create`` listener vetoed the write.
         UnknownTag: If a tag name is not registered.
         InactiveTag: If a tag is inactive.
         PermissionDenied: If the author may not apply tags.
@@ -117,6 +204,15 @@ def create_revision(
 
         if base_revid is not None and page.current_revision_id != base_revid:
             raise edit_conflict(base_revid=base_revid, page=page)
+
+        main_content, properties_content, comment = _run_before_create_hook(
+            page=page,
+            author=author,
+            base_revid=base_revid,
+            main_content=main_content,
+            properties_content=properties_content,
+            comment=comment,
+        )
 
         next_number = page.revision_count + 1
         parent = page.current_revision
@@ -194,6 +290,21 @@ def create_revision(
                 bot=bot,
                 tags=[tag.name for tag in applied_tags],
             ),
+        )
+
+        slot_texts = {
+            SlotRole.MAIN.value: main_content.text,
+            SlotRole.PROPERTIES.value: properties_content.text,
+        }
+        slot_texts.update({role: content.text for role, content in additional_slots.items()})
+        emit_revision_after_create(
+            page_id=page.pk,
+            revision_id=revision.pk,
+            revision_number=next_number,
+            actor=author,
+            summary=comment,
+            content_model=main_content.content_model,
+            slots=slot_texts,
         )
 
         return WriteResult(revision)

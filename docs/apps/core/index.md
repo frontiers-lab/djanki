@@ -88,6 +88,20 @@ rolls back the write. `apps.special` subscribes to the normalized `operation`
 event to persist the unified operation log. Read/render boundaries also expose
 `interface.text`, `render.html` and `search.query` filters (ADR 0020).
 
+Phase E2 wires the typed service boundaries (hooks v1.1). `create_revision` runs
+`revision.before_create` after the page lock and `base_revid` check and before any
+row is written: a listener may transform the main text, properties or comment;
+changed values are re-canonicalized and properties revalidated, and unchanged
+values reuse the caller's `Content` rows. `revision.after_create` fires after
+slots, the page pointer, tags and projections. `delete_page`/`restore_page` emit
+`page.delete`/`page.restore` immediately before the mutation, `protect_page`
+emits `protection.change` once per requested action, and the tag service emits
+`tag.apply`/`tag.remove` only when rows are actually written or removed. A
+before-action `HookVeto` becomes `HookVetoed` (an ordinary domain error) after
+rolling the transaction back. See
+[hooks-v1](../../contracts/hooks-v1.md) and
+[ADR 0030](../../arch/decisions/0030-typed-hook-completion.md).
+
 ## Change tags
 
 `ChangeTag` is the site-managed registry (unique slug `name`, optional

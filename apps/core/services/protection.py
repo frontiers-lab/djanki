@@ -7,13 +7,15 @@ from collections.abc import Sequence
 from django.db import transaction
 from django.utils import timezone
 
+from common.hooks import HookVeto
 from common.utils import actor_name
 from apps.core.constants import ProtectionAction, ProtectionLevel
-from apps.core.exceptions import ContentValidationError, PageNotFound
+from apps.core.exceptions import ContentValidationError, HookVetoed, PageNotFound
 from apps.core.hooks import emit_operation
 from apps.core.models.page import Page
 from apps.core.models.protection import PageProtection, ProtectionLog
 from apps.core.permissions import require
+from apps.core.services.hooks_helpers import emit_protection_before_change
 from apps.core.services.revisions import edit_conflict
 from apps.core.services.results import WriteResult
 from apps.core.services.tags import validated_tag_names
@@ -36,6 +38,10 @@ def protect_page(
     (``open``/``autoconfirmed``/``sysop``). ``expires_at`` applies to every action in
     the request; ``None`` means indefinite. ``tags`` are recorded on the operation-log
     details because protection writes no revision.
+
+    ``protection.change`` fires once per requested action immediately before its
+    row is created, updated or deleted; a listener may raise ``HookVeto`` to abort
+    the whole change. A veto surfaces as :class:`~apps.core.exceptions.HookVetoed`.
     """
     if not isinstance(protection, dict):
         raise ContentValidationError("protection must be an object")
@@ -61,6 +67,18 @@ def protect_page(
         tag_names = validated_tag_names(tags, actor=author)
 
         for action, level in protection.items():
+            try:
+                emit_protection_before_change(
+                    page_id=page.pk,
+                    actor=author,
+                    action=action,
+                    level=level,
+                    expires_at=expires_at,
+                    cascade=cascade,
+                    reason=reason,
+                )
+            except HookVeto as exc:
+                raise HookVetoed(str(exc) or None) from exc
             existing = (
                 PageProtection.objects.select_for_update().filter(page=page, action=action).first()
             )

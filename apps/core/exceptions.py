@@ -190,3 +190,15 @@ class RollbackError(DomainError):
     code = "rollback_error"
     http_status = 400
     default_message = "The edits cannot be rolled back"
+
+
+class HookVetoed(DomainError):
+    """A plugin listener refused the operation through ``HookVeto``.
+
+    Services translate the exception before their ``transaction.atomic()`` block
+    exits so callers see a regular domain error instead of the plugin exception.
+    """
+
+    code = "hook_vetoed"
+    http_status = 400
+    default_message = "The operation was refused by a plugin"

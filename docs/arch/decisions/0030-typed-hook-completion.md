@@ -116,6 +116,39 @@ the intended call sites:
 - the page render/preview/API parse paths — `apply_parser_before_parse` before
   template expansion and `apply_renderer_before_render` before HTML rendering.
 
+### E2 implementation note (2026-12-13)
+
+The service-boundary wiring is complete for the domain services:
+
+- `create_revision` runs `revision.before_create` after the page lock and
+  `base_revid` check. The draft starts from the caller's `Content` rows; unchanged
+  values reuse them, changed main/properties/comment values are re-canonicalized
+  and `validate_properties` runs on a changed properties object, so a transformed
+  draft still passes ordinary validation. `revision.after_create` fires after
+  slots, the page pointer, change tags and projections, with a `role → text` slot
+  map.
+- `delete_page` and `restore_page` emit `page.delete` / `page.restore` inside the
+  transaction immediately before the mutation.
+- `protect_page` emits `protection.change` once per requested action immediately
+  before its row is created, updated or deleted.
+- `apply_revision_tags` / `remove_revision_tags` emit `tag.apply` / `tag.remove`
+  only when a row is actually written or removed.
+- Every outbound message in `apps/user/services/email.py` (confirmation,
+  password reset, new device, protection expiry, user-to-user) passes
+  `filter_email_envelope`. Recipients, subject, body, sender, `reply_to` and
+  headers are replaceable; an empty recipient list suppresses delivery.
+- The block and rollback services already used `emit_block_before_create` /
+  `emit_block_before_lift` / `emit_rollback_performed`; no duplicate emission was
+  added.
+
+A veto is translated at the service edge: `HookVetoed` (core revision/page/
+protection services), `InvalidBlock` (block service) and `EmailUnavailable`
+(email service). The `parser.before_parse` and `renderer.before_render` filters
+belong to the parser/render workstream and remain unwired here.
+`apps/extension/test_hooks_service_boundaries.py` proves observation, transform,
+veto rollback, tag idempotence, all email kinds, priority threading and the
+propagating error policy through the services.
+
 ## Rejected alternatives
 
 - **Make every new hook an action.** Actions cannot transform a draft or an

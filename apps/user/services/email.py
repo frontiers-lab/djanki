@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage, send_mail
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.core.validators import validate_email
 from django.utils import timezone
 
 from apps.core.models.site import SiteConfig
 from apps.core.permissions import require
+from apps.core.services.hooks_helpers import filter_email_envelope
 from apps.user.exceptions import EmailUnavailable, InvalidEmailToken
 from apps.user.models import UserPreferences, WikiUser
+from common.hooks import HookVeto
 
 CONFIRMATION_SALT = "djanki.email.confirm"
 CONFIRMATION_MAX_AGE_SECONDS = 3 * 24 * 60 * 60
@@ -47,6 +51,88 @@ def _clean_address(value: str) -> str:
     return address
 
 
+def _envelope(
+    *,
+    to: Iterable[str],
+    subject: str,
+    body: str,
+) -> dict[str, object]:
+    """Build the canonical mapping passed to the ``email.send`` filter."""
+    return {
+        "to": [address for address in to],
+        "subject": subject,
+        "body": body,
+        "from_email": settings.DEFAULT_FROM_EMAIL,
+        "reply_to": None,
+        "headers": {},
+    }
+
+
+def _normalize_addresses(value: object) -> list[str]:
+    """Coerce a plugin-supplied recipient value into a clean address list."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        values = [value]
+    elif isinstance(value, (list, tuple)):
+        values = list(value)
+    else:
+        raise EmailUnavailable("A plugin returned an invalid email recipient list")
+    return [str(item).strip() for item in values if str(item).strip()]
+
+
+def _send_envelope(
+    envelope: Mapping[str, object],
+    *,
+    actor,
+    kind: str,
+) -> int:
+    """Run the ``email.send`` filter and deliver the resulting envelope.
+
+    A listener may rewrite recipients, subject, body, sender, ``reply_to`` or
+    headers, return an empty recipient list to suppress delivery, or raise
+    ``HookVeto`` to refuse it. A veto is translated into ``EmailUnavailable`` so
+    the web and API layers surface a normal domain error.
+    """
+    try:
+        effective = filter_email_envelope(envelope, actor=actor, kind=kind)
+    except HookVeto as exc:
+        raise EmailUnavailable(str(exc) or "The message was refused by a plugin") from exc
+
+    recipients = _normalize_addresses(effective.get("to"))
+    subject = effective.get("subject")
+    body = effective.get("body")
+    if not isinstance(subject, str) or not isinstance(body, str):
+        raise EmailUnavailable("A plugin returned an invalid email envelope")
+    if not recipients:
+        return 0
+
+    from_email = effective.get("from_email") or settings.DEFAULT_FROM_EMAIL
+    reply_to = effective.get("reply_to")
+    headers = effective.get("headers") or {}
+    if not isinstance(headers, Mapping):
+        raise EmailUnavailable("A plugin returned invalid email headers")
+    reply_addresses = _normalize_addresses(reply_to)
+
+    if reply_addresses or headers:
+        message = EmailMessage(
+            subject=subject,
+            body=body,
+            from_email=str(from_email),
+            to=recipients,
+            reply_to=reply_addresses,
+            headers={str(key): str(value) for key, value in headers.items()},
+        )
+        return message.send(fail_silently=False)
+    return send_mail(
+        subject=subject,
+        message=body,
+        from_email=str(from_email),
+        recipient_list=recipients,
+        fail_silently=False,
+    )
+
+
 def send_email_confirmation(*, user, new_email: str, confirm_url: str) -> None:
     """Send a signed confirmation link for ``new_email``.
 
@@ -57,16 +143,18 @@ def send_email_confirmation(*, user, new_email: str, confirm_url: str) -> None:
     address = _clean_address(new_email)
     token = TimestampSigner(salt=CONFIRMATION_SALT).sign(f"{user.pk}:{address}")
     url = f"{confirm_url}{token}"
-    send_mail(
-        subject="Confirm your Djanki email address",
-        message=(
-            f"Hello {user.get_username()},\n\n"
-            f"Open this link to confirm {address} for your wiki account:\n\n{url}\n\n"
-            "If you did not request this change, you can ignore this message."
+    _send_envelope(
+        _envelope(
+            to=[address],
+            subject="Confirm your Djanki email address",
+            body=(
+                f"Hello {user.get_username()},\n\n"
+                f"Open this link to confirm {address} for your wiki account:\n\n{url}\n\n"
+                "If you did not request this change, you can ignore this message."
+            ),
         ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[address],
-        fail_silently=False,
+        actor=user,
+        kind="confirmation",
     )
 
 
@@ -106,16 +194,18 @@ def send_password_reset(*, user, reset_url: str) -> None:
     _require_email()
     if not user.email or user.is_deleted or not user.is_active:
         return
-    send_mail(
-        subject="Reset your Djanki password",
-        message=(
-            f"Hello {user.get_username()},\n\n"
-            f"Open this link to choose a new password:\n\n{reset_url}\n\n"
-            "If you did not request a reset, you can ignore this message."
+    _send_envelope(
+        _envelope(
+            to=[user.email],
+            subject="Reset your Djanki password",
+            body=(
+                f"Hello {user.get_username()},\n\n"
+                f"Open this link to choose a new password:\n\n{reset_url}\n\n"
+                "If you did not request a reset, you can ignore this message."
+            ),
         ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[user.email],
-        fail_silently=False,
+        actor=user,
+        kind="password_reset",
     )
 
 
@@ -138,21 +228,23 @@ def send_new_device_email(
     if preferences is not None and not preferences.email_allow:
         return
     when = timezone.now().strftime("%Y-%m-%d %H:%M UTC")
-    send_mail(
-        subject="New sign-in to your wiki account",
-        message=(
-            f"Hello {user.get_username()},\n\n"
-            f"A new sign-in to your account was recorded.\n\n"
-            f"Device: {device}\n"
-            f"IP address: {ip_address or 'unknown'}\n"
-            f"Time: {when}\n\n"
-            f"If this was you, no action is needed. To review or sign out devices:\n\n"
-            f"{sessions_url}\n\n"
-            "If this was not you, change your password and sign out all other sessions."
+    _send_envelope(
+        _envelope(
+            to=[user.email],
+            subject="New sign-in to your wiki account",
+            body=(
+                f"Hello {user.get_username()},\n\n"
+                f"A new sign-in to your account was recorded.\n\n"
+                f"Device: {device}\n"
+                f"IP address: {ip_address or 'unknown'}\n"
+                f"Time: {when}\n\n"
+                f"If this was you, no action is needed. To review or sign out devices:\n\n"
+                f"{sessions_url}\n\n"
+                "If this was not you, change your password and sign out all other sessions."
+            ),
         ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[user.email],
-        fail_silently=False,
+        actor=user,
+        kind="new_device",
     )
 
 
@@ -181,19 +273,21 @@ def send_protection_expiry_email(
     else:
         subject = f"Protection expiring soon on {page_title}"
         lead = f"The {protection_action} protection on {page_title} expires on {when}."
-    send_mail(
-        subject=f"[Djanki] {subject}",
-        message=(
-            f"Hello {user.get_username()},\n\n"
-            f"{lead}\n\n"
-            f"Review the page: {page_url}\n"
-            f"Protection log: {log_url}\n\n"
-            "You received this message because you set the protection or watch the "
-            "page. Change your email options in preferences to stop these notices."
+    _send_envelope(
+        _envelope(
+            to=[address],
+            subject=f"[Djanki] {subject}",
+            body=(
+                f"Hello {user.get_username()},\n\n"
+                f"{lead}\n\n"
+                f"Review the page: {page_url}\n"
+                f"Protection log: {log_url}\n\n"
+                "You received this message because you set the protection or watch the "
+                "page. Change your email options in preferences to stop these notices."
+            ),
         ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[address],
-        fail_silently=False,
+        actor=user,
+        kind="protection_expiry",
     )
 
 
@@ -225,14 +319,16 @@ def send_user_email(*, sender, target, subject: str, body: str) -> None:
     if len(clean_subject) > 200 or len(clean_body) > 5000:
         raise EmailUnavailable("That message is too long.")
 
-    send_mail(
-        subject=f"[Djanki] {clean_subject}",
-        message=(
-            f"{clean_body}\n\n"
-            f"— sent through the wiki by {sender.get_username()}.\n"
-            "Reply through the wiki; this message does not reveal either address."
+    _send_envelope(
+        _envelope(
+            to=[target.email],
+            subject=f"[Djanki] {clean_subject}",
+            body=(
+                f"{clean_body}\n\n"
+                f"— sent through the wiki by {sender.get_username()}.\n"
+                "Reply through the wiki; this message does not reveal either address."
+            ),
         ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[target.email],
-        fail_silently=False,
+        actor=sender,
+        kind="user",
     )
