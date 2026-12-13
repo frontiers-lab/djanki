@@ -30,6 +30,7 @@ from apps.template.services.lua import (
     LuaModuleError,
     LuaModuleRuntime,
 )
+from apps.template.services.templatedata import strip_templatedata
 
 logger = logging.getLogger(__name__)
 
@@ -482,7 +483,8 @@ def _transclude_template(
     if revision is None:
         return ""
 
-    template_content = get_revision_state(revision)[SlotRole.MAIN].text
+    # TemplateData is non-rendering metadata: never transclude or expand its JSON.
+    template_content = strip_templatedata(get_revision_state(revision)[SlotRole.MAIN].text)
     template_content = _apply_include_directives(_strip_comments(template_content))
     substituted = _substitute_parameters(template_content, parameters)
     template_frame = _make_frame(

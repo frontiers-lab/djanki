@@ -36,6 +36,7 @@ from .tags import (
     SetTagActiveSerializer,
     TagRevisionApplicationSerializer,
 )
+from .templatedata import TemplateDataWriteSerializer
 from .titles import TitleBindingSerializer, TitleResolutionSerializer
 from .users import BlockSerializer, BlockUserSerializer, UnblockUserSerializer
 
@@ -68,6 +69,7 @@ __all__ = [
     "DefineChangeTagSerializer",
     "SetTagActiveSerializer",
     "TagRevisionApplicationSerializer",
+    "TemplateDataWriteSerializer",
     "TitleBindingSerializer",
     "TitleResolutionSerializer",
     "UnblockUserSerializer",

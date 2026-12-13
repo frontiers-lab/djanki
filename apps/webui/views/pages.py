@@ -1,5 +1,7 @@
 """Browser-facing page rendering, editing and canonical redirects."""
 
+import copy
+
 from django.conf import settings
 from django.contrib import messages
 from django.http import (
@@ -38,6 +40,7 @@ from apps.core.namespaces import (
     FILE,
     MEDIAWIKI,
     MODULE,
+    TEMPLATE,
     USER_TALK,
     namespace_name,
 )
@@ -64,6 +67,14 @@ from apps.property.selectors import (
     hidden_category_keys,
 )
 from apps.user.services.watchlist import is_watching, unwatch_page, watch_page
+from apps.template.services.templatedata import (
+    InvalidTemplateData,
+    PARAM_TYPES,
+    parse_templatedata,
+    set_templatedata,
+    strip_templatedata,
+    summarize_templatedata,
+)
 from apps.template.services.transclusion import expand_templates
 
 from apps.interface.services.messages import ui
@@ -79,10 +90,16 @@ from apps.webui.forms import (
     MovePageForm,
     PropertiesForm,
     ProtectPageForm,
+    TemplateDataForm,
     UndeletePageForm,
     UploadFileForm,
 )
-from apps.webui.links import wiki_edit_url, wiki_move_url, wiki_properties_url
+from apps.webui.links import (
+    wiki_edit_url,
+    wiki_move_url,
+    wiki_properties_url,
+    wiki_templatedata_url,
+)
 from apps.webui.seo import article_json_ld, plain_text_summary
 from apps.webui.watch_expiry import expiry_from_request
 from common.hooks import apply_filters
@@ -200,12 +217,28 @@ def page_view(request, title: str) -> HttpResponse:
     main_slot = state[SlotRole.MAIN]
     media_map: dict[str, dict[str, str]] = {}
     variant = variant_for_request(request)
+    templatedata = None
+    templatedata_error = ""
+    render_source = main_slot.text
+    if page.namespace == TEMPLATE:
+        # TemplateData is inert metadata: parse it for the sidebar summary and keep
+        # its JSON out of the rendered page and the template expander.
+        try:
+            templatedata = parse_templatedata(main_slot.text)
+        except InvalidTemplateData as exc:
+            templatedata_error = exc.message
+        render_source = strip_templatedata(main_slot.text)
+    templatedata_summary = (
+        summarize_templatedata(templatedata)
+        if templatedata is not None
+        else {"description": "", "params": []}
+    )
     if page.namespace == MODULE:
         # Module pages hold Lua source: never transclude, convert or render it.
         content = f"<pre><code>{escape(main_slot.text)}</code></pre>"
     else:
         main_text = expand_templates(
-            main_slot.text,
+            render_source,
             user=request.user,
             context_title=canonical_title,
         )
@@ -267,6 +300,14 @@ def page_view(request, title: str) -> HttpResponse:
             "page_category_rows": page_category_rows,
             "is_category_page": page.namespace == CATEGORY,
             "is_hidden_category": is_hidden_category,
+            "is_template_page": page.namespace == TEMPLATE,
+            "templatedata": templatedata,
+            "templatedata_description": templatedata_summary["description"],
+            "templatedata_params": templatedata_summary["params"],
+            "templatedata_error": templatedata_error,
+            "templatedata_url": (
+                wiki_templatedata_url(canonical_title) if page.namespace == TEMPLATE else ""
+            ),
             "watching": watching,
             "watch_action": "unwatch" if watching else "watch",
             "watch_label": "Unwatch" if watching else "Watch",
@@ -595,6 +636,248 @@ def properties_view(request, title: str) -> HttpResponse:
         return HttpResponseForbidden(ui("You do not have permission to edit this page."))
 
     return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": canonical_title}))
+
+
+def templatedata_view(request, title: str) -> HttpResponse:
+    """Render and save a Template page's TemplateData as an ordinary revision.
+
+    The JSON block is rewritten in place through the page edit service, so the
+    mandatory ``base_revid`` check, edit permission, protection and history apply
+    like any other edit. Other namespaces are rejected with a 404.
+    """
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    try:
+        resolution = resolve_title(title)
+    except (InvalidTitle, PageNotFound, RedirectLoop) as exc:
+        raise Http404 from exc
+
+    page = resolution.page
+    if page.namespace != TEMPLATE:
+        raise Http404
+    canonical_title = _full_title(
+        resolution.canonical_binding.namespace,
+        resolution.canonical_binding.display_title,
+    )
+    if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
+        return HttpResponsePermanentRedirect(wiki_templatedata_url(canonical_title))
+    if not can(request.user, "edit", page):
+        return HttpResponseForbidden(ui("You do not have permission to edit this page."))
+
+    revision = page.current_revision
+    if revision is None:
+        raise Http404
+    state = get_revision_state(revision)
+    main_text = state[SlotRole.MAIN].text
+    try:
+        existing = parse_templatedata(main_text)
+        parse_error = ""
+    except InvalidTemplateData as exc:
+        existing = None
+        parse_error = exc.message
+
+    if request.method == "GET":
+        description = ""
+        if isinstance(existing, dict):
+            raw_description = existing.get("description")
+            if isinstance(raw_description, str):
+                description = raw_description
+        form = TemplateDataForm(initial={"base_revid": revision.pk, "description": description})
+        return _render_templatedata_form(
+            request,
+            canonical_title,
+            form,
+            rows=_templatedata_rows(existing),
+            parse_error=parse_error,
+        )
+
+    form = TemplateDataForm(request.POST)
+    if not form.is_valid():
+        return _render_templatedata_form(
+            request,
+            canonical_title,
+            form,
+            rows=_posted_templatedata_rows(request.POST),
+            parse_error=parse_error,
+            status=400,
+        )
+
+    try:
+        set_templatedata(
+            page_id=page.pk,
+            author=request.user,
+            base_revid=form.cleaned_data["base_revid"],
+            data=_merge_templatedata(existing, form.cleaned_data),
+            comment=form.cleaned_data["comment"],
+            minor=form.cleaned_data["minor"],
+        )
+    except EditConflict:
+        form.add_error(
+            None,
+            "This page changed while you were editing. Reload and try again.",
+        )
+        return _render_templatedata_form(
+            request,
+            canonical_title,
+            form,
+            rows=_posted_templatedata_rows(request.POST),
+            parse_error=parse_error,
+            status=409,
+        )
+    except (ContentValidationError, InvalidTitle, TitleConflict) as exc:
+        form.add_error(None, getattr(exc, "message", str(exc)))
+        return _render_templatedata_form(
+            request,
+            canonical_title,
+            form,
+            rows=_posted_templatedata_rows(request.POST),
+            parse_error=parse_error,
+            status=400,
+        )
+    except PermissionDenied:
+        return HttpResponseForbidden(ui("You do not have permission to edit this page."))
+
+    return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": canonical_title}))
+
+
+def _blank_templatedata_row() -> dict[str, object]:
+    """Return an empty parameter row for the editor."""
+    return {
+        "name": "",
+        "label": "",
+        "description": "",
+        "type": "unknown",
+        "default": "",
+        "example": "",
+        "aliases": "",
+        "required": False,
+        "removed": False,
+    }
+
+
+def _templatedata_rows(data: dict | None) -> list[dict[str, object]]:
+    """Return editable parameter rows plus two blank add-row placeholders."""
+    rows: list[dict[str, object]] = []
+    if isinstance(data, dict):
+        for param in summarize_templatedata(data)["params"]:
+            rows.append(
+                {
+                    "name": param["name"],
+                    "label": param["label"],
+                    "description": param["description"],
+                    "type": param["type"],
+                    "default": param["default"],
+                    "example": param["example"],
+                    "aliases": ", ".join(param["aliases"]),
+                    "required": param["required"],
+                    "removed": False,
+                }
+            )
+    rows.extend(_blank_templatedata_row() for _ in range(2))
+    return rows
+
+
+def _posted_templatedata_rows(post) -> list[dict[str, object]]:
+    """Return submitted parameter rows, preserving removed and required checkboxes."""
+    names = post.getlist("param_name")
+    removed = set(post.getlist("remove_param"))
+    required = set(post.getlist("param_required"))
+
+    def value(field: str, index: int) -> str:
+        """Return one repeated field value at ``index``."""
+        values = post.getlist(f"param_{field}")
+        return values[index] if index < len(values) else ""
+
+    rows: list[dict[str, object]] = []
+    for index, name in enumerate(names):
+        rows.append(
+            {
+                "name": name,
+                "label": value("label", index),
+                "description": value("description", index),
+                "type": value("type", index) or "unknown",
+                "default": value("default", index),
+                "example": value("example", index),
+                "aliases": value("aliases", index),
+                "required": str(index) in required,
+                "removed": str(index) in removed,
+            }
+        )
+    rows.extend(_blank_templatedata_row() for _ in range(2))
+    return rows
+
+
+def _merge_templatedata(existing: dict | None, cleaned: dict) -> dict:
+    """Build a TemplateData object from editor rows, preserving unedited keys.
+
+    ``format``, ``maps``, unknown top-level keys and per-parameter keys the editor
+    does not expose (such as ``suggestedvalues``) survive an edit round trip.
+    """
+    data = copy.deepcopy(existing) if isinstance(existing, dict) else {}
+    description = str(cleaned.get("description", "")).strip()
+    if description:
+        data["description"] = description
+    else:
+        data.pop("description", None)
+
+    raw_params = data.get("params")
+    existing_params = raw_params if isinstance(raw_params, dict) else {}
+    params: dict[str, dict] = {}
+    names: list[str] = []
+    for row in cleaned.get("parameter_rows", []):
+        name = str(row["name"])
+        previous = existing_params.get(name)
+        param = dict(previous) if isinstance(previous, dict) else {}
+        for key in ("label", "description", "default", "example"):
+            value = str(row.get(key, "")).strip()
+            if value:
+                param[key] = value
+            else:
+                param.pop(key, None)
+        param_type = str(row.get("type", "unknown"))
+        if param_type and param_type != "unknown":
+            param["type"] = param_type
+        else:
+            param.pop("type", None)
+        if row.get("required"):
+            param["required"] = True
+        else:
+            param.pop("required", None)
+        aliases = row.get("aliases") or []
+        if aliases:
+            param["aliases"] = list(aliases)
+        else:
+            param.pop("aliases", None)
+        params[name] = param
+        names.append(name)
+    data["params"] = params
+    data["paramOrder"] = names
+    return data
+
+
+def _render_templatedata_form(
+    request,
+    title: str,
+    form: TemplateDataForm,
+    *,
+    rows: list[dict[str, object]],
+    parse_error: str = "",
+    status: int = 200,
+) -> HttpResponse:
+    """Render the TemplateData editor with its parameter rows and type choices."""
+    return render(
+        request,
+        "webui/templatedata.html",
+        {
+            "title": title,
+            "form": form,
+            "parameter_rows": rows,
+            "param_types": PARAM_TYPES,
+            "parse_error": parse_error,
+        },
+        status=status,
+    )
 
 
 def _file_property_initial(properties: dict) -> dict[str, str]:

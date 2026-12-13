@@ -1334,7 +1334,11 @@
           return;
         }
         var field = kind === "infobox" ? "infobox_key" : kind;
-        var index = container.querySelectorAll('[name="' + field + '"]').length;
+        // Multi-field rows (TemplateData) have no input named after the kind, so
+        // fall back to the current row count.
+        var index =
+          container.querySelectorAll('[name="' + field + '"]').length ||
+          container.querySelectorAll(".property-row").length;
         var row = template.content.firstElementChild.cloneNode(true);
         row.querySelectorAll('input[type="checkbox"]').forEach(function (box) {
           box.value = String(index);

@@ -31,3 +31,8 @@ def wiki_properties_url(title: str) -> str:
 def wiki_watch_url(title: str) -> str:
     """Return the watch-toggle URL for a title."""
     return wiki_action_url("watch", title)
+
+
+def wiki_templatedata_url(title: str) -> str:
+    """Return the TemplateData editor URL for a template title."""
+    return wiki_action_url("templatedata", title)

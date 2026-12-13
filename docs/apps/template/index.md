@@ -148,3 +148,47 @@ transclusion:
 Page-dependent magic words use the optional `context_title` argument; the web UI and
 MediaWiki `action=parse` pass the page title. Unsupported functions expand to an
 empty string.
+
+## TemplateData
+
+`apps.template.services.templatedata` implements the MediaWiki TemplateData
+contract for Template-namespace pages (ADR 0052). The data lives in the page's
+main slot as a `<templatedata>{ ... }</templatedata>` JSON block; there is no
+separate model or migration, so it moves with the ordinary revision history.
+
+The block is treated as inert metadata. `parse_templatedata()` reads and
+validates it, `strip_templatedata()` removes it before rendering, transclusion,
+template-binding extraction and tracking-category expansion, and the service
+never passes the JSON to the template engine, Lua or parser functions. A JSON
+description or default containing `{{...}}` therefore stays literal.
+
+### Supported schema subset
+
+- Top level: `description` (string), `params` (object), `paramOrder` (string
+  list), `format` (`inline` or `block`), `maps` (object of mapping objects).
+- Each parameter: `label`, `description`, `example` (strings), `type` (one of
+  `unknown`, `string`, `line`, `number`, `boolean`, `date`, `url`,
+  `wiki-page-name`, `wiki-file-name`, `wiki-user-name`, `wiki-template-name`,
+  `content`, `unbalanced-wikitext`, `reference`, `external-id`), `required`
+  (boolean), `default` (string, number or boolean), `aliases` (string list),
+  `suggestedvalues` (strings or `{value, label?}` objects).
+- `maps` entries accept `name` and `params`; each mapped column is a string or a
+  string list.
+
+Unknown top-level and per-parameter keys are preserved verbatim so data written
+for a newer MediaWiki release survives an editor round trip. Malformed JSON,
+unterminated blocks, non-object payloads and wrong field shapes raise
+`InvalidTemplateData` (API code `invalid_templatedata`).
+
+### Reading and writing
+
+`set_templatedata(page_id=..., author=..., base_revid=..., data=...)` replaces
+the first block in place (or appends one after a blank line) and then calls
+`apps.core.services.pages.edit_page()`. The write is atomic and inherits the
+mandatory `base_revid` conflict check, edit permission and protection, spam
+blacklist, operation log and revision invariants. Text outside the JSON span is
+preserved exactly. Only Template-namespace pages are accepted.
+
+The browser editor lives at `/templatedata/{title}` and the API at
+`/api/v1/templates/{lookup}/templatedata`. Template pages render a read-only
+description and parameter table in the page body.
