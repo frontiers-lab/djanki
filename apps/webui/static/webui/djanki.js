@@ -517,6 +517,412 @@
   }
 
   /* ---------------------------------------------------------------------- *
+   * Editor: template insertion with TemplateData
+   * ---------------------------------------------------------------------- */
+
+  var TEMPLATE_RECENT_KEY = "djanki.recentTemplates";
+  var TEMPLATE_RECENT_LIMIT = 8;
+  var TEMPLATE_SUGGEST_DELAY = 250;
+
+  /** Read the remembered template names, tolerating unavailable storage. */
+  function readRecentTemplates() {
+    try {
+      var raw = window.localStorage.getItem(TEMPLATE_RECENT_KEY);
+      var parsed = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      return parsed
+        .filter(function (item) {
+          return typeof item === "string" && item.trim() !== "";
+        })
+        .slice(0, TEMPLATE_RECENT_LIMIT);
+    } catch (error) {
+      return [];
+    }
+  }
+
+  /** Remember one template name, newest first, without duplicates. */
+  function rememberTemplate(name) {
+    if (!name) {
+      return;
+    }
+    try {
+      var recent = readRecentTemplates().filter(function (item) {
+        return item.toLowerCase() !== name.toLowerCase();
+      });
+      recent.unshift(name);
+      window.localStorage.setItem(
+        TEMPLATE_RECENT_KEY,
+        JSON.stringify(recent.slice(0, TEMPLATE_RECENT_LIMIT))
+      );
+    } catch (error) {
+      /* A private window may refuse storage; insertion still works. */
+    }
+  }
+
+  /** Drop a leading Template prefix a user may have pasted. */
+  function cleanTemplateName(raw) {
+    return String(raw || "")
+      .trim()
+      .replace(/^template\s*:\s*/i, "")
+      .trim();
+  }
+
+  /** Drop the namespace prefix from an opensearch title such as ``Template:X``. */
+  function suggestionName(title) {
+    var value = String(title || "").trim();
+    var colon = value.indexOf(":");
+    if (colon > 0 && value.slice(0, colon).indexOf(" ") === -1) {
+      return value.slice(colon + 1).trim();
+    }
+    return value;
+  }
+
+  /** Fetch JSON, resolving to ``null`` for an error status or unavailable fetch. */
+  function fetchJsonMaybe(url) {
+    if (!window.fetch || !window.Promise) {
+      return null;
+    }
+    return window
+      .fetch(url, {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      })
+      .then(function (response) {
+        if (!response.ok) {
+          return null;
+        }
+        return response.json();
+      })
+      .catch(function () {
+        return null;
+      });
+  }
+
+  /** Replace the dialog's live status line. */
+  function setTemplateStatus(dialog, text) {
+    var status = dialog.querySelector("[data-template-status]");
+    if (status) {
+      status.textContent = text || "";
+    }
+  }
+
+  /** Remove every generated parameter field. */
+  function clearTemplateParams(dialog) {
+    var container = dialog.querySelector("[data-template-params]");
+    if (container) {
+      container.textContent = "";
+    }
+  }
+
+  /** Render remembered template names as keyboard-reachable chips. */
+  function renderRecentTemplates(dialog, nameInput) {
+    var wrapper = dialog.querySelector("[data-template-recent]");
+    var list = dialog.querySelector("[data-template-recent-list]");
+    if (!wrapper || !list) {
+      return;
+    }
+    list.textContent = "";
+    var recent = readRecentTemplates();
+    wrapper.hidden = recent.length === 0;
+    recent.forEach(function (name) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "template-dialog__chip";
+      button.setAttribute("data-template-recent-item", name);
+      button.textContent = name;
+      button.addEventListener("click", function () {
+        nameInput.value = name;
+        nameInput.focus();
+        lookupTemplate(dialog, name);
+      });
+      list.appendChild(button);
+    });
+  }
+
+  /** Fill the datalist with Template-namespace titles matching the typed prefix. */
+  function updateTemplateSuggestions(dialog, name) {
+    var list = dialog.querySelector("[data-template-suggestions]");
+    var base = dialog.getAttribute("data-suggest-url");
+    if (!list || !base || !name) {
+      return;
+    }
+    var namespace = dialog.getAttribute("data-template-namespace") || "10";
+    var url =
+      base +
+      "?q=" +
+      encodeURIComponent(name) +
+      "&namespace=" +
+      encodeURIComponent(namespace) +
+      "&limit=8";
+    var request = fetchJsonMaybe(url);
+    if (!request) {
+      return;
+    }
+    request.then(function (payload) {
+      if (!Array.isArray(payload) || !Array.isArray(payload[1])) {
+        return;
+      }
+      list.textContent = "";
+      payload[1].forEach(function (title) {
+        var option = document.createElement("option");
+        option.value = suggestionName(title);
+        list.appendChild(option);
+      });
+    });
+  }
+
+  /** Build one parameter field from a TemplateData parameter object. */
+  function buildTemplateParamField(dialog, name, param, index) {
+    var field = document.createElement("div");
+    field.className = "field template-dialog__param";
+    var label = document.createElement("label");
+    label.setAttribute("for", "template-dialog-param-" + index);
+    label.textContent = param.label || name;
+    if (param.required) {
+      var required = document.createElement("span");
+      required.className = "template-dialog__required";
+      required.textContent = " (" + (dialog.getAttribute("data-required-label") || "Required") + ")";
+      label.appendChild(required);
+    }
+
+    var type = typeof param.type === "string" ? param.type : "unknown";
+    var input;
+    if (type === "boolean") {
+      input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = "1";
+    } else {
+      input = document.createElement("input");
+      input.type =
+        type === "number" ? "number" : type === "date" ? "date" : type === "url" ? "url" : "text";
+      input.className = "input";
+    }
+    input.id = "template-dialog-param-" + index;
+    input.setAttribute("data-template-param", name);
+    input.setAttribute("data-template-param-type", type);
+    if (param.default !== undefined && param.default !== null && param.default !== "") {
+      input.placeholder = String(param.default);
+    }
+
+    field.appendChild(label);
+    field.appendChild(input);
+
+    if (param.description) {
+      var description = document.createElement("p");
+      description.className = "field__hint";
+      description.textContent = String(param.description);
+      field.appendChild(description);
+    }
+    if (Array.isArray(param.aliases) && param.aliases.length > 0) {
+      var aliases = document.createElement("p");
+      aliases.className = "field__hint";
+      aliases.textContent =
+        (dialog.getAttribute("data-aliases-label") || "Aliases") + ": " + param.aliases.join(", ");
+      field.appendChild(aliases);
+    }
+    if (param.default !== undefined && param.default !== null && param.default !== "") {
+      var fallback = document.createElement("p");
+      fallback.className = "field__hint";
+      fallback.textContent =
+        (dialog.getAttribute("data-default-label") || "Default") + ": " + String(param.default);
+      field.appendChild(fallback);
+    }
+    return field;
+  }
+
+  /** Render the ordered TemplateData parameter fields for one template. */
+  function renderTemplateParams(dialog, data) {
+    clearTemplateParams(dialog);
+    var container = dialog.querySelector("[data-template-params]");
+    if (!container) {
+      return;
+    }
+    var params = data && data.params && typeof data.params === "object" ? data.params : {};
+    var order = data && Array.isArray(data.paramOrder) ? data.paramOrder : [];
+    var names = [];
+    order.forEach(function (name) {
+      if (typeof name === "string" && params[name] && names.indexOf(name) === -1) {
+        names.push(name);
+      }
+    });
+    Object.keys(params).forEach(function (name) {
+      if (names.indexOf(name) === -1) {
+        names.push(name);
+      }
+    });
+    if (names.length === 0) {
+      var empty = document.createElement("p");
+      empty.className = "field__hint";
+      empty.textContent =
+        dialog.getAttribute("data-no-params-label") || "No parameters are documented yet.";
+      container.appendChild(empty);
+      return;
+    }
+    names.forEach(function (name, index) {
+      var param = params[name];
+      if (!param || typeof param !== "object") {
+        return;
+      }
+      container.appendChild(buildTemplateParamField(dialog, name, param, index));
+    });
+  }
+
+  /** Load TemplateData for ``name`` and update the dialog without losing input. */
+  function lookupTemplate(dialog, name) {
+    updateTemplateSuggestions(dialog, name);
+    if (!name) {
+      clearTemplateParams(dialog);
+      setTemplateStatus(dialog, "");
+      return;
+    }
+    var template = dialog.getAttribute("data-templatedata-url") || "";
+    if (template.indexOf("__TITLE__") === -1) {
+      return;
+    }
+    var token = (dialog.__djankiTemplateToken || 0) + 1;
+    dialog.__djankiTemplateToken = token;
+    setTemplateStatus(dialog, dialog.getAttribute("data-loading-label") || "");
+    var request = fetchJsonMaybe(template.replace("__TITLE__", encodeURIComponent(name)));
+    if (!request) {
+      clearTemplateParams(dialog);
+      setTemplateStatus(dialog, dialog.getAttribute("data-no-data-label") || "");
+      return;
+    }
+    request.then(function (payload) {
+      if (dialog.__djankiTemplateToken !== token) {
+        return;
+      }
+      var data = payload && payload.templatedata;
+      if (!data || typeof data !== "object") {
+        clearTemplateParams(dialog);
+        setTemplateStatus(dialog, dialog.getAttribute("data-no-data-label") || "");
+        return;
+      }
+      renderTemplateParams(dialog, data);
+      setTemplateStatus(dialog, "");
+    });
+  }
+
+  /** Build the wikitext call from the dialog's current name and parameter values. */
+  function buildTemplateCall(dialog, name) {
+    var call = "{{" + name;
+    dialog.querySelectorAll("[data-template-param]").forEach(function (field) {
+      var param = field.getAttribute("data-template-param");
+      var value;
+      if (field.type === "checkbox") {
+        if (!field.checked) {
+          return;
+        }
+        value = field.value || "1";
+      } else {
+        value = String(field.value || "").trim();
+      }
+      if (value === "") {
+        return;
+      }
+      // A literal pipe would end the parameter; MediaWiki's {{!}} keeps it inside.
+      value = value.replace(/\r?\n/g, " ").replace(/\|/g, "{{!}}");
+      call += "|" + param + "=" + value;
+    });
+    return call + "}}";
+  }
+
+  /** Insert the built call at the captured selection and close the dialog. */
+  function insertTemplateFromDialog(dialog) {
+    var target = dialog.__djankiTarget;
+    var nameInput = dialog.querySelector("[data-template-name-input]");
+    var name = cleanTemplateName(nameInput ? nameInput.value : "");
+    if (!name) {
+      if (nameInput) {
+        nameInput.focus();
+      }
+      return;
+    }
+    if (target && target.textarea) {
+      replaceRange(target.textarea, target.start, target.end, buildTemplateCall(dialog, name));
+      target.textarea.focus();
+    }
+    rememberTemplate(name);
+    dialog.close();
+  }
+
+  /** Wire the dialog once; the same element is reused for later insertions. */
+  function wireTemplateDialog(dialog) {
+    if (dialog.getAttribute("data-template-wired") === "1") {
+      return;
+    }
+    dialog.setAttribute("data-template-wired", "1");
+    var nameInput = dialog.querySelector("[data-template-name-input]");
+    var cancel = dialog.querySelector("[data-template-cancel]");
+    var insert = dialog.querySelector("[data-template-insert]");
+    if (nameInput) {
+      nameInput.addEventListener("input", function () {
+        window.clearTimeout(dialog.__djankiSuggestTimer);
+        dialog.__djankiSuggestTimer = window.setTimeout(function () {
+          lookupTemplate(dialog, cleanTemplateName(nameInput.value));
+        }, TEMPLATE_SUGGEST_DELAY);
+      });
+      nameInput.addEventListener("change", function () {
+        lookupTemplate(dialog, cleanTemplateName(nameInput.value));
+      });
+    }
+    if (cancel) {
+      cancel.addEventListener("click", function () {
+        dialog.close();
+      });
+    }
+    if (insert) {
+      insert.addEventListener("click", function () {
+        insertTemplateFromDialog(dialog);
+      });
+    }
+    dialog.addEventListener("click", function (event) {
+      if (event.target === dialog) {
+        dialog.close();
+      }
+    });
+  }
+
+  /** Open the template dialog, or fall back to the plain ``{{Template}}`` insert. */
+  function openTemplateDialog(form, textarea) {
+    var scope = form.parentNode || document;
+    var dialog = scope.querySelector("[data-template-dialog]");
+    if (!dialog || typeof dialog.showModal !== "function") {
+      wrapSelection(textarea, "{{", "}}", "Template");
+      return;
+    }
+    var start = textarea.selectionStart;
+    var end = textarea.selectionEnd;
+    var selected = textarea.value.slice(start, end).trim();
+    dialog.__djankiTarget = { textarea: textarea, start: start, end: end };
+    wireTemplateDialog(dialog);
+    var nameInput = dialog.querySelector("[data-template-name-input]");
+    if (nameInput) {
+      nameInput.value = selected && selected.indexOf("{") === -1 ? cleanTemplateName(selected) : "";
+      renderRecentTemplates(dialog, nameInput);
+    }
+    clearTemplateParams(dialog);
+    setTemplateStatus(dialog, "");
+    try {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    } catch (error) {
+      wrapSelection(textarea, "{{", "}}", "Template");
+      return;
+    }
+    if (nameInput) {
+      nameInput.focus();
+      nameInput.select();
+      if (nameInput.value) {
+        lookupTemplate(dialog, cleanTemplateName(nameInput.value));
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------------------- *
    * Editor: client-side syntax highlighting and find/replace
    * ---------------------------------------------------------------------- */
 
@@ -1017,7 +1423,12 @@
 
       form.querySelectorAll("[data-md]").forEach(function (button) {
         button.addEventListener("click", function () {
-          applyCommand(input, button.getAttribute("data-md"));
+          var command = button.getAttribute("data-md");
+          if (command === "template") {
+            openTemplateDialog(form, input);
+          } else {
+            applyCommand(input, command);
+          }
         });
       });
 

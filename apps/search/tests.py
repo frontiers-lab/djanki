@@ -207,6 +207,57 @@ def test_search_suggestions_require_read_permission(plain_user):
         search_suggestions("anything", plain_user)
 
 
+def test_search_suggestions_recall_title_outside_recent_window(user, settings):
+    """A title-ordered fallback scan recalls a title the recent window misses.
+
+    Thirty newer templates share the first character and sort after the target,
+    so an update-time-ordered cap of 20 rows would only ever see the decoys. The
+    title-ordered prefix scan still reaches the target because ``k`` sorts before
+    ``q``.
+    """
+    settings.DJANKI_SEARCH_SUGGEST_SCAN_LIMIT = 20
+    create_page(title="Lighthouse keeper", main_content="The correct title", author=user)
+    for index in range(22):
+        create_page(
+            title=f"Lighthouse {'q' * 16} {index:03d}",
+            main_content="A newer decoy",
+            author=user,
+        )
+
+    suggestions = search_suggestions("Lighthouse keeepr", user)
+
+    assert [suggestion.title for suggestion in suggestions] == ["Lighthouse keeper"]
+
+
+def test_search_suggestion_scan_limit_is_configurable(user, settings):
+    """The configured scan size changes recall without changing the caller API."""
+    create_page(title="Lighthouse keeper", main_content="The correct title", author=user)
+    for index in range(22):
+        # Alphabetically before the target and deliberately not close to the query.
+        create_page(
+            title=f"Lighthouse {'a' * 16} {index:03d}",
+            main_content="A newer decoy",
+            author=user,
+        )
+
+    settings.DJANKI_SEARCH_SUGGEST_SCAN_LIMIT = 1
+    assert search_suggestions("Lighthouse keeepr", user) == []
+
+    settings.DJANKI_SEARCH_SUGGEST_SCAN_LIMIT = 50
+    assert [suggestion.title for suggestion in search_suggestions("Lighthouse keeepr", user)] == [
+        "Lighthouse keeper"
+    ]
+
+
+def test_search_suggestion_query_budget(user, django_assert_num_queries):
+    """Suggestions execute the two bounded scans and never one query per candidate."""
+    for index in range(5):
+        create_page(title=f"Lighthouse keeper {index}", main_content="Body", author=user)
+
+    with django_assert_num_queries(2):
+        search_suggestions("Lighthouse keeepr", user)
+
+
 def test_highlight_marks_case_insensitive_terms_and_escapes_content():
     """Highlighting preserves case, marks matches and escapes content HTML."""
     rendered = highlight('A <script>Lighthouse</script> said "hello"', "lighthouse script")

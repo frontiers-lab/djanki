@@ -49,7 +49,7 @@
             <button class="editor-toolbar__button" type="button" data-md="heading" aria-label="{% ui 'Heading' %}" title="{% ui 'Heading' %}">{% icon "type" %}</button>
             <button class="editor-toolbar__button" type="button" data-md="list" aria-label="{% ui 'Bulleted list' %}" title="{% ui 'Bulleted list' %}">{% icon "list" %}</button>
             <button class="editor-toolbar__button" type="button" data-md="quote" aria-label="{% ui 'Quote' %}" title="{% ui 'Quote' %}">{% icon "quote" %}</button>
-            <button class="editor-toolbar__button" type="button" data-md="template" aria-label="{% ui 'Insert template' %}" title="{% ui 'Insert template' %}"><span aria-hidden="true">&#123;&#123;T&#125;&#125;</span></button>
+            <button class="editor-toolbar__button" type="button" data-md="template" aria-haspopup="dialog" aria-controls="template-dialog" aria-label="{% ui 'Insert template' %}" title="{% ui 'Insert template' %}"><span aria-hidden="true">&#123;&#123;T&#125;&#125;</span></button>
             <span class="editor-toolbar__sep" aria-hidden="true"></span>
             <button class="editor-toolbar__button" type="button" data-editor-find-open aria-controls="editor-find-panel" aria-expanded="false" aria-label="{% ui 'Find and replace' %}" title="{% ui 'Find and replace' %}">{% icon "search" %}</button>
           </div>
@@ -134,5 +134,49 @@
       </div>
     </aside>
   </form>
+
+  <dialog
+    class="template-dialog"
+    id="template-dialog"
+    data-template-dialog
+    data-template-namespace="10"
+    data-templatedata-url="{% url 'api-template-templatedata' lookup='__TITLE__' %}"
+    data-suggest-url="{% url 'api-search-opensearch' %}"
+    data-loading-label="Loading parameters…"
+    data-no-data-label="{% ui 'This template has no TemplateData yet.' %}"
+    data-required-label="{% ui 'Required' %}"
+    data-default-label="{% ui 'Default' %}"
+    data-aliases-label="{% ui 'Aliases' %}"
+    data-no-params-label="{% ui 'No parameters are documented yet.' %}"
+    aria-labelledby="template-dialog-title"
+  >
+    <div class="template-dialog__body">
+      <h2 class="template-dialog__title" id="template-dialog-title">{% ui "Insert template" %}</h2>
+      <div class="field">
+        <label for="template-dialog-name">{% ui "Name" %}</label>
+        <input
+          class="input"
+          id="template-dialog-name"
+          type="text"
+          data-template-name-input
+          list="template-dialog-suggestions"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="{% ui 'For example: title' %}"
+        >
+        <datalist id="template-dialog-suggestions" data-template-suggestions></datalist>
+      </div>
+      <div class="template-dialog__recent" data-template-recent hidden>
+        <span class="template-dialog__recent-label">Recent templates</span>
+        <span class="template-dialog__recent-list" data-template-recent-list></span>
+      </div>
+      <p class="template-dialog__status" data-template-status aria-live="polite"></p>
+      <div class="template-dialog__params" data-template-params></div>
+      <div class="form-actions">
+        <button class="button button--quiet" type="button" data-template-cancel>{% ui "Cancel" %}</button>
+        <button class="button button--primary" type="button" data-template-insert>{% ui "Insert template" %}</button>
+      </div>
+    </div>
+  </dialog>
 </div>
 {% endblock %}

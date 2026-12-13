@@ -132,7 +132,10 @@ in one transaction. See [ADR 0046](../../arch/decisions/0046-watchlist-raw-edit-
   signed-in reader's preference limit (bounded to 1–500) and fall back to 50 for
   anonymous readers. The search form's `namespace` select filters results and is
   encoded in the pager prefix; when a query has fewer than three matches the
-  route renders up to five close active titles as did-you-mean links. Result
+  route renders up to five close active titles as did-you-mean links.
+  Suggestions scan a title-ordered first-character window plus a recent-titles
+  window, each capped by `DJANKI_SEARCH_SUGGEST_SCAN_LIMIT` (default 2000), so a
+  correct title pushed out of the recency window is still recalled. Result
   titles and excerpts run through
   `apps.search.services.highlight.highlight()`, which escapes content before
   wrapping matched query terms in `<mark>`; the template applies `|safe` only to
@@ -373,8 +376,16 @@ surface and every one of them can disappear without blocking a save:
   the original string offsets, so non-ASCII text is not re-indexed. Edits go
   through `document.execCommand("insertText")` when available, falling back to
   `setRangeText`; this keeps native textarea undo where the browser supports it.
-- **Template insertion.** The toolbar's `{{T}}` button inserts `{{Template}}`
-  around the selection, just like the other formatting commands.
+- **Template insertion.** The toolbar's `{{T}}` button opens a native `<dialog>`
+  (ADR 0073). The editor types or picks a Template title, gets prefix
+  suggestions from the Template namespace, and fetches that template's
+  TemplateData to render one parameter field per documented entry (label, type,
+  required, default, aliases and description). Insert builds
+  `{{Name|param=value|...}}` at the captured selection. The last eight used
+  templates are remembered in `localStorage`. Without JavaScript, a missing
+  TemplateData block, an offline fetch or a browser without `showModal()` the
+  dialog stays out of the way and insertion falls back to `{{Template}}`; the
+  ordinary form POST is never affected.
 
 The editor still supports the existing Write/Preview tabs, Ctrl/Cmd+Enter
 publish and the unsaved-change guard.
@@ -425,8 +436,14 @@ Template-namespace pages get two TemplateData surfaces (ADR 0052):
   `base_revid` conflict check behave like the content editor. A stale revision
   re-renders with a 409 conflict notice; unsupported keys already in the block
   (`format`, `maps`, `suggestedvalues`, future keys) are preserved on save.
-- Template insertion in the content editor does not yet read this parameter
-  metadata; that remains a follow-up.
+- Template insertion in the content editor now reads this parameter metadata.
+  The toolbar dialog fetches `GET /api/v1/templates/{lookup}/templatedata`,
+  renders the documented fields and builds a named-parameter call; Template-title
+  suggestions come from opensearch with `namespace=10`, and recent templates are
+  kept in `localStorage`. A template without a block, an offline fetch or a
+  browser without native `<dialog>` still inserts a plain `{{Name}}` call, and
+  no-JavaScript editing is unchanged. See
+  [ADR 0073](../../arch/decisions/0073-template-insertion-and-suggestion-recall.md).
 
 ## Interfaces
 

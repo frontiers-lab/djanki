@@ -183,6 +183,14 @@ DJANKI_PARSER_SERVICE_URL = os.environ.get("DJANKI_PARSER_SERVICE_URL", "")
 DJANKI_SEARCH_SERVICE_URL = os.environ.get("DJANKI_SEARCH_SERVICE_URL", "")
 """Base URL of the Rust search-v1 service; empty keeps database search."""
 
+DJANKI_SEARCH_SUGGEST_SCAN_LIMIT = _env_int("DJANKI_SEARCH_SUGGEST_SCAN_LIMIT", 2000)
+"""Maximum rows read by each bounded scan behind did-you-mean suggestions.
+
+The service runs a title-prefix scan (ordered by title) and a recent-titles window
+(ordered by update time), each capped at this many rows. Raising it improves recall
+linearly in memory and row transfer; lowering it caps latency on very large wikis.
+"""
+
 # Operator-supplied blacklists (ADR 0041). Each value is one case-insensitive
 # regular expression per line; blank lines and lines starting with ``#`` are
 # ignored. Patterns are cached after the first compile, so they are trusted

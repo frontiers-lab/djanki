@@ -60,6 +60,42 @@ def test_edit_template_exposes_progressive_editor_hooks(user):
     assert 'name="main"' in body
 
 
+def test_edit_template_exposes_template_dialog_hooks(user):
+    """The editor renders the insertion dialog and its fetch hooks.
+
+    The dialog is closed and inert without JavaScript; the form POST path is
+    unaffected. The client fetches TemplateData and Template-namespace title
+    suggestions from the URLs the template exposes.
+    """
+    make_page(
+        title="Template Hooks",
+        main="Body text",
+        author=user,
+        content_model="wikitext",
+    )
+    client = Client()
+    client.force_login(user)
+
+    response = client.get("/edit/Template_Hooks")
+    body = response.content.decode()
+
+    assert response.status_code == 200
+    assert "data-template-dialog" in body
+    assert 'aria-haspopup="dialog"' in body
+    assert 'id="template-dialog"' in body
+    assert "data-template-name-input" in body
+    assert "data-template-suggestions" in body
+    assert "data-template-params" in body
+    assert "data-template-recent" in body
+    assert "data-template-insert" in body
+    assert 'data-template-namespace="10"' in body
+    assert reverse("api-search-opensearch") in body
+    assert "/api/v1/templates/__TITLE__/templatedata" in body
+    # A closed dialog keeps the no-JavaScript editor unchanged.
+    assert "<dialog" in body
+    assert " open" not in body.split("data-template-dialog")[1].split(">")[0]
+
+
 def test_edit_form_posts_without_client_script(user):
     """The editor form still saves through the ordinary POST path."""
     page = make_page(title="No Script Save", main="Before", author=user)
@@ -186,5 +222,9 @@ def test_webui_static_assets_collect_and_expose_hooks(settings, tmp_path):
     assert "data-media-viewer" in js
     assert "initHighlighter" in js
     assert "initFind" in js
+    assert "data-template-dialog" in js
+    assert "djanki.recentTemplates" in js
+    assert "showModal" in js
+    assert ".template-dialog" in css
     assert ".editor-highlight" in css
     assert ".media-viewer" in css
