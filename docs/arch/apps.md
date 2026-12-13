@@ -10,6 +10,7 @@ WARNING: If you write a code, you MUST write arch in the specific doc file in th
 
 ## Apps
 The project has the apps following:
+- [abuse](../../apps/abuse) \([doc](../apps/abuse/index.md)\): Native abuse-filter definitions, the closed rule language, revision-boundary evaluation, append-only match log and special-page administration (ADR 0062).
 - [api](../../apps/api) \([doc](../apps/api/index.md)\): For API related functions. (REST API, MediaWiki API compatibility layer)
 - [core](../../apps/core) \([doc](../apps/core/index.md)\): Page storage, revisions, slots, titles, redirects, structured protection, permissions and routing services.
 - [extension](../../apps/extension) \([doc](../apps/extension/index.md)\): Typed hook contracts, plugin manifests, entry-point discovery and introspection.

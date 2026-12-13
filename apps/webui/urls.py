@@ -3,6 +3,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
+from apps.abuse.views import abuse_filter_log_view, abuse_filter_view
 from apps.webui.feeds import RecentChangesFeed, WatchlistFeed
 from apps.webui.views.accounts import login_view, logout_view, register_view
 from apps.webui.views.navigation import (
@@ -139,6 +140,16 @@ urlpatterns = [
         name="wiki-special-bot-passwords",
     ),
     path("special/tags/", tags_view, name="wiki-special-tags"),
+    path(
+        "special/abuse-filter/",
+        abuse_filter_view,
+        name="wiki-special-abuse-filter",
+    ),
+    path(
+        "special/abuse-filter/log/",
+        abuse_filter_log_view,
+        name="wiki-special-abuse-filter-log",
+    ),
     path("special/user-rights/", user_rights_view, name="wiki-special-user-rights"),
     path("special/rename-user/", rename_user_view, name="wiki-special-rename-user"),
     path("special/group-rights/", group_rights_view, name="wiki-special-group-rights"),

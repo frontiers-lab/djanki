@@ -157,6 +157,15 @@ The command is idempotent and prints `processed=... failed=... retried=...`.
 A crashed worker leaves a row in `running`; recovery is currently a manual
 `status` reset, and a lease/reaper is a follow-up.
 
+`apps.abuse` is one of the listeners on these contracts: it registers
+`revision.before_create` to evaluate administrator-defined abuse rules and a
+paired `revision.after_create` to apply queued change tags. The listener returns
+the draft unchanged, and with no enabled filters the ordinary revision path is
+unchanged. A blocking match raises `AbuseFilterBlocked` (a
+`ContentValidationError`) inside the revision transaction, so the revision, hit
+counter and same-transaction log rows roll back together. See
+[abuse](../abuse/index.md) and [ADR 0062](../../arch/decisions/0062-abuse-filter.md).
+
 ## Change tags
 
 `ChangeTag` is the site-managed registry (unique slug `name`, optional
