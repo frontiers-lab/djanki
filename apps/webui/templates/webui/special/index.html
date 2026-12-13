@@ -81,6 +81,12 @@
           <span class="special-item__description">{% ui "Create and revoke separate credentials for automation." %}</span>
         </li>
       {% endif %}
+      {% if perms.core.manage_change_tags %}
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-tags' %}">{% ui "Tags" %}</a>
+          <span class="special-item__description">{% ui "Define, activate and deactivate revision change tags." %}</span>
+        </li>
+      {% endif %}
       {% if perms.user.change_user_rights %}
         <li class="special-item">
           <a class="special-item__link" href="{% url 'wiki-special-user-rights' %}">{% ui "User rights" %}</a>

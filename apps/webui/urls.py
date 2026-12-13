@@ -48,6 +48,7 @@ from apps.webui.views.special import (
     special_statistics_view,
     special_version_view,
 )
+from apps.webui.views.tags import tags_view
 from apps.webui.views.special_users import (
     block_view,
     group_rights_view,
@@ -99,6 +100,7 @@ urlpatterns = [
         bot_passwords_view,
         name="wiki-special-bot-passwords",
     ),
+    path("special/tags/", tags_view, name="wiki-special-tags"),
     path("special/user-rights/", user_rights_view, name="wiki-special-user-rights"),
     path("special/group-rights/", group_rights_view, name="wiki-special-group-rights"),
     path("special/block/", block_view, name="wiki-special-block"),
@@ -161,6 +163,10 @@ urlpatterns = [
     path(
         "wiki/Special:BotPasswords",
         RedirectView.as_view(pattern_name="wiki-special-bot-passwords", permanent=False),
+    ),
+    path(
+        "wiki/Special:Tags",
+        RedirectView.as_view(pattern_name="wiki-special-tags", permanent=False),
     ),
     path("wiki/<path:title>", page_view, name="wiki-page"),
 ]

@@ -2,7 +2,7 @@
 
 import ipaddress
 
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils.html import escape
 from rest_framework import serializers
@@ -13,6 +13,7 @@ from apps.api.mediawiki.serializers import MediaWikiActionSerializer
 from apps.core.constants import ContentModel
 from apps.core.models.page import Page
 from apps.core.models.revision import Revision
+from apps.core.models.tag import ChangeTag
 from apps.core.models.title_binding import TitleBinding
 from apps.core.namespaces import CATEGORY, MODULE, NAMESPACE_NAMES, namespace_name
 from apps.core.permissions import (
@@ -810,6 +811,11 @@ class MediaWikiActionView(APIView):
             payload["allimages"] = rows
             if token:
                 continuation["aicontinue"] = token
+        if "tags" in modules:
+            rows, next_offset = self._tags(request, values)
+            payload["tags"] = rows
+            if next_offset is not None:
+                continuation["tgcontinue"] = next_offset
         response: dict = {"query": payload}
         if continuation:
             continuation["continue"] = "||"
@@ -842,6 +848,61 @@ class MediaWikiActionView(APIView):
         ]
         next_token = files[limit - 1].title if has_more and limit else None
         return rows, next_token
+
+    def _tag_filter_values(self, request, fallback: str) -> set[str]:
+        """Return every requested ``tgtag`` value, including repeated parameters.
+
+        MediaWiki clients repeat ``tgtag``; browsers and some tools pipe- or
+        comma-separate it. Both forms collapse into one name set, and an empty
+        filter means "all tags".
+        """
+        raw_values: list[str] = []
+        for source in (request.query_params, getattr(request, "data", None)):
+            getlist = getattr(source, "getlist", None)
+            if getlist is None:
+                continue
+            raw_values.extend(value for value in getlist("tgtag") if isinstance(value, str))
+        if not raw_values and fallback:
+            raw_values = [fallback]
+        names: set[str] = set()
+        for raw in raw_values:
+            names.update(parse_tag_names(raw))
+        return names
+
+    def _tags(self, request, values: dict) -> tuple[list[dict], int | None]:
+        """Return registry rows in the MediaWiki ``list=tags`` shape.
+
+        ``tgprop`` selects the fields; ``name`` is not implied when other props are
+        requested. ``count`` is the number of revision applications, annotated in
+        the query so pagination stays at one row query plus one count query.
+        """
+        names = self._tag_filter_values(request, values["tgtag"])
+        queryset = ChangeTag.objects.annotate(usage_count=Count("revisions"))
+        if names:
+            queryset = queryset.filter(name__in=names)
+        offset = values["tgcontinue"]
+        limit = values["tglimit"]
+        found = list(queryset.order_by("name")[offset : offset + limit + 1])
+        has_more = len(found) > limit
+        props = values["tgprop_set"]
+        rows: list[dict] = []
+        for tag in found[:limit]:
+            row: dict = {}
+            if "name" in props:
+                row["name"] = tag.name
+            if "displayname" in props:
+                row["displayname"] = tag.display_name
+            if "description" in props:
+                row["description"] = tag.description
+            if "active" in props:
+                row["active"] = tag.active
+            if "defined" in props:
+                row["defined"] = tag.defined_at.isoformat()
+                row["definedby"] = tag.defined_by_name
+            if "count" in props:
+                row["count"] = tag.usage_count
+            rows.append(row)
+        return rows, offset + limit if has_more else None
 
     def _log_events(
         self, request, log_type: str, limit: int, offset: int

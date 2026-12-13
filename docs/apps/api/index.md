@@ -44,6 +44,9 @@ only edits wikitext pages and creates new pages as wikitext.
 | GET | `/api/v1/files/{id}/revisions/` | File upload history |
 | POST | `/api/v1/files/{id}/move` | Move a file and its description page (page-move/edit permissions) |
 | GET | `/api/v1/recent-changes/?tag=NAME` | Paginated newest-first summaries of visible page revisions, optionally filtered by change tag |
+| GET/POST | `/api/v1/tags/` | List the change-tag registry (`name`/`active` filters) or define/update a tag |
+| PATCH | `/api/v1/tags/{name}/` | Activate or deactivate a tag (`active`) |
+| GET | `/api/v1/tags/{name}/revisions/` | Paginated revision applications for auditors |
 | GET | `/api/v1/pages/{id}/` | Page metadata |
 | DELETE | `/api/v1/pages/{id}/` | Soft-delete |
 | POST | `/api/v1/pages/{id}/edit` | Create a revision |
@@ -116,6 +119,26 @@ Page responses include:
 Revision responses (`current_revision`, history rows and revision detail) include
 `tags`, the applied change tag names. Recent changes prefetch the tag relation and
 accept `?tag=NAME`; an unknown tag simply returns an empty feed.
+
+### Tag administration
+
+`GET /api/v1/tags/` returns paginated registry rows (`name`, `display_name`,
+`description`, `active`, `usage_count`, `defined_by`, `defined_by_name`,
+`defined_at`). It accepts `name` (case-insensitive substring) and `active`
+(boolean-like) filters. `POST /api/v1/tags/` takes `name`, optional
+`display_name` and `description`, and creates or updates the definition through
+`define_change_tag`; only non-empty presentation fields update, and the active
+state is untouched. `PATCH /api/v1/tags/{name}/` takes `active` and calls
+`set_change_tag_active`. Reads require `core.read`, writes require
+`core.manage_change_tags`, and an unknown name returns `400 unknown_tag`.
+Invalid slugs are `400 validation_error` and leave the registry unchanged.
+
+`GET /api/v1/tags/{name}/revisions/` lists application rows for auditors:
+`tag`, `revid`, `slug`, `page_id`, `page_rev_number`, `revision_created_at`,
+`revision_deleted`, `revision_suppressed`, `applied_by`, `applied_by_name` and
+`applied_at`. Revisions on deleted pages or deleted revisions are excluded;
+suppressed revisions require `core.suppress_page`. See
+[ADR 0034](../../arch/decisions/0034-tag-administration.md).
 
 ## Write contract
 
@@ -304,7 +327,7 @@ returns `parse: {title, pageid, revid, text: {"*": html}}`, where the HTML is
 produced by `expand_templates` + `render_wikitext` under the caller's read rights.
 
 `action=query` supports
-`list=allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist|usercontribs|blocks`
+`list=allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist|usercontribs|blocks|tags`
 as an alternative to `title`. `allpages` returns active primary titles ordered by
 namespace and title (with `aplimit`); `search` uses the search service with
 `srsearch`/`srlimit` and returns page ids, titles and snippets; `recentchanges`
@@ -320,9 +343,18 @@ category titles (`aclimit`/`acfrom`); `allimages` lists active file records with
 edits (`ucuser`, `uclimit`, `ucnamespace`, `ucstart`, `ucend`); `blocks` lists active
 blocks by `bkusers` or `bkip` (`bklimit`); `logevents` maps operation-log entries to
 MediaWiki log type/action (`letype`/`lelimit`) and hides delete logs without the
-delete review right.
+delete review right; `tags` lists the change-tag registry
+(`tgtag`/`tglimit`/`tgcontinue`/`tgprop`).
 Deleted and suppressed pages are hidden without the review rights; unknown list
 modules or log types are a `400`.
+
+`list=tags` accepts `tgtag` (repeatable or pipe/comma-separated names),
+`tglimit` (1–500, default 10), `tgcontinue` (offset) and `tgprop`
+(`name`, `displayname`, `description`, `active`, `defined`, `count`; default
+`name`). `defined` emits the ISO-8601 definition timestamp and `definedby`
+emits the defining actor snapshot; `count` is the number of revision
+applications. Unknown `tgprop` values are a `400`, and an exhausted scan omits
+`continue`. The module requires `core.read`.
 
 List modules support MediaWiki continuation: a response that has more rows includes
 `continue: {"continue": "||", "<module>continue": token}`; send every continuation
