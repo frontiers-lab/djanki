@@ -24,9 +24,9 @@
 | `/register/` | `accounts.register_view` | 自助创建账户，由 `SiteConfig.open_registration` 控制 |
 | `/wiki/{title}` | `pages.page_view` | 阅读页面、规范化标题、`?oldid=` 永久链接、`?diff=` 统一差异 |
 | `/wiki/File:{name}` | `pages.page_view` (`_file_view`) | 带元数据和下载链接的文件描述页 |
-| `/history/{title}` | `navigation.history_view` | 带永久链接的分页修订历史 |
+| `/history/{title}` | `navigation.history_view` | 带永久链接和变更标签 chip 的分页修订历史 |
 | `/new/` | `pages.create_view` | 输入标题后跳转到编辑器；标题已存在则跳转到该页面 |
-| `/edit/{title}` | `pages.edit_view` | 编辑主槽位；标题缺失时创建新的 Markdown 页面 |
+| `/edit/{title}` | `pages.edit_view` | 编辑主槽位，带摘要、小编辑标志和逗号分隔的变更标签；标题缺失时创建新的 Markdown 页面 |
 | POST `/edit/{title}/preview` | `pages.edit_preview_view` | 用阅读路径的渲染器渲染编辑框文本并返回 `{"html": …}`；不写入数据库 |
 | `/paragraphs/{title}` | `paragraphs.paragraphs_view` | 段落列表、锁状态和待处理的合并提议 |
 | `/paragraphs/{title}/lock` | `paragraphs.paragraph_lock_view` | 获取或释放段落锁 |
@@ -43,10 +43,11 @@
 | `/user/{name}` / `/user/{name}/talk` | `users.user_page_view` / `user_talk_view` | 重定向到用户页/讨论页 |
 | `/user/{name}/email` | `users.email_user_view` | wiki 中介邮件 |
 | `/special/user-rights/` 等 | `special_users.*` | 用户权限、组权限、封禁与解封 |
+| `/special/bot-passwords/` | `users.bot_passwords_view` | 仅限所有者的机器人密码列表/创建/撤销；生成的密钥以 `no-store` 显示一次；`/wiki/Special:BotPasswords` 重定向到这里 |
 | `/search/` | `navigation.search_view` | 搜索表单和分页的当前修订结果 |
 | `/watchlist/` | `navigation.watchlist_view` | 已登录用户监视页面的最近更改 |
 | `/watchlist/pages/` | `navigation.watchlist_pages_view` | 监视页面的纯列表 |
-| `/upload/` | `pages.upload_view` | 上传文件并打开其描述页 |
+| `/upload/` | `pages.upload_view` | 上传文件并打开其描述页；表单接受逗号分隔的变更标签 |
 | `/wiki/Category:{name}` | `navigation.category_view` | 分类描述和可见成员页面 |
 | `/watch/{title}` | `pages.watch_view` | POST：在监视列表中添加/移除页面 |
 
@@ -57,6 +58,12 @@ REST API 相同的读取权限规则。
 
 - 读取路径使用 `apps.core.selectors` 和权限服务；该应用仅负责呈现。
 - 历史和最近更改列表每页 50 行；搜索最多返回 50 条纯文本片段结果。
+- 最近更改理解 `days`、`limit`、`namespace`、`user`、`tag`、`hideminor`、
+  `hidebots`、`hideanons`、`hideliu`、`hidemyself`、`hidepatrolled` 和
+  `since=last`。行携带差异/历史链接、字节变化、新/小编辑/机器人/已巡查标志、
+  变更标签 chip、用户/讨论/贡献链接和监视强调。历史行也显示标签 chip。
+- 编辑、创建和上传表单接受逗号分隔的变更标签。未知或非活跃标签会重新渲染表单
+  并显示领域错误，且不写入任何内容。
 
 ## 呈现
 
@@ -89,6 +96,11 @@ REST API 相同的读取权限规则。
   `MediaWiki:Common.css` 与 `MediaWiki:Common.js`；`{% block head_extra %}` 仍是自由
   插入点。导航位于 `webui/_site_nav.html`，因此等价的 `MediaWiki:Sidebar` 可以在
   不改动布局的情况下替换其内容。
+- `/preferences/?section=tokens` 创建、轮换和吊销 API 令牌。机器人卡片是共享
+  partial（`webui/_bot_credentials.html`），由偏好设置和 `/special/bot-passwords/`
+  渲染：创建需要 `user.bot`，而列出和撤销在该权限被移除后仍可用。生成的密钥仅在
+  直接 POST 响应中渲染，并带 `Cache-Control: no-store`；它永远不会被重定向、存储
+  在会话中、写入消息或放入日志。
 
 完整的设计理由——令牌、断点以及每个组件为何存在——见 [design/index.md](design/index.md)。
 

@@ -30,3 +30,7 @@
 - [0023：围绕 wiki 习惯重设计界面](0023-interface-redesign.md)
 - [0024：会话与凭据生命周期](0024-session-and-credential-lifecycle.md)
 - [0025：模板模块与分类排序键](0025-template-modules-and-category-sort-keys.md)
+- [0026：变更标签 v1](0026-change-tags.md)
+- [0027：Scribunto 库、CPU 预算与追踪分类](0027-scribunto-libraries-and-tracking-categories.md)
+- [0028：机器人密码管理、保护日志与过期通知](0028-bot-passwords-protection-log-and-notifications.md)
+- [0030：类型化钩子补全与插件宿主加固](0030-typed-hook-completion.md)

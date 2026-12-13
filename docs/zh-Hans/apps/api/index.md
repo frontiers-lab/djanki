@@ -37,7 +37,7 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 | GET | `/api/v1/files/{id}/` | 以附件形式下载文件 |
 | GET | `/api/v1/files/{id}/revisions/` | 文件上传历史 |
 | POST | `/api/v1/files/{id}/move` | 移动文件标题 |
-| GET | `/api/v1/recent-changes/` | 可见页面修订的按时间倒序分页摘要 |
+| GET | `/api/v1/recent-changes/?tag=NAME` | 可见页面修订的按时间倒序分页摘要，可选按变更标签过滤 |
 | GET | `/api/v1/pages/{id}/` | 页面元数据 |
 | DELETE | `/api/v1/pages/{id}/` | 软删除 |
 | POST | `/api/v1/pages/{id}/edit` | 创建修订 |
@@ -88,6 +88,9 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 - `protections` — 完整的结构化保护行（级别、过期时间、设置者、原因）
 - `categories` — 活跃的分类标题
 
+修订响应（`current_revision`、历史行和修订详情）包含 `tags`，即已应用的变更标签名。
+最近更改会预取标签关系并接受 `?tag=NAME`；未知标签只会返回空 feed。
+
 ## 写入契约
 
 每次编辑、移动、删除、恢复和保护变更都需要 `base_revid`。不匹配会返回 `409 edit_conflict`，且数据库保持不变。
@@ -102,9 +105,15 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
   },
   "additional_slots": {
     "footer": {"content_model": "text", "content": "Page footer"}
-  }
+  },
+  "tags": ["rollback"]
 }
 ```
+
+页面创建、编辑、移动、删除、恢复和保护接受可选的 `tags` 数组。标签会在与修订
+相同的事务中校验并写入（动作不写修订时则记录到操作日志详情）；未知或非活跃标签
+返回 `400 unknown_tag` / `inactive_tag` 且数据库保持不变。应用标签需要
+`core.apply_change_tags`。
 
 页面创建和编辑接受 `additional_slots`。每个附加槽位把角色名映射到 `{"content_model": "...", "content": ...}`；未变更的槽位会被复用或自动携带。
 
@@ -172,7 +181,13 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 
 ## MediaWiki 兼容性
 
-`/api.php` 支持一个刻意保持精简的 `action=query/parse/edit/move/delete/undelete/protect/upload` 子集。查询使用 GET；编辑和移动使用 POST 并需要 `baserevid`。可识别来自当前命名空间注册表的命名空间前缀。请求会转换为与 REST 相同的核心服务；不支持的操作和属性不会被模拟。成功时使用 MediaWiki 风格的响应对象，而错误仍保留 Djanki 的标准错误包络。领域模型保持独立于 MediaWiki 的响应结构。
+`/api.php` 支持一个刻意保持精简的 `action=query/parse/edit/move/delete/undelete/protect/upload/maniptags` 子集。查询使用 GET；编辑和移动使用 POST 并需要 `baserevid`。可识别来自当前命名空间注册表的命名空间前缀。请求会转换为与 REST 相同的核心服务；不支持的操作和属性不会被模拟。成功时使用 MediaWiki 风格的响应对象，而错误仍保留 Djanki 的标准错误包络。领域模型保持独立于 MediaWiki 的响应结构。
+
+`action=edit`、`move`、`delete`、`undelete`、`protect` 和 `upload` 接受竖线分隔的
+`tags` 参数。适配器调用相同的标签感知服务，因此未知/非活跃标签会使动作失败。
+`action=maniptags`（POST）接受 `revid` 以及 `tags`/`addtags` 和/或 `removetags`，
+调用 `apply_revision_tags` / `remove_revision_tags`，要求
+`core.apply_change_tags`，并返回修订的有效标签名。
 
 `action=delete` 与 `action=undelete` 仅支持 POST，接受 `title` 以及可选的 `baserevid`/`reason`，并调用 `delete_page` / `restore_page`；服务会强制删除权限。Undelete 通过其已释放的标题绑定历史找到软删除的页面。
 
@@ -184,13 +199,13 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 
 `action=parse`（GET 或 POST）接受 `page`（或 `title`）以及命名空间，返回 `parse: {title, pageid, revid, text: {"*": html}}`，其中 HTML 由 `expand_templates` + `render_wikitext` 在调用者的读取权限下生成。
 
-`action=query` 支持 `list=allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist` 作为 `title` 的替代。`allpages` 返回按命名空间和标题排序的活跃主标题（使用 `aplimit`）；`search` 使用搜索服务，接受 `srsearch`/`srlimit`，返回页面 ID、标题和摘要；`recentchanges` 返回按时间倒序的编辑行（`rclimit`），含 revid、old_revid、用户、时间戳、注释和标志；`prefixsearch` 按规范化前缀匹配活跃标题（`pssearch`/`pslimit`）；`watchlist` 列出已登录调用者监视的页面（`wllimit`）；`allusers` 和 `allcategories` 枚举活跃账户和分类标题（`aulimit`/`aufrom`、`aclimit`/`acfrom`）；`allimages` 列出活跃文件记录，含 `ailimit`/`aifrom` 和下载 URL；`logevents` 将操作日志条目映射为 MediaWiki 日志类型/操作（`letype`/`lelimit`），并在没有删除审核权限时隐藏删除日志。没有审核权限时，已删除和已隐藏页面会被隐藏；未知的 list 模块或日志类型会返回 `400`。
+`action=query` 支持 `list=allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist` 作为 `title` 的替代。`allpages` 返回按命名空间和标题排序的活跃主标题（使用 `aplimit`）；`search` 使用搜索服务，接受 `srsearch`/`srlimit`，返回页面 ID、标题和摘要；`recentchanges` 返回按时间倒序的编辑行（`rclimit`），含 revid、old_revid、用户、时间戳、注释、标志、巡查状态和 `tags`；它接受 `rchide`/`rcshow`（`minor`、`bot`、`anons`、`liu`、`patrolled`、`myself`，以及变更标签名）、`rctag` / `tagfilter`、`rcnamespace` 和 `rcuser`；`prefixsearch` 按规范化前缀匹配活跃标题（`pssearch`/`pslimit`）；`watchlist` 列出已登录调用者监视的页面（`wllimit`）；`allusers` 和 `allcategories` 枚举活跃账户和分类标题（`aulimit`/`aufrom`、`aclimit`/`acfrom`）；`allimages` 列出活跃文件记录，含 `ailimit`/`aifrom` 和下载 URL；`logevents` 将操作日志条目映射为 MediaWiki 日志类型/操作（`letype`/`lelimit`），并在没有删除审核权限时隐藏删除日志。没有审核权限时，已删除和已隐藏页面会被隐藏；未知的 list 模块或日志类型会返回 `400`。
 
 列表模块支持 MediaWiki 续页：还有更多行时，响应会包含 `continue: {"continue": "||", "<module>continue": token}`；把每个续页键都回传（包括 `continue`）以获取下一页。`allpages`/`prefixsearch` 的令牌是标题键，而 `search`/`recentchanges`/`logevents` 的令牌是偏移量。模块耗尽时会省略 `continue`。
 
 `action=query` 支持不带标题的 `meta=siteinfo|userinfo`：`siteinfo` 返回站点名称、命名空间注册表以及页面/文件计数；`userinfo` 返回调用者的 id/name/groups 或匿名标记。未知的 meta 会返回 `400`。
 
-`action=query` 支持 `prop=info|revisions|categories|links|images|imageinfo|fileusage`。`inprop=url|protection` 会向 `prop=info` 添加 `fullurl` 和 MediaWiki 风格的 `editurl`（`/wiki/{title}?action=edit`），以及活跃保护行；未知的 inprop 会返回 `400`。`categories` 读取 properties 槽位并输出已注册的分类命名空间标题；`links` 使用解析器的链接提取，去除片段、去重并解析命名空间前缀；`images` 将唯一文件链接列为 File 命名空间标题；对 File 标题使用 `imageinfo` 会返回本地元数据（`url`、`size`、`sha1`、`mime`、`timestamp`、`user`）或 MediaWiki 的 `missing` 标记；`fileusage` 列出使用该文件的可见页面。使用 `prop=revisions` 时，`rvlimit`（1–500，默认 10）和 `rvprop=ids|timestamp|user|comment|size|flags|content` 选择返回字段；修订按时间倒序，没有删除/隐藏审核权限时已隐藏修订会被隐藏，`content` 以经典的 `"*"` 键返回。未知的 prop 或 rvprop 会返回 `400`，而不是被忽略。
+`action=query` 支持 `prop=info|revisions|categories|links|images|imageinfo|fileusage`。`inprop=url|protection` 会向 `prop=info` 添加 `fullurl` 和 MediaWiki 风格的 `editurl`（`/wiki/{title}?action=edit`），以及活跃保护行；未知的 inprop 会返回 `400`。`categories` 读取 properties 槽位并输出已注册的分类命名空间标题；`links` 使用解析器的链接提取，去除片段、去重并解析命名空间前缀；`images` 将唯一文件链接列为 File 命名空间标题；对 File 标题使用 `imageinfo` 会返回本地元数据（`url`、`size`、`sha1`、`mime`、`timestamp`、`user`）或 MediaWiki 的 `missing` 标记；`fileusage` 列出使用该文件的可见页面。使用 `prop=revisions` 时，`rvlimit`（1–500，默认 10）和 `rvprop=ids|timestamp|user|comment|size|flags|content|tags` 选择返回字段；修订按时间倒序，没有删除/隐藏审核权限时已隐藏修订会被隐藏，`content` 以经典的 `"*"` 键返回。未知的 prop 或 rvprop 会返回 `400`，而不是被忽略。
 
 ## 测试
 

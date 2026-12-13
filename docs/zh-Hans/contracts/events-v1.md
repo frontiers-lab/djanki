@@ -35,7 +35,8 @@
 ### `revision.created`（版本 1）
 
 由 `create_revision` 发出，每次页面创建、编辑、段落合并、移动、恢复和
-段落提议应用都要经过它。
+段落提议应用都要经过它。由 `create_revision` 应用的变更标签在同一事务中写入，
+并出现在 `tags` 中。
 
 | 字段 | 类型 | 含义 |
 | --- | --- | --- |
@@ -51,6 +52,7 @@
 | `comment` | `string` | 编辑摘要。 |
 | `minor` | `boolean` | 小编辑标记。 |
 | `bot` | `boolean` | 机器人编辑标记。 |
+| `tags` | `array<string>` | 已应用的变更标签名，按应用顺序。在版本 1 内为追加式；始终存在，未应用标签时为空。 |
 
 ### `page.deleted` / `page.restored`（版本 1）
 

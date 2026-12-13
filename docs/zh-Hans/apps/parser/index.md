@@ -47,6 +47,11 @@ Rust 服务返回带 `X-Djanki-Contract` 头的 parse-v1/render-v1 结构；客�
 
 ## 渲染
 
+渲染之前，调用方通过 `apps.template.services.transclusion` 展开模板。
+`expand_templates_with_tracking()` 返回展开后的文本以及模板循环和脚本错误的追踪
+分类键；预算中止返回空文本。渲染器本身只转义和格式化展开后的文本，因此模块输出
+仍无法注入原始 HTML。`mw.html` 未暴露（ADR 0027）。
+
 `render.RegexWikitextParser.render_html`（通过 `apps.core.services.parser.render_wikitext` 访问）将标题、内部链接和 `[https://…]` 外部链接、嵌套 `ul`/`ol` 列表、`{| ... |}` 表格、`;`/`:` 定义列表以及 `'''bold'''`/`''italic''` 渲染为转义后的 HTML。原始 HTML 始终会被转义，包括链接 caption 中的 HTML。模板在渲染前由 `apps.template` 展开。浏览器 UI 使用此输出。契约为 [render-v1](../../contracts/render-v1.md)，规范用例位于 `apps/parser/contracts/render-v1.json`。分类链接会被隐藏，文件链接指向其 File 页面，除非调用者传入从文件名到下载 URL 的 `image_map`（Web UI 会传入），且已映射的图像会遵循 `thumb`、`NNpx` 宽度和 caption。仅含分类的空段落会被省略。非 class/id 表格属性、非数字图像尺寸和 Scribunto/Lua 语义不会被渲染；对于签入的契约，所支持的语法是完整的。
 
 ## 契约与一致性

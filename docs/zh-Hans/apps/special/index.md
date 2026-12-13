@@ -27,13 +27,24 @@
 需要 `core.read`，并遵循列表的 `required_action`（封禁列表需要 `user.block_user`）。
 
 目录涵盖新页面、损坏/双重重定向、孤立页面、重定向、所有页面、受保护页面/标题、
-短/长页面、修订最多/分类最多、未分类页面、分类、文件（全部/最新/未使用/重复/媒体/
-MIME）、被链接最多的文件、未使用/被嵌入最多的模板、未使用分类、活跃的用户/IP/段封禁
+保护日志、短/长页面、修订最多/分类最多、未分类页面、分类、文件
+（全部/最新/未使用/重复/媒体/MIME）、被链接最多的文件、未使用/被嵌入最多的模板、
+未使用分类、活跃的用户/IP/段封禁
 （ADR 0012）、活跃用户、用户贡献、用户、用户组和操作日志。链接报告涵盖待创建页面/
 模板/分类/文件、链入页面、被链接最多的页面、相关更改、外部链接搜索和孤立讨论页。
 `/special/page-info/`、`/special/category-tree/`、`/special/statistics/`、
 `/special/version/` 和 `/special/namespaces/` 是基于相同投影构建的定制视图；
 `/special/random/` 重定向到一个随机的可见页面。
+
+### 保护日志
+
+`/special/protection-log/` 按时间倒序渲染 `core.ProtectionLog`，包含页面、操作、
+旧 → 新级别、级联、过期、执行者、原因和时间。筛选为 `page`（规范化部分标题）、
+`action`、`level`（新级别）、`expiry`（`indefinite`、`expired`、`active` 或
+`soon`）和 `performer`。`soon` 使用 `DJANKI_PROTECTION_EXPIRY_WARNING_DAYS`；
+`active` 表示任何未过期行，因此包含 `soon` 选中的行。数据源应用
+`apply_visibility(..., lookup="page")` 并排除软删除页面，因此已隐藏和已删除的
+历史不会泄露给没有审核权限的读者。没有专用视图：通用列表渲染器提供分页和筛选表单。
 
 ## 用户与权限页面
 
@@ -59,4 +70,6 @@ MIME）、被链接最多的文件、未使用/被嵌入最多的模板、未使
 ## 非目标
 
 - 不新增写入路径——特殊页面只编排现有服务。
-- 不包含用户偏好或账户管理（属于 user 应用）。
+- 账户自助属于 user 应用和 `/preferences/`。唯一的例外是 `Special:BotPasswords`，
+  它是对同一 bot 凭据服务和同一共享卡片、仅限所有者的专用视图；更广泛的资料、
+  密码、邮件和会话管理仍留在偏好设置中。
