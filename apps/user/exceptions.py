@@ -27,6 +27,14 @@ class InvalidBlock(DomainError):
     default_message = "Invalid block"
 
 
+class BlockNotFound(DomainError):
+    """The requested block row does not exist."""
+
+    code = "block_not_found"
+    http_status = 404
+    default_message = "Block not found"
+
+
 class InvalidRegistration(DomainError):
     """A self-service registration request cannot be satisfied."""
 

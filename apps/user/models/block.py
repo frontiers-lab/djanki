@@ -69,6 +69,27 @@ class Block(models.Model):
     autoblock = models.BooleanField(default=False)
     soft = models.BooleanField(default=False)
     no_create = models.BooleanField(default=False)
+    noemail = models.BooleanField(
+        default=True,
+        help_text=(
+            "Prevent the blocked account from using wiki-mediated email. Defaults to "
+            "True so existing sitewide blocks keep their historical behaviour."
+        ),
+    )
+    allow_usertalk = models.BooleanField(
+        default=False,
+        help_text=(
+            "Let a blocked user edit their own User talk: page. Sitewide blocks "
+            "remain the default."
+        ),
+    )
+    hide_user = models.BooleanField(
+        default=False,
+        help_text=(
+            "Redact the blocked username from logs and listings for callers "
+            "without user.hide_user. Only user-targeted blocks may set it."
+        ),
+    )
     is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

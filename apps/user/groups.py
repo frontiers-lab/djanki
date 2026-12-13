@@ -59,6 +59,7 @@ GROUP_PERMISSIONS = {
     "suppress": [
         "core.read",
         "core.suppress_page",
+        "user.hide_user",
     ],
     "bureaucrat": [
         "core.read",
