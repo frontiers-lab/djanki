@@ -12,11 +12,52 @@ from django.utils.translation import get_language
 from apps.core.permissions import can
 from apps.interface.constants import RESERVED_MESSAGE_KEYS, SIDEBAR_KEY
 from apps.interface.services.catalog import message_catalog
+from apps.interface.services.gadgets import gadget_definitions
 from apps.interface.services.messages import normalize_language, site_asset, ui
 from apps.webui.links import wiki_edit_url
 
 PAGE_SIZE = 100
 """Rows per page in the message catalogue."""
+
+
+def gadgets_view(request) -> HttpResponse:
+    """List and validate gadget definitions for interface administrators.
+
+    A definition is a ``Djanki:Gadget-<name>`` page whose JSON names the script
+    and style pages to inject. Every definition is shown, including one with a
+    JSON or asset error, so an administrator can find and fix it. The page is
+    restricted to ``core.edit_interface`` holders because it exposes the raw
+    configuration and edit links for code-like content.
+    """
+    if not can(request.user, "read"):
+        return HttpResponseForbidden(ui("You may not read this wiki."))
+    if not can(request.user, "edit_interface"):
+        return HttpResponseForbidden("You may not edit interface pages.")
+
+    rows = [
+        {
+            "name": definition.name,
+            "title": definition.title,
+            "description": definition.description,
+            "default": definition.default,
+            "targets": list(definition.targets),
+            "scripts": list(definition.scripts),
+            "styles": list(definition.styles),
+            "errors": list(definition.errors),
+            "valid": definition.valid,
+            "edit_url": wiki_edit_url(f"Djanki:{definition.name}"),
+        }
+        for definition in gadget_definitions()
+    ]
+    return render(
+        request,
+        "webui/special/gadgets.html",
+        {
+            "rows": rows,
+            "valid_count": sum(1 for row in rows if row["valid"]),
+            "invalid_count": sum(1 for row in rows if not row["valid"]),
+        },
+    )
 
 
 def all_messages_view(request) -> HttpResponse:

@@ -749,6 +749,27 @@ class PreferencesEmailForm(forms.Form):
     )
 
 
+class PreferencesGadgetsForm(forms.Form):
+    """Choose which site gadgets run for this account.
+
+    The choices are the currently valid gadget page titles. A checkbox list
+    stores the complete selection, so unchecking a default gadget disables it.
+    """
+
+    gadgets = forms.MultipleChoiceField(
+        label="Gadgets",
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+    )
+
+    def __init__(self, *args, available=(), **kwargs):
+        """Fill the choices from the validated gadget registry."""
+        super().__init__(*args, **kwargs)
+        self.fields["gadgets"].choices = [  # type: ignore[attr-defined]
+            (str(gadget["name"]), str(gadget["title"])) for gadget in available
+        ]
+
+
 class EmailAddressForm(forms.Form):
     """Set a new email address; the change needs confirmation by email."""
 

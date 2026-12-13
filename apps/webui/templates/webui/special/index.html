@@ -100,6 +100,10 @@
           <a class="special-item__link" href="{% url 'wiki-special-interwiki' %}">{% ui "Interwiki" %}</a>
           <span class="special-item__description">{% ui "Prefixes that turn [[prefix:Page]] into an external link." %}</span>
         </li>
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-gadgets' %}">Gadgets</a>
+          <span class="special-item__description">Validate the scripts and styles published as Djanki:Gadget- pages.</span>
+        </li>
       {% endif %}
       <li class="special-item">
         <a class="special-item__link" href="{% url 'wiki-special-version' %}">{% ui "Version" %}</a>

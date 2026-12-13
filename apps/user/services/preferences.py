@@ -82,7 +82,7 @@ TEXT_FIELDS = frozenset({"language", "timezone", "signature", "text_direction"})
 TEXT_DIRECTIONS = frozenset({"ltr", "rtl"})
 """Explicit interface directions; an empty value follows the language."""
 
-EDITABLE_FIELDS = BOOLEAN_FIELDS | frozenset(BOUNDED_FIELDS) | TEXT_FIELDS
+EDITABLE_FIELDS = BOOLEAN_FIELDS | frozenset(BOUNDED_FIELDS) | TEXT_FIELDS | {"gadgets"}
 
 
 def get_preferences(user) -> UserPreferences:
@@ -169,6 +169,15 @@ def update_preferences(user, **fields: Any) -> UserPreferences:
             if len(signature) > 255:
                 raise InvalidPreferences("Your signature must be 255 characters or fewer.")
             preferences.signature = signature
+        elif name == "gadgets":
+            if value is None:
+                # ``None`` restores "no explicit choice: use the defaults".
+                preferences.gadgets = None
+            else:
+                from apps.interface.services.gadgets import validate_gadget_selection
+
+                submitted = value if isinstance(value, (list, tuple, set)) else []
+                preferences.gadgets = validate_gadget_selection(submitted)
         changed.append(name)
 
     if changed:

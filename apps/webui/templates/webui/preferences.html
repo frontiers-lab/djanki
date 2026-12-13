@@ -36,6 +36,7 @@
       <a class="settings-nav__link" {% if section == 'recent-changes' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=recent-changes">{% icon "clock" %}{% ui "Recent changes" %}</a>
       <a class="settings-nav__link" {% if section == 'watchlist' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=watchlist">{% icon "eye" %}{% ui "Watchlist" %}</a>
       <a class="settings-nav__link" {% if section == 'notifications' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=notifications">{% icon "bell" %}{% translate "Notifications" %}</a>
+      <a class="settings-nav__link" {% if section == 'gadgets' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=gadgets">{% icon "settings" %}Gadgets</a>
       <a class="settings-nav__link" {% if section == 'email' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=email">{% icon "message" %}{% ui "Email" %}</a>
       <a class="settings-nav__link" {% if section == 'password' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=password">{% icon "shield" %}{% ui "Password" %}</a>
       <a class="settings-nav__link" {% if section == 'security' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=security">{% icon "shield" %}Security</a>
@@ -146,6 +147,35 @@
             <button class="button button--primary" type="submit">{% translate "Save notification settings" %}</button>
             <a class="button button--link" href="{% url 'wiki-notifications' %}">{% translate "View notifications" %}</a>
           </div>
+        </form>
+      {% elif section == 'gadgets' %}
+        <form class="card form" method="post">
+          <div class="card__header"><h2 class="card__title">Gadgets</h2></div>
+          <div class="card__body form">
+            {% csrf_token %}
+            <input type="hidden" name="section" value="gadgets">
+            <p class="muted">Site-independent scripts and styles published by interface administrators. They run only for you and are trusted code.</p>
+            {% if gadget_choices %}
+              <div class="field">
+                <div class="field__label-row">{{ gadgets_form.gadgets.label_tag }}</div>
+                {% for checkbox in gadgets_form.gadgets %}
+                  <div class="field field--checkbox">{{ checkbox.tag }} {{ checkbox.choice_label }}</div>
+                {% endfor %}
+              </div>
+              <ul class="muted">
+                {% for gadget in gadget_choices %}
+                  <li>
+                    <strong>{{ gadget.title }}</strong>
+                    {% if gadget.default %}<span class="chip">default</span>{% endif %}
+                    {% if gadget.description %} — {{ gadget.description }}{% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p class="muted">No gadgets are available.</p>
+            {% endif %}
+          </div>
+          <div class="card__footer form-actions"><button class="button button--primary" type="submit">{% ui "Save defaults" %}</button></div>
         </form>
       {% elif section == 'email' %}
         <form class="card form" method="post">

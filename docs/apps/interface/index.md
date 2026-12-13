@@ -118,11 +118,57 @@ Interface administrators also get an "Edit sidebar" link to
 `/edit/Djanki:Sidebar` in the navigation, and `Special:AllMessages` documents the
 syntax and links to the same editor.
 
+## Gadgets
+
+A gadget is a page `Djanki:Gadget-<name>` whose main slot is JSON:
+
+```json
+{
+  "title": "Wikitext highlighter",
+  "description": "Adds syntax highlighting to the editor.",
+  "scripts": ["Djanki:Gadget-highlighter.js"],
+  "styles": ["Djanki:Gadget-highlighter.css"],
+  "default": true,
+  "targets": ["desktop"]
+}
+```
+
+`title` is required; `description` defaults to empty; `scripts`/`styles`
+default to empty and at least one is required; `default` defaults to `false`;
+`targets` defaults to `["desktop"]` and accepts `desktop`/`mobile`. Every
+referenced page must be a live, non-suppressed, non-redirect namespace-8 page.
+References may use the canonical `Djanki:` prefix or the legacy `MediaWiki:`
+alias because resolution keys on namespace ID 8. An invalid definition is
+reported but never injected.
+
+`apps/interface/services/gadgets.py` parses and validates definitions, caches
+the result under a generation counter, and exposes the concatenated payloads.
+The interface projection bumps that generation on every namespace-8 revision
+(create, edit, delete, restore, suppress), so a gadget or asset edit is visible
+immediately in the writing process. A 60-second TTL is only a cross-process
+backstop.
+
+Selection is per user. `default: true` gadgets apply to a reader without a
+preference row; a saved Preferences "Gadgets" list is the complete enabled set,
+so a default can also be switched off. Anonymous readers receive the defaults.
+`UserPreferences.gadgets` is JSON (`null` means "use defaults"), added by user
+migration 0021.
+
+`context_processors.interface_assets` injects `gadget_css` and `gadget_js`
+after `Common.css` and `Common.js` in `webui/base.html`. Like the common assets,
+they are trusted interface-administrator content and are not escaped. A reader
+without JavaScript still receives the ordinary server-rendered page; gadget
+scripts simply do not run.
+
 ## Surfaces
 
 - `GET /special/all-messages/` — searchable key catalogue with defaults, current
   overrides, edit/create links, the site-asset section and the sidebar syntax
   guide.
+
+  overrides, edit/create links, and the site-asset section.
+- `GET /special/gadgets/` — list and validate gadget definitions for
+  `core.edit_interface` holders, including parse and missing-asset errors.
 - `{% ui %}` — template tag in `apps.interface.templatetags.interface_tags`.
 - `ui`, `ui_lazy`, `resolve_interface_text`, `site_asset` — Python services.
   `ui_lazy` is used for form labels so the language is resolved at render time.
@@ -153,5 +199,9 @@ per request after the cache read.
   `{% blocktranslate %}` strings remain gettext-only.
 - No per-message protection defaults or gadget registry.
 - The sidebar is language-neutral; `Djanki:Sidebar/<language>` is ignored.
+
+- No `Djanki:Sidebar` or per-message protection defaults. Gadget definitions
+  are discovered from page-title prefixes rather than a separate registry page;
+  `targets` has only `desktop`/`mobile` buckets and no per-skin mapping.
 - Interface pages are not content: they are excluded from search, not from
   recent changes or watchlists (MediaWiki also shows interface edits there).

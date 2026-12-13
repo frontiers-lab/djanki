@@ -27,6 +27,7 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.utils.translation import gettext
+from apps.interface.services.gadgets import gadget_choices, selected_gadget_names
 from apps.interface.services.messages import ui as _
 from django.views.decorators.http import require_GET
 from zoneinfo import ZoneInfo
@@ -119,6 +120,7 @@ from apps.webui.forms import (
     EmailUserForm,
     PasswordResetRequestForm,
     PreferencesEmailForm,
+    PreferencesGadgetsForm,
     PreferencesNotificationsForm,
     PreferencesProfileForm,
     PreferencesRecentChangesForm,
@@ -134,6 +136,7 @@ PREFERENCES_SECTIONS = (
     "recent-changes",
     "watchlist",
     "notifications",
+    "gadgets",
     "email",
     "password",
     "security",
@@ -239,6 +242,23 @@ def _sessions_context(request: HttpRequest, user: WikiUser) -> dict[str, object]
     ]
     events = AuthEvent.objects.filter(user=user).order_by("-created_at")[:20]
     return {"active_sessions": rows, "recent_auth_events": list(events)}
+
+
+def _gadgets_context(user: WikiUser) -> dict[str, object]:
+    """Build the gadget checklist and its current effective selection.
+
+    The initial value is the effective set, so a reader who has never saved the
+    section sees default gadgets checked and can uncheck them.
+    """
+    available = gadget_choices()
+    selected = selected_gadget_names(user)
+    return {
+        "gadget_choices": available,
+        "gadgets_form": PreferencesGadgetsForm(
+            initial={"gadgets": sorted(selected)},
+            available=available,
+        ),
+    }
 
 
 def _tokens_context(user: WikiUser) -> dict[str, object]:
@@ -371,6 +391,8 @@ def preferences_view(request: HttpRequest) -> HttpResponse:
         context.update(_tokens_context(user))
     if section == "security":
         context.update(_security_context(user))
+    if section == "gadgets":
+        context.update(_gadgets_context(user))
 
     if request.method == "POST" and section == "tokens":
         return _handle_tokens_post(request, user, context)
@@ -677,6 +699,17 @@ def _handle_preferences_post(request, section, user, preferences) -> Any:
                 _revoke_all_bot_credentials(user)
             messages.success(request, _("Other devices were signed out."))
         return redirect(f"{reverse('wiki-preferences')}?section=sessions")
+
+    if section == "gadgets":
+        form = PreferencesGadgetsForm(
+            request.POST,
+            available=gadget_choices(),
+        )
+        if form.is_valid():
+            update_preferences(user, gadgets=form.cleaned_data["gadgets"])
+            messages.success(request, _("Saved"))
+            return redirect(f"{reverse('wiki-preferences')}?section=gadgets")
+        return form
 
     if section == "profile":
         form = PreferencesProfileForm(request.POST)
