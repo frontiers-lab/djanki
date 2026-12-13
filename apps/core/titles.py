@@ -22,6 +22,23 @@ MAX_TITLE_CHARS = 255
 MAX_TITLE_BYTES = 255
 
 
+def render_title_key(raw: str) -> str:
+    """Return the renderer's namespace-less existence key for a link target.
+
+    The key removes a leading colon and any ``#fragment``, folds underscores to
+    spaces, collapses whitespace and lower-cases the result. It deliberately does
+    not split namespaces: the renderer cannot know the site registry, so callers
+    resolve each source target with :func:`normalize_title` and add this key for
+    the targets that exist.
+    """
+    value = (raw or "").strip()
+    if value.startswith(":"):
+        value = value[1:].strip()
+    value = value.split("#", 1)[0].strip()
+    value = " ".join(value.replace("_", " ").split())
+    return value.lower()
+
+
 @dataclass(frozen=True)
 class NormalizedTitle:
     """A namespace, a display title and a normalized uniqueness key."""

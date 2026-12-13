@@ -9,7 +9,7 @@ and lets core work in contexts where no parser is installed.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Set
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -104,6 +104,7 @@ class WikitextParser(Protocol):
         link_prefix: str = "/wiki/",
         image_map: Mapping[str, str] | None = None,
         interwiki_map: Mapping[str, str] | None = None,
+        existing_titles: Set[str] | None = None,
     ) -> str:
         """Render one wikitext document to escaped HTML."""
         ...
@@ -191,13 +192,17 @@ def render_wikitext(
     link_prefix: str = "/wiki/",
     image_map: Mapping[str, str] | None = None,
     interwiki_map: Mapping[str, str] | None = None,
+    existing_titles: Set[str] | None = None,
 ) -> str:
     """Render wikitext to escaped HTML through the registered implementation.
 
     ``interwiki_map`` maps a case-folded prefix to an absolute http(s) URL template
     containing ``$1``. Callers that render article text pass
     :func:`apps.core.services.interwiki.interwiki_render_map`; the renderer never
-    queries the database itself.
+    queries the database itself. ``existing_titles`` is an optional set of
+    renderer title keys (``apps.parser.render.title_key``) used to mark internal
+    links to non-existent pages with ``class="new"``; callers resolve the
+    document's link targets and build the set.
 
     Raises:
         ParserNotConfigured: If no parser app has registered an implementation.
@@ -209,6 +214,7 @@ def render_wikitext(
         link_prefix=link_prefix,
         image_map=image_map,
         interwiki_map=interwiki_map,
+        existing_titles=existing_titles,
     )
 
 

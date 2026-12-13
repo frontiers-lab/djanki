@@ -14,7 +14,8 @@ these cases (ADR 0014).
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable, Protocol
 
@@ -268,11 +269,18 @@ def assert_parser_conformance(
 
 @dataclass(frozen=True)
 class RenderCase:
-    """One wikitext document and the exact escaped HTML every renderer must return."""
+    """One wikitext document and the exact escaped HTML every renderer must return.
+
+    ``images`` and ``existing_titles`` are optional caller-supplied inputs for the
+    image-map and red-link cases; ``existing_titles`` is ``None`` when the case
+    does not test red links.
+    """
 
     name: str
     wikitext: str
     html: str
+    images: Mapping[str, str] = field(default_factory=dict)
+    existing_titles: tuple[str, ...] | None = None
 
 
 def load_render_cases(path: Path = RENDER_CASES_PATH) -> list[RenderCase]:
@@ -291,15 +299,25 @@ def load_render_cases(path: Path = RENDER_CASES_PATH) -> list[RenderCase]:
             f"expected contract version {RENDER_CONTRACT_VERSION}, got {payload.get('version')!r}"
         )
     return [
-        RenderCase(name=raw["name"], wikitext=raw["wikitext"], html=raw["html"])
+        RenderCase(
+            name=raw["name"],
+            wikitext=raw["wikitext"],
+            html=raw["html"],
+            images=dict(raw.get("images", {})),
+            existing_titles=(tuple(raw["existing_titles"]) if "existing_titles" in raw else None),
+        )
         for raw in payload["cases"]
     ]
 
 
 def check_renderer_conformance(
-    renderer: Callable[[str], str], cases: Iterable[RenderCase] | None = None
+    renderer: Callable[..., str], cases: Iterable[RenderCase] | None = None
 ) -> list[str]:
     """Run the rendering cases against ``renderer``.
+
+    A case that supplies ``images`` or ``existing_titles`` passes them as keyword
+    arguments; other cases call the renderer with the wikitext alone, so a simple
+    ``Callable[[str], str]`` still works.
 
     Returns:
         Human-readable failure lines. An empty list means the implementation
@@ -307,8 +325,13 @@ def check_renderer_conformance(
     """
     failures: list[str] = []
     for case in load_render_cases() if cases is None else cases:
+        options: dict[str, object] = {}
+        if case.images:
+            options["image_map"] = case.images
+        if case.existing_titles is not None:
+            options["existing_titles"] = set(case.existing_titles)
         try:
-            actual = renderer(case.wikitext)
+            actual = renderer(case.wikitext, **options)
         except Exception as exc:  # noqa: BLE001 - one bad case must not hide the rest
             failures.append(f"{case.name}: raised {type(exc).__name__}: {exc}")
             continue
@@ -318,7 +341,7 @@ def check_renderer_conformance(
 
 
 def assert_renderer_conformance(
-    renderer: Callable[[str], str], cases: Iterable[RenderCase] | None = None
+    renderer: Callable[..., str], cases: Iterable[RenderCase] | None = None
 ) -> None:
     """Assert that ``renderer`` satisfies every rendering case.
 

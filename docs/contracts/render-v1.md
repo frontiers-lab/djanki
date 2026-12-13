@@ -26,24 +26,32 @@ prefix to an absolute `http`/`https` URL template containing `$1`:
 Absence of `interwiki` (or an empty object) means no interwiki resolution. The
 object is additive and does not change any existing output.
 
+The call may also carry an optional `existing_titles` array of renderer title
+keys. Its presence enables red links: an ordinary internal link whose target key
+is not in the array gets `class="new"`. Its absence disables red links entirely,
+so output is unchanged. The key is defined in [Red links](#red-links) and is
+built by the caller; the renderer never queries a database. An empty array is
+meaningful and marks every ordinary internal link as new.
+
 ## Response
 
 Escaped HTML as a string:
 
 ```html
-<h2>History</h2>
+<h2 id="History">History</h2>
 <p>See <a href="/wiki/Foo">the foo</a>.</p>
 ```
 
 ### Tag and escaping rules fixed by v1
 
 - The renderer generates only `p`, `h1`–`h6`, `ul`, `ol`, `li`, `a`, `strong`,
-  `em`, `table`, `tr`, `th`, `td`, `caption`, `dl`, `dt`, `dd`, `img`, `figure`,
-  `figcaption`, `sup`, `span`, `pre` and `code`. Every other character from the
-  source is HTML-escaped; raw HTML is never passed through, including inside link
-  captions and headings.
+  `em`, `sub`, `table`, `tr`, `th`, `td`, `caption`, `dl`, `dt`, `dd`, `img`,
+  `figure`, `figcaption`, `sup`, `span`, `div`, `pre`, `code`, `br` and `hr`.
+  Every other character from the source is HTML-escaped; raw HTML is never passed
+  through, including inside link captions and headings.
 - `== heading ==` through `====== heading ======` become `h2`–`h6`; a leading or
-  trailing space is trimmed. `= heading =` becomes `h1`.
+  trailing space is trimmed. `= heading =` becomes `h1`. Every heading carries a
+  unique `id`; see [Heading anchors](#heading-anchors-and-table-of-contents).
 - Blocks are separated by blank lines and wrapped in `p`. A single newline inside a
   block stays a newline inside one paragraph.
 - Consecutive lines starting with `*` form a `ul`; lines starting with `#` form an
@@ -62,12 +70,10 @@ Escaped HTML as a string:
 - `[[Category:...]]` links are hidden from the rendered body; a paragraph that
   contains only categories is omitted.
 - `[[File:...]]` and `[[Image:...]]` normally become `<a class="file" href="...">`
-  links to the File-namespace title, labelled with the file name; parameters such
-  as `thumb` and captions are ignored in v1. When the caller supplies an image map
-  (`{"Photo.jpg": "/api/v1/files/1/"}`), a mapped file renders as
-  `<img src="{url}" alt="{filename or caption}">`. A `thumb`/`thumbnail`
-  parameter wraps it in `<figure>` with an optional `<figcaption>`, and a numeric
-  `NNpx` parameter becomes a `width` attribute.
+  links to the File-namespace title, labelled with the file name. When the caller
+  supplies an image map (`{"Photo.jpg": "/api/v1/files/1/"}`), a mapped file
+  renders as an image with the options described in
+  [Image options](#image-options).
 - `[https://url label]` becomes `<a href="url" rel="nofollow">label</a>`; without a
   label the URL is the label. Only `http` and `https` URLs are linked; any other
   bracketed text stays escaped plain text.
@@ -77,9 +83,88 @@ Escaped HTML as a string:
   captions.
 - `{| ... |}` becomes a `table`. `|-` starts a row, `!` cells (split by `!!`)
   become `th`, `|` cells (split by `||`) become `td`, and `|+` becomes a
-  `caption`. `class`/`id` attributes on the table and `class` on cells are
-  preserved; other attributes are ignored. Tables nest inside cells. Inline markup
-  renders inside cells.
+  `caption`. Tables keep `class`, `id` and `style`; cells keep `class`, `id`,
+  `style`, `colspan`, `rowspan` and `scope`. `colspan`/`rowspan` must be positive
+  integers and `scope` must be `row`, `col`, `rowgroup` or `colgroup`; other
+  attributes and invalid values are ignored. Attribute values are escaped and
+  emitted in the order `class, id, style, colspan, rowspan, scope`. Tables nest
+  inside cells. Inline markup renders inside cells.
+
+### Verbatim and inline tags
+
+- `<nowiki>…</nowiki>` emits its content HTML-escaped with no inner parsing.
+- `<pre>…</pre>` is a block and emits `<pre>escaped content</pre>`.
+- `<code>…</code>` emits `<code>escaped content</code>` with no inner parsing.
+- `<br>`, `<br/>` and `<br />` emit `<br>`. `<hr>`, `<hr/>` and `<hr />` emit
+  `<hr>`.
+- `<sup>…</sup>` and `<sub>…</sub>` render their content with the normal inline
+  rules (links and emphasis) inside the generated tag.
+- A line consisting of four or more hyphens (`----`) emits `<hr>`.
+- Verbatim elements are extracted before reference collection. A `<ref>` inside
+  `<nowiki>`, `<pre>`, `<code>`, `<syntaxhighlight>` or `<source>` is therefore
+  never collected and never creates a References section.
+- Unclosed `<nowiki>`, `<pre>` or `<code>` opening tags stay escaped text.
+
+### Heading anchors and table of contents
+
+- A heading's `id` is a slug of its source text: internal links reduce to their
+  label, emphasis quotes, HTML tags and opaque tokens are removed, whitespace
+  becomes `_`, and only Unicode letters/digits plus `_`, `-` and `.` remain. An
+  empty slug is `section`.
+- Slugs are unique per document in document order. A repeat receives `_2`, `_3`,
+  and so on (`== History ==` twice gives `History` and `History_2`).
+- `__TOC__` on its own line emits a flat
+  `<div class="toc"><ul><li><a href="#slug">visible text</a></li>…</ul></div>`
+  at that position. It does not render a paragraph. Multiple markers repeat the
+  same list. A document without headings emits nothing for the marker.
+- The same list is available from `apps.parser.render.table_of_contents()` and
+  `render::table_of_contents()`.
+- Heading lines inside a `{| … |}` table are not counted, because the table
+  renderer owns those lines.
+
+### Red links
+
+- With an `existing_titles` array in the call, an ordinary internal link whose
+  target key is absent becomes `<a class="new" href="...">`. The class is
+  inserted before `href`.
+- The target key is namespace-less and contract-defined: remove a leading colon
+  and any `#fragment`, fold `_` to spaces, collapse whitespace and lower-case
+  the result. Callers resolve each source target with their own namespace rules
+  and add the key for targets that exist.
+- Interwiki links, category links and file links are never red. When
+  `existing_titles` is absent, no link is red.
+- The renderer performs no database access. The web UI and MediaWiki
+  `action=parse` pass a request-scoped set built from the document's link
+  targets; other callers may omit it.
+
+### Image options
+
+- A mapped file renders `<img src="{url}" alt="{caption or filename}">`.
+- `thumb` and `thumbnail`, `frame` and `frameless` wrap the image in
+  `<figure>`; a non-empty caption becomes `<figcaption>`.
+- `frame` ignores explicit sizes, matching MediaWiki. `frameless` emits no size
+  unless `NNpx`/`NNxNNpx` is also present.
+- `left`, `right`, `center` and `none` add a `mw-align-*` class. `upright` and
+  `upright=NN` add `mw-upright`; the renderer does not know intrinsic image
+  dimensions, so it never computes a scaled width.
+- `NNpx` sets `width`. `NNxNNpx` sets `width`, `height`, or both (`200x150px`,
+  `200xpx`, `x150px`). Attributes are emitted as
+  `<img src alt class width height>`.
+- The last unrecognized parameter is the caption. `border` is accepted and
+  ignored.
+
+### Gallery
+
+- `<gallery>…</gallery>` is a block that emits `<ul class="gallery">` followed
+  by one `<li>` per non-empty body line and `</ul>`.
+- A body line is `name` or `name|caption`, where `name` may carry a `File:` or
+  `Image:` prefix. A name present in the caller's image map becomes
+  `<li><img src="{url}" alt="{caption or name}"><span class="gallery-caption">{caption}</span></li>`;
+  the caption span is omitted when there is no caption and the caption supports
+  inline markup.
+- An unmapped entry stays escaped plain text: `<li>{original line}</li>`.
+- Gallery attributes are ignored. The closing tag is required; without it the
+  opening tag stays escaped text.
 
 ### Cite (`<ref>` and `<references/>`)
 
@@ -129,9 +214,10 @@ collected together with the page's own references, in document order.
 
 ### Not fixed by v1
 
-Non-class/id table attributes, non-numeric image sizing, section transclusion and
-Scribunto/Lua semantics are not rendered. Each is additive work under
-the same tag/escaping rules and requires new conformance cases or a new version.
+Nested or numbered tables of contents, `__NOTOC__`/`__FORCETOC__`, non-numeric
+image scaling that requires intrinsic dimensions, section transclusion and
+Scribunto/Lua semantics are not rendered. Each is additive work under the same
+tag/escaping rules and requires new conformance cases or a new version.
 
 ## Chinese variant conversion (adapter step)
 
@@ -167,16 +253,21 @@ curl -X POST http://127.0.0.1:8787/internal/v1/render \
 
 It returns `{"html": "..."}` with `X-Djanki-Contract: wikitext-renderer/1` and the
 same token/body-size rules as the parse endpoint. An optional `images` object maps
-file names to download URLs for `<img>` rendering, and an optional `interwiki`
-object maps prefixes to URL templates. Set `DJANKI_PARSER_SERVICE_URL`
-and Django's `RemoteWikitextParser.render_html` calls it; a different contract
-version or a transport failure raises `parser_service_error` (HTTP 502).
+file names to download URLs for `<img>` rendering, an optional `interwiki` object
+maps prefixes to URL templates, and an optional `existing_titles` array enables
+red links. Set `DJANKI_PARSER_SERVICE_URL` and Django's
+`RemoteWikitextParser.render_html` calls it; a different contract version or a
+transport failure raises `parser_service_error` (HTTP 502).
 
 ## Conformance suite
 
 The canonical cases are checked in at
 [`apps/parser/contracts/render-v1.json`](../../apps/parser/contracts/render-v1.json).
-Each case is `{"name", "wikitext", "html"}` and must match exactly.
+Each case is `{"name", "wikitext", "html"}` and must match exactly. A case may
+add an `images` object (`{"Photo.jpg": "/api/v1/files/1/"}`) or an
+`existing_titles` array to pin image-map and red-link output; when present, the
+conformance runner passes them to the renderer as `image_map` and
+`existing_titles`. Cases without them call the renderer with the wikitext alone.
 
 Python uses `apps.parser.conformance`:
 

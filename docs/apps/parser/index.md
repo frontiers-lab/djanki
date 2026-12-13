@@ -95,18 +95,39 @@ formats the expanded text, so module output still cannot inject raw HTML.
 
 `render.RegexWikitextParser.render_html` (reached through
 `apps.core.services.parser.render_wikitext`) renders headings, internal and
-`[https://…]` external links, nested `ul`/`ol` lists, `{| ... |}` tables, `;`/`:` definition lists,
-`'''bold'''`/`''italic''`, Cite references and SyntaxHighlight code blocks to
-escaped HTML. Raw HTML is always
-escaped, including in link captions. Templates are expanded by `apps.template`
-before rendering. The browser UI consumes this output. The contract is
+`[https://…]` external links, nested `ul`/`ol` lists, `{| ... |}` tables, `;`/`:`
+definition lists, `'''bold'''`/`''italic''`, Cite references and SyntaxHighlight
+code blocks to escaped HTML. Raw HTML is always escaped, including in link
+captions. Templates are expanded by `apps.template` before rendering. The browser
+UI consumes this output. The contract is
 [render-v1](../../contracts/render-v1.md), with canonical cases in
-`apps/parser/contracts/render-v1.json`. Category links are hidden, file links point at their File page unless the caller
-passes an `image_map` of file names to download URLs (the web UI does), and mapped
-images honour `thumb`, `NNpx` widths and captions. Empty category-only paragraphs
-are omitted. Non-class/id table attributes, non-numeric image sizing and
-Scribunto/Lua semantics are not rendered; the supported grammar is complete for the
-checked-in contract.
+`apps/parser/contracts/render-v1.json`. Empty category-only paragraphs are
+omitted.
+
+Render depth beyond the original primitives ([ADR 0056](../../arch/decisions/0056-parser-depth.md)):
+
+- `<nowiki>`, `<pre>` and `<code>` are escaped with no inner parsing;
+  `<br>`, `<hr>`, `<sup>`, `<sub>` and a `----` line render as tags. Verbatim
+  extraction happens before reference collection, so a `<ref>` inside them is
+  not a citation.
+- Headings keep their `h1`–`h6` markup and gain a unique slugged `id`
+  (`History`, `History_2`, …). `__TOC__` emits a flat `div.toc` list; the same
+  list comes from `render.table_of_contents()`.
+- An optional `existing_titles` set marks ordinary internal links to missing
+  pages with `class="new"`. The renderer never queries the database:
+  `core.services.links.existing_render_titles()` resolves the document's link
+  targets against active `TitleBinding` rows and the web UI / MediaWiki
+  `action=parse` pass the resulting keys. Omitting the set disables red links.
+- Tables keep `class`, `id` and `style`; cells also keep `colspan`, `rowspan`
+  and `scope`. Values are escaped and invalid sizes/scopes are dropped.
+- Mapped images honour `thumb`/`thumbnail`, `frame`, `frameless`, `upright`,
+  `left`/`right`/`center`/`none`, `NNpx` and `NNxNNpx`. The caller's `image_map`
+  remains the only source of `src`.
+- `<gallery>` renders `ul.gallery` items for mapped files with captions; an
+  unmapped line stays escaped plain text.
+
+Scribunto/Lua semantics and nested/numbered tables of contents are not
+rendered; the supported grammar is complete for the checked-in contract.
 
 ### Interwiki links
 

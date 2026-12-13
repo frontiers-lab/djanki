@@ -1,27 +1,29 @@
-"""The first wikitext HTML renderer: headings, links, lists and emphasis.
+"""The reference wikitext HTML renderer for contract render-v1.
 
 The renderer is deliberately small and safe. It escapes every input character and
 only emits the tags it generates: ``p``, ``h1``-``h6``, ``ul``, ``ol``, ``li``,
-``a``, ``strong``, ``em``, ``sup``, ``span``, ``pre`` and ``code``. Raw HTML in the
-source is never passed through. Templates are expanded before rendering by
-``apps.template``, so references defined inside transcluded templates reach this
-renderer and are collected with the page's own references.
+``a``, ``strong``, ``em``, ``sup``, ``sub``, ``span``, ``pre``, ``code``, ``br``,
+``hr``, ``blockquote``, ``table``, ``tr``, ``th``, ``td``, ``caption``, ``div``,
+``img``, ``figure`` and ``figcaption``. Raw HTML in the source is never passed
+through. Templates are expanded before rendering by ``apps.template``, so
+references defined inside transcluded templates reach this renderer and are
+collected with the page's own references.
 
 The contract is ``docs/contracts/render-v1.md``; the canonical cases are
-``apps/parser/contracts/render-v1.json``. Full MediaWiki rendering (image/file
-links, general extension tags) is future work.
+``apps/parser/contracts/render-v1.json``.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
 from django.utils.html import escape
 
 from apps.core.namespaces import namespace_name
+from apps.core.titles import render_title_key as title_key
 
 _LIST_RE = re.compile(r"^(?P<marks>[*#]+)\s*(?P<text>.*)$")
 _DEFINITION_RE = re.compile(r"^(?P<mark>[;:])\s*(?P<text>.*)$")
@@ -30,29 +32,66 @@ _INLINE_LINK_RE = re.compile(
     r"|\[(?P<url>https?://[^\s\]]+)(?:\s+(?P<external_label>[^\]]+))?\]"
 )
 _EMPHASIS_RE = re.compile(r"('''.*?'''|''.*?'')", re.DOTALL)
+_HEADING_LINK_RE = re.compile(r"\[\[([^\[\]|]+)(?:\|([^\[\]]*))?\]\]")
+_TOKEN_RE = re.compile(r"\x00([A-Z]+)(\d*)\x00")
+_TOKEN_IN_TEXT_RE = re.compile(r"\x00[A-Z]+\d*\x00")
+_SIZE_RE = re.compile(r"^(?:(\d+))?x(?:(\d+))?px$")
+_PLAIN_WIDTH_RE = re.compile(r"^(\d+)px$")
+_UPRIGHT_RE = re.compile(r"^upright=\d+(?:\.\d+)?$")
 
 _SYNTAX_HIGHLIGHT_TAGS = {"syntaxhighlight", "source"}
+_VERBATIM_TAGS = {"nowiki", "pre", "code"}
 _LANGUAGE_RE = re.compile(r"^[A-Za-z0-9_+.-]+$")
+_ALIGNMENTS = {"left", "right", "center", "none"}
+_CELL_ATTRIBUTES = ("class", "id", "style", "colspan", "rowspan", "scope")
+_TABLE_ATTRIBUTES = ("class", "id", "style")
+_SCOPES = {"row", "col", "rowgroup", "colgroup"}
 _REFLIST_TOKEN = "\x00REFLIST\x00"
-_TOKEN_RE = re.compile(r"\x00REF(\d+)\x00|\x00CODE(\d+)\x00|\x00REFLIST\x00")
+_TOC_MARKER = "__TOC__"
+_WIKI_TEXT_TAG = frozenset({"sup", "sub"})
+
+
+@dataclass(frozen=True)
+class _RenderContext:
+    """Inputs shared by every block and inline helper."""
+
+    link_prefix: str = "/wiki/"
+    image_map: Mapping[str, str] = field(default_factory=dict)
+    interwiki_map: Mapping[str, str] = field(default_factory=dict)
+    existing_titles: Set[str] | None = None
 
 
 @dataclass(frozen=True)
 class _PreparedDocument:
-    """Expanded source with highlighted code and references replaced by tokens.
+    """Expanded source with verbatim elements replaced by opaque tokens.
 
     ``token_numbers`` maps each ``\\x00REF<n>\\x00`` token to its 1-based footnote
-    number; repeated named references share one number. ``code_blocks`` holds the
-    rendered ``pre``/``code`` HTML for each ``\\x00CODE<n>\\x00`` token.
-    ``marker_seen`` records whether the page contained a ``<references/>`` marker,
-    so a page without one can get the documented trailing References section.
+    number; repeated named references share one number. The other tuples hold the
+    already-rendered HTML (or escaped text) for their token family. ``marker_seen``
+    records whether the page contained a ``<references/>`` marker so a page
+    without one can get the documented trailing References section.
     """
 
     text: str
     code_blocks: tuple[str, ...]
+    pre_blocks: tuple[str, ...]
+    nowiki_texts: tuple[str, ...]
+    code_tags: tuple[str, ...]
     ref_entries: tuple[str, ...]
     token_numbers: tuple[int, ...]
     marker_seen: bool
+
+
+@dataclass(frozen=True)
+class _ImageOptions:
+    """Normalized image-link parameters for one mapped file."""
+
+    figure: bool
+    width: str | None
+    height: str | None
+    alignment: str | None
+    upright: bool
+    caption: str | None
 
 
 @dataclass
@@ -69,6 +108,15 @@ class _ListBlock:
 
     kind: str
     items: list[_ListItem] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class _Heading:
+    """One heading in document order with its unique anchor id."""
+
+    level: int
+    text: str
+    slug: str
 
 
 def parse_heading(line: str) -> tuple[int, str] | None:
@@ -97,50 +145,92 @@ def parse_heading(line: str) -> tuple[int, str] | None:
     return level, text
 
 
+def slugify_heading(text: str) -> str:
+    """Return the MediaWiki-style anchor id for one heading's source text.
+
+    Link markup becomes its label, emphasis quotes and any HTML tag disappear,
+    spaces become underscores, and only Unicode letters, digits, ``_``, ``-``
+    and ``.`` survive. An empty result becomes ``section``.
+    """
+
+    def link_label(match: re.Match[str]) -> str:
+        caption = match.group(2)
+        return caption if caption else match.group(1)
+
+    value = _HEADING_LINK_RE.sub(link_label, text)
+    value = value.replace("'''", "").replace("''", "")
+    value = re.sub(r"<[^>]*>", "", value)
+    value = _TOKEN_IN_TEXT_RE.sub("", value)
+    value = " ".join(value.split())
+    value = value.replace(" ", "_")
+    slug = "".join(
+        character for character in value if character.isalnum() or character in {"_", "-", "."}
+    )
+    return slug or "section"
+
+
+def table_of_contents(wikitext: str) -> str:
+    """Return the table of contents for ``wikitext`` without rendering its body.
+
+    The result is the same ``div.toc`` block emitted for a ``__TOC__`` marker.
+    An empty string is returned when the document has no headings.
+    """
+    text = (wikitext or "").replace("\r\n", "\n").replace("\r", "\n")
+    document = _prepare_document(text)
+    return _render_toc(_heading_plan(document.text))
+
+
 def render_wikitext_html(
     wikitext: str,
     *,
     link_prefix: str = "/wiki/",
     image_map: Mapping[str, str] | None = None,
     interwiki_map: Mapping[str, str] | None = None,
+    existing_titles: Set[str] | None = None,
 ) -> str:
     """Render one wikitext document to escaped HTML.
 
     ``link_prefix`` is prepended to internal-link targets; the default matches the
     browser route. ``interwiki_map`` maps a case-folded interwiki prefix to an
-    absolute http(s) URL template containing ``$1``; a matching ``[[prefix:Target]]``
-    becomes an external link instead of an internal one. Every source character
-    outside generated tags is escaped.
+    absolute http(s) URL template containing ``$1``; a matching
+    ``[[prefix:Target]]`` becomes an external link instead of an internal one.
+    ``existing_titles`` is an optional set of renderer title keys (see
+    :func:`title_key`); when it is supplied, an internal link whose key is absent
+    gets ``class="new"``. Every source character outside generated tags is
+    escaped.
     """
-    image_map = image_map or {}
-    interwiki_map = interwiki_map or {}
+    ctx = _RenderContext(
+        link_prefix=link_prefix,
+        image_map=image_map or {},
+        interwiki_map=interwiki_map or {},
+        existing_titles=existing_titles,
+    )
     text = (wikitext or "").replace("\r\n", "\n").replace("\r", "\n")
     document = _prepare_document(text)
     text = document.text
+    headings = _heading_plan(text)
     blocks: list[str] = []
     paragraph: list[str] = []
     list_lines: list[tuple[str, str]] = []
     definition_lines: list[tuple[str, str]] = []
+    heading_cursor = 0
+    used_slugs: set[str] = set()
 
     def flush_paragraph() -> None:
         if paragraph:
-            body = "\n".join(
-                _render_inline(line, link_prefix, image_map, interwiki_map) for line in paragraph
-            ).strip()
+            body = "\n".join(_render_inline(line, ctx) for line in paragraph).strip()
             if body:
                 blocks.append(f"<p>{body}</p>")
             paragraph.clear()
 
     def flush_list() -> None:
         if list_lines:
-            blocks.append(_render_list(list_lines, link_prefix, image_map, interwiki_map))
+            blocks.append(_render_list(list_lines, ctx))
             list_lines.clear()
 
     def flush_definitions() -> None:
         if definition_lines:
-            blocks.append(
-                _render_definitions(definition_lines, link_prefix, image_map, interwiki_map)
-            )
+            blocks.append(_render_definitions(definition_lines, ctx))
             definition_lines.clear()
 
     lines = text.split("\n")
@@ -155,24 +245,29 @@ def render_wikitext_html(
             continue
 
         stripped = line.strip()
-        code_index = _token_index(stripped, "CODE")
-        if code_index is not None and 0 <= code_index < len(document.code_blocks):
+        block_html = _standalone_block_html(stripped, document)
+        if block_html is not None:
             flush_paragraph()
             flush_list()
             flush_definitions()
-            blocks.append(document.code_blocks[code_index])
+            blocks.append(block_html)
             continue
 
         if stripped == _REFLIST_TOKEN:
             flush_paragraph()
             flush_list()
             flush_definitions()
-            blocks.append(
-                _render_references_list(document.ref_entries, link_prefix, image_map, interwiki_map)
-            )
+            blocks.append(_render_references_list(document.ref_entries, ctx))
             continue
 
-        if line.strip().startswith("{|"):
+        if stripped == _TOC_MARKER:
+            flush_paragraph()
+            flush_list()
+            flush_definitions()
+            blocks.append(_render_toc(headings))
+            continue
+
+        if stripped.startswith("{|"):
             flush_paragraph()
             flush_list()
             flush_definitions()
@@ -188,7 +283,23 @@ def render_wikitext_html(
                 index += 1
                 if depth == 0:
                     break
-            blocks.append(_render_table(table_lines, link_prefix, image_map, interwiki_map))
+            blocks.append(_render_table(table_lines, ctx))
+            continue
+
+        gallery = _collect_gallery(lines, index, stripped)
+        if gallery is not None:
+            flush_paragraph()
+            flush_list()
+            flush_definitions()
+            gallery_lines, index = gallery
+            blocks.append(_render_gallery(gallery_lines, ctx))
+            continue
+
+        if _is_horizontal_rule(stripped):
+            flush_paragraph()
+            flush_list()
+            flush_definitions()
+            blocks.append("<hr>")
             continue
 
         heading = parse_heading(line)
@@ -197,8 +308,14 @@ def render_wikitext_html(
             flush_list()
             flush_definitions()
             level, heading_text = heading
-            body = _render_inline(heading_text, link_prefix, image_map, interwiki_map)
-            blocks.append(f"<h{level}>{body}</h{level}>")
+            if heading_cursor < len(headings):
+                slug = headings[heading_cursor].slug
+            else:  # pragma: no cover - defensive, the two scans share their rules
+                slug = _unique_heading_slug(slugify_heading(heading_text), used_slugs)
+            heading_cursor += 1
+            used_slugs.add(slug)
+            body = _render_inline(heading_text, ctx)
+            blocks.append(f'<h{level} id="{escape(slug)}">{body}</h{level}>')
             continue
 
         list_match = _LIST_RE.match(line)
@@ -224,11 +341,9 @@ def render_wikitext_html(
     flush_paragraph()
     flush_list()
     flush_definitions()
-    html = _substitute_tokens("\n".join(blocks), document, link_prefix, image_map, interwiki_map)
+    html = _substitute_tokens("\n".join(blocks), document, ctx)
     if document.ref_entries and not document.marker_seen:
-        references = _render_references_list(
-            document.ref_entries, link_prefix, image_map, interwiki_map
-        )
+        references = _render_references_list(document.ref_entries, ctx)
         if html:
             html = f"{html}\n<h2>References</h2>\n{references}"
         else:
@@ -236,19 +351,34 @@ def render_wikitext_html(
     return html
 
 
-def _prepare_document(text: str) -> _PreparedDocument:
-    """Extract highlighted code blocks and references into opaque tokens.
+def render_table_of_contents(wikitext: str) -> str:
+    """Alias of :func:`table_of_contents` kept for descriptive call sites."""
+    return table_of_contents(wikitext)
 
-    Code is extracted first so ``<ref>`` text inside a highlighted block is never
-    collected as a citation. Reference collection then scans the whole expanded
-    document, which is why references transcluded from templates are included.
+
+def _prepare_document(text: str) -> _PreparedDocument:
+    """Extract verbatim elements and references into opaque tokens.
+
+    Verbatim elements are extracted first so ``<ref>``, link or emphasis text
+    inside ``<nowiki>``, ``<pre>``, ``<code>``, ``<syntaxhighlight>`` and
+    ``<source>`` is never interpreted. Reference collection then scans the whole
+    expanded document, which is why references transcluded from templates are
+    included.
     """
-    code_blocks: list[str] = []
-    text = _extract_code_blocks(text, code_blocks)
+    (
+        text,
+        code_blocks,
+        pre_blocks,
+        nowiki_texts,
+        code_tags,
+    ) = _extract_verbatim(text)
     text, entries, token_numbers, marker_seen = _collect_references(text)
     return _PreparedDocument(
         text=text,
         code_blocks=tuple(code_blocks),
+        pre_blocks=tuple(pre_blocks),
+        nowiki_texts=tuple(nowiki_texts),
+        code_tags=tuple(code_tags),
         ref_entries=tuple(entries),
         token_numbers=tuple(token_numbers),
         marker_seen=marker_seen,
@@ -268,6 +398,42 @@ def _token_index(text: str, prefix: str) -> int | None:
         return None
 
 
+def _standalone_block_html(stripped: str, document: _PreparedDocument) -> str | None:
+    """Return pre-rendered HTML when the line is a block-level verbatim token."""
+    code_index = _token_index(stripped, "CODE")
+    if code_index is not None and 0 <= code_index < len(document.code_blocks):
+        return document.code_blocks[code_index]
+    pre_index = _token_index(stripped, "PRE")
+    if pre_index is not None and 0 <= pre_index < len(document.pre_blocks):
+        return document.pre_blocks[pre_index]
+    return None
+
+
+def _is_horizontal_rule(stripped: str) -> bool:
+    """Return whether a line is a MediaWiki ``----`` horizontal rule."""
+    return len(stripped) >= 4 and set(stripped) == {"-"}
+
+
+def _collect_gallery(lines: list[str], index: int, stripped: str) -> tuple[list[str], int] | None:
+    """Return the gallery body and the index after its closing line, or ``None``.
+
+    ``None`` means the line is not a gallery start, or an opening tag has no
+    matching ``</gallery>`` line; in both cases the caller keeps the line as
+    ordinary paragraph text.
+    """
+    if not stripped.startswith("<"):
+        return None
+    tag = _start_tag_at(stripped, 0)
+    if tag is None or tag[0] != "gallery":
+        return None
+    if tag[2]:
+        return [], index
+    for cursor in range(index, len(lines)):
+        if lines[cursor].strip().casefold() == "</gallery>":
+            return lines[index:cursor], cursor + 1
+    return None
+
+
 def _start_tag_at(text: str, index: int) -> tuple[str, str, bool, int] | None:
     """Return ``(name, attributes, self_closing, end)`` for a start tag.
 
@@ -283,14 +449,14 @@ def _start_tag_at(text: str, index: int) -> tuple[str, str, bool, int] | None:
         cursor += 1
     name = text[index + 1 : cursor].casefold()
     attributes_start = cursor
-    quote: str | None = None
+    quote_char: str | None = None
     while cursor < len(text):
         char = text[cursor]
-        if quote is not None:
-            if char == quote:
-                quote = None
+        if quote_char is not None:
+            if char == quote_char:
+                quote_char = None
         elif char in {'"', "'"}:
-            quote = char
+            quote_char = char
         elif char == ">":
             break
         cursor += 1
@@ -328,8 +494,18 @@ def _tag_attribute(attributes: str, key: str) -> str | None:
     return None
 
 
-def _extract_code_blocks(text: str, blocks: list[str]) -> str:
-    """Replace ``syntaxhighlight``/``source`` elements with rendered-code tokens."""
+def _extract_verbatim(
+    text: str,
+) -> tuple[str, list[str], list[str], list[str], list[str]]:
+    """Replace verbatim elements and ``br``/``hr`` tags with opaque tokens.
+
+    Returns the rewritten text plus the rendered ``code`` blocks,
+    ``pre`` blocks, escaped ``nowiki`` text and inline ``code`` tags.
+    """
+    code_blocks: list[str] = []
+    pre_blocks: list[str] = []
+    nowiki_texts: list[str] = []
+    code_tags: list[str] = []
     output: list[str] = []
     index = 0
     while index < len(text):
@@ -337,10 +513,40 @@ def _extract_code_blocks(text: str, blocks: list[str]) -> str:
             tag = _start_tag_at(text, index)
             if tag is not None:
                 name, attributes, self_closing, end = tag
+                if name in {"br", "hr"}:
+                    output.append("\x00BR\x00" if name == "br" else "\x00HR\x00")
+                    index = end
+                    continue
+                if name in _VERBATIM_TAGS:
+                    if self_closing:
+                        content = ""
+                        next_index = end
+                    else:
+                        closing = _find_closing_tag(text, end, name)
+                        if closing is None:
+                            output.append(escape(text[index:end]))
+                            index = end
+                            continue
+                        content = text[end : closing[0]]
+                        next_index = closing[1]
+                    if name == "nowiki":
+                        token = len(nowiki_texts)
+                        nowiki_texts.append(escape(content))
+                        output.append(f"\x00NOWIKI{token}\x00")
+                    elif name == "pre":
+                        token = len(pre_blocks)
+                        pre_blocks.append(f"<pre>{escape(content)}</pre>")
+                        output.append(f"\x00PRE{token}\x00")
+                    else:
+                        token = len(code_tags)
+                        code_tags.append(f"<code>{escape(content)}</code>")
+                        output.append(f"\x00CODETAG{token}\x00")
+                    index = next_index
+                    continue
                 if name in _SYNTAX_HIGHLIGHT_TAGS:
                     if self_closing:
-                        token = len(blocks)
-                        blocks.append(_render_code_block("", attributes))
+                        token = len(code_blocks)
+                        code_blocks.append(_render_code_block("", attributes))
                         output.append(f"\x00CODE{token}\x00")
                         index = end
                         continue
@@ -349,14 +555,14 @@ def _extract_code_blocks(text: str, blocks: list[str]) -> str:
                         output.append(text[index:end])
                         index = end
                         continue
-                    token = len(blocks)
-                    blocks.append(_render_code_block(text[end : closing[0]], attributes))
+                    token = len(code_blocks)
+                    code_blocks.append(_render_code_block(text[end : closing[0]], attributes))
                     output.append(f"\x00CODE{token}\x00")
                     index = closing[1]
                     continue
         output.append(text[index])
         index += 1
-    return "".join(output)
+    return "".join(output), code_blocks, pre_blocks, nowiki_texts, code_tags
 
 
 def _render_code_block(code: str, attributes: str) -> str:
@@ -455,58 +661,115 @@ def _render_reference_sup(number: int) -> str:
 
 def _render_references_list(
     entries: tuple[str, ...] | list[str],
-    link_prefix: str,
-    image_map: Mapping[str, str],
-    interwiki_map: Mapping[str, str],
+    ctx: _RenderContext,
 ) -> str:
     """Render the numbered references list shown at a ``references`` marker."""
     items: list[str] = []
     for number, content in enumerate(entries, start=1):
-        rendered = _render_inline(content, link_prefix, image_map, interwiki_map) if content else ""
+        rendered = _render_inline(content, ctx) if content else ""
         items.append(
             f'<li id="cite_note-{number}"><span class="reference-text">{rendered}</span></li>'
         )
     return f'<ol class="references">{"".join(items)}</ol>'
 
 
-def _substitute_tokens(
-    html: str,
-    document: _PreparedDocument,
-    link_prefix: str,
-    image_map: Mapping[str, str],
-    interwiki_map: Mapping[str, str],
-) -> str:
-    """Replace reference, references-marker and code tokens with rendered HTML."""
+def _substitute_tokens(html: str, document: _PreparedDocument, ctx: _RenderContext) -> str:
+    """Replace reference, verbatim, rule and references-marker tokens with HTML."""
 
     def replace(match: re.Match[str]) -> str:
-        if match.group(1) is not None:
-            number = document.token_numbers[int(match.group(1))]
-            return _render_reference_sup(number)
-        if match.group(2) is not None:
-            return document.code_blocks[int(match.group(2))]
-        return _render_references_list(document.ref_entries, link_prefix, image_map, interwiki_map)
+        name = match.group(1)
+        raw_index = match.group(2)
+        if name == "REF" and raw_index:
+            return _render_reference_sup(document.token_numbers[int(raw_index)])
+        if name == "CODE" and raw_index:
+            return document.code_blocks[int(raw_index)]
+        if name == "PRE" and raw_index:
+            return document.pre_blocks[int(raw_index)]
+        if name == "NOWIKI" and raw_index:
+            return document.nowiki_texts[int(raw_index)]
+        if name == "CODETAG" and raw_index:
+            return document.code_tags[int(raw_index)]
+        if name == "BR" and not raw_index:
+            return "<br>"
+        if name == "HR" and not raw_index:
+            return "<hr>"
+        if name == "REFLIST" and not raw_index:
+            return _render_references_list(document.ref_entries, ctx)
+        return match.group(0)
 
     return _TOKEN_RE.sub(replace, html)
 
 
-def _render_table(
-    lines: list[str],
-    link_prefix: str,
-    image_map: Mapping[str, str],
-    interwiki_map: Mapping[str, str],
-) -> str:
-    """Render a minimal ``{| ... |}`` table, including nested tables.
+def _heading_plan(text: str) -> list[_Heading]:
+    """Return every real heading with a unique slug, skipping table contents."""
+    headings: list[_Heading] = []
+    used: set[str] = set()
+    table_depth = 0
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if stripped.startswith("{|"):
+            table_depth += 1
+            continue
+        if stripped.startswith("|}"):
+            table_depth = max(0, table_depth - 1)
+            continue
+        if table_depth:
+            continue
+        parsed = parse_heading(line)
+        if parsed is None:
+            continue
+        level, heading_text = parsed
+        slug = _unique_heading_slug(slugify_heading(heading_text), used)
+        used.add(slug)
+        headings.append(_Heading(level=level, text=heading_text, slug=slug))
+    return headings
+
+
+def _unique_heading_slug(base: str, used: set[str]) -> str:
+    """Return ``base`` or the first free ``base_N`` suffix not in ``used``."""
+    slug = base
+    suffix = 2
+    while slug in used:
+        slug = f"{base}_{suffix}"
+        suffix += 1
+    return slug
+
+
+def _render_toc(headings: list[_Heading]) -> str:
+    """Render a flat ``div.toc`` block linking to every heading anchor."""
+    if not headings:
+        return ""
+    items = "".join(
+        f'<li><a href="#{escape(heading.slug)}">'
+        f"{escape(_heading_visible_text(heading.text))}</a></li>"
+        for heading in headings
+    )
+    return f'<div class="toc"><ul>{items}</ul></div>'
+
+
+def _heading_visible_text(text: str) -> str:
+    """Return heading source with link markup and emphasis reduced to text."""
+    value = _HEADING_LINK_RE.sub(
+        lambda match: match.group(2) if match.group(2) else match.group(1),
+        text,
+    )
+    value = value.replace("'''", "").replace("''", "")
+    return _TOKEN_IN_TEXT_RE.sub("", value)
+
+
+def _render_table(lines: list[str], ctx: _RenderContext) -> str:
+    """Render a ``{| ... |}`` table, including nested tables.
 
     Supports ``|-`` rows, ``!`` header and ``|`` data cells split by ``!!``/``||``,
-    ``|+`` captions, ``class``/``id`` attributes, and nested ``{| ... |}`` blocks
-    inside the current cell.
+    ``|+`` captions, nested ``{| ... |}`` blocks inside the current cell, and the
+    ``class``/``id``/``style``/``colspan``/``rowspan``/``scope`` attributes. Every
+    attribute value is escaped; unknown attributes are ignored.
     """
-    rows: list[list[tuple[str, str | None, str]]] = []
+    rows: list[list[tuple[str, dict[str, str], str]]] = []
     caption: str | None = None
-    table_class: str | None = None
-    table_id: str | None = None
+    table_attributes: dict[str, str] = {}
     nested_tables: list[str] = []
-    current: list[tuple[str, str | None, str]] | None = None
+    current: list[tuple[str, dict[str, str], str]] | None = None
     index = 0
     while index < len(lines):
         stripped = lines[index].strip()
@@ -514,7 +777,7 @@ def _render_table(
         index += 1
         if stripped.startswith("{|"):
             if position == 0:
-                table_class, table_id = _table_attributes(stripped[2:])
+                table_attributes = _parse_attributes(stripped[2:], _TABLE_ATTRIBUTES)
                 continue
             block: list[str] = []
             depth = 0
@@ -533,11 +796,11 @@ def _render_table(
                 current = []
                 rows.append(current)
             if not current:
-                current.append(("td", None, ""))
-            kind, cell_class, text = current[-1]
+                current.append(("td", {}, ""))
+            kind, attributes, text = current[-1]
             token = f"\x00TABLE{len(nested_tables)}\x00"
-            current[-1] = (kind, cell_class, f"{text} {token}".strip())
-            nested_tables.append(_render_table(block, link_prefix, image_map, interwiki_map))
+            current[-1] = (kind, attributes, f"{text} {token}".strip())
+            nested_tables.append(_render_table(block, ctx))
             continue
         if not stripped or stripped.startswith("|}"):
             continue
@@ -561,94 +824,75 @@ def _render_table(
             current.extend(_split_cell(part, "td") for part in stripped[1:].split("||"))
             continue
         if current:
-            kind, cell_class, text = current[-1]
-            current[-1] = (kind, cell_class, f"{text} {stripped}".strip())
+            kind, attributes, text = current[-1]
+            current[-1] = (kind, attributes, f"{text} {stripped}".strip())
 
-    attributes = []
-    if table_class:
-        attributes.append(f'class="{escape(table_class)}"')
-    if table_id:
-        attributes.append(f'id="{escape(table_id)}"')
-    opening = f"<table {' '.join(attributes)}>" if attributes else "<table>"
+    opening = f"<table{_attribute_html(table_attributes)}>"
     parts = [opening]
     if caption:
-        parts.append(
-            f"<caption>{_render_inline(caption, link_prefix, image_map, interwiki_map)}</caption>"
-        )
+        parts.append(f"<caption>{_render_inline(caption, ctx)}</caption>")
     for row in rows:
         if not row:
             continue
         parts.append("<tr>")
-        for kind, cell_class, text in row:
-            rendered = _render_inline(text, link_prefix, image_map, interwiki_map)
+        for kind, attributes, text in row:
+            rendered = _render_inline(text, ctx)
             for nested_index, nested_html in enumerate(nested_tables):
                 rendered = rendered.replace(f"\x00TABLE{nested_index}\x00", nested_html)
-            attribute = f' class="{escape(cell_class)}"' if cell_class else ""
-            parts.append(f"<{kind}{attribute}>{rendered}</{kind}>")
+            parts.append(f"<{kind}{_attribute_html(attributes)}>{rendered}</{kind}>")
         parts.append("</tr>")
     parts.append("</table>")
     return "".join(parts)
 
 
-def _table_attributes(fragment: str) -> tuple[str | None, str | None]:
-    """Return ``(class, id)`` from a table attribute fragment."""
-    return _class_attribute(fragment), _id_attribute(fragment)
+def _parse_attributes(fragment: str, keys: tuple[str, ...]) -> dict[str, str]:
+    """Return the whitelisted, validated attributes present in ``fragment``."""
+    attributes: dict[str, str] = {}
+    for key in keys:
+        value = _tag_attribute(fragment, key)
+        if value is None or not value:
+            continue
+        if key in {"rowspan", "colspan"}:
+            if not value.isdigit() or int(value) <= 0:
+                continue
+        if key == "scope" and value.casefold() not in _SCOPES:
+            continue
+        attributes[key] = value
+    return attributes
 
 
-def _id_attribute(fragment: str) -> str | None:
-    """Return the value of an ``id="..."`` fragment, if present."""
-    match = re.search(r"\bid\s*=\s*[\"']([^\"']*)[\"']", fragment, re.IGNORECASE)
-    return match.group(1) if match is not None else None
+def _attribute_html(attributes: dict[str, str]) -> str:
+    """Render whitelisted attributes in contract order with escaped values."""
+    if not attributes:
+        return ""
+    ordered = [key for key in _CELL_ATTRIBUTES if key in attributes]
+    return " " + " ".join(f'{key}="{escape(attributes[key])}"' for key in ordered)
 
 
-def _class_attribute(fragment: str) -> str | None:
-    """Return the escaped-ready value of a ``class="..."`` fragment, if present."""
-    match = re.search(r"class\s*=\s*[\"']([^\"']*)[\"']", fragment, re.IGNORECASE)
-    return match.group(1) if match is not None else None
-
-
-def _split_cell(part: str, kind: str) -> tuple[str, str | None, str]:
+def _split_cell(part: str, kind: str) -> tuple[str, dict[str, str], str]:
     """Split ``class="x" | content`` cell attributes from the cell text."""
     left, separator, right = part.partition("|")
-    if separator and "=" in left and len(left) < 200:
-        return kind, _class_attribute(left), right.strip()
-    return kind, None, part.strip()
+    if separator and "=" in left and len(left) < 300:
+        return kind, _parse_attributes(left, _CELL_ATTRIBUTES), right.strip()
+    return kind, {}, part.strip()
 
 
-def _render_definitions(
-    lines: list[tuple[str, str]],
-    link_prefix: str,
-    image_map: Mapping[str, str],
-    interwiki_map: Mapping[str, str],
-) -> str:
+def _render_definitions(lines: list[tuple[str, str]], ctx: _RenderContext) -> str:
     """Render consecutive ``;``/``:`` lines as a definition list."""
     parts = ["<dl>"]
     for mark, text in lines:
         if mark == ";":
             term, separator, definition = text.partition(":")
-            parts.append(
-                f"<dt>{_render_inline(term.strip(), link_prefix, image_map, interwiki_map)}</dt>"
-            )
+            parts.append(f"<dt>{_render_inline(term.strip(), ctx)}</dt>")
             if separator:
-                parts.append(
-                    "<dd>"
-                    f"{_render_inline(definition.strip(), link_prefix, image_map, interwiki_map)}"
-                    "</dd>"
-                )
+                parts.append(f"<dd>{_render_inline(definition.strip(), ctx)}</dd>")
         else:
-            parts.append(
-                f"<dd>{_render_inline(text.strip(), link_prefix, image_map, interwiki_map)}</dd>"
-            )
+            parts.append(f"<dd>{_render_inline(text.strip(), ctx)}</dd>")
     parts.append("</dl>")
     return "".join(parts)
 
 
-def _render_list(
-    lines: list[tuple[str, str]],
-    link_prefix: str,
-    image_map: Mapping[str, str],
-    interwiki_map: Mapping[str, str],
-) -> str:
+def _render_list(lines: list[tuple[str, str]], ctx: _RenderContext) -> str:
     """Render consecutive list lines into nested ``ul``/``ol`` blocks."""
     roots: list[_ListBlock] = []
     stack: list[tuple[int, _ListBlock]] = []
@@ -666,9 +910,7 @@ def _render_list(
             block = _attach_list(roots, stack, kind)
         stack.append((depth, block))
         block.items.append(_ListItem(text))
-    return "".join(
-        _render_list_block(block, link_prefix, image_map, interwiki_map) for block in roots
-    )
+    return "".join(_render_list_block(block, ctx) for block in roots)
 
 
 def _attach_list(
@@ -683,28 +925,90 @@ def _attach_list(
     return block
 
 
-def _render_list_block(
-    block: _ListBlock,
-    link_prefix: str,
-    image_map: Mapping[str, str],
-    interwiki_map: Mapping[str, str],
-) -> str:
+def _render_list_block(block: _ListBlock, ctx: _RenderContext) -> str:
     """Render one list block and its nested children."""
     items = "".join(
-        f"<li>{_render_inline(item.text, link_prefix, image_map, interwiki_map)}"
-        f"{_render_list_block(item.children, link_prefix, image_map, interwiki_map) if item.children else ''}</li>"
+        f"<li>{_render_inline(item.text, ctx)}"
+        f"{_render_list_block(item.children, ctx) if item.children else ''}</li>"
         for item in block.items
     )
     return f"<{block.kind}>{items}</{block.kind}>"
 
 
-def _render_inline(
-    text: str,
-    link_prefix: str,
-    image_map: Mapping[str, str],
-    interwiki_map: Mapping[str, str],
-) -> str:
-    """Render inline internal/external links and emphasis, escaping other text."""
+def _render_gallery(lines: list[str], ctx: _RenderContext) -> str:
+    """Render a ``<gallery>`` body as a simple ``ul.gallery`` image list.
+
+    Each non-empty line is ``name`` or ``name|caption``. A name present in the
+    caller's image map becomes an ``img`` plus an optional
+    ``span.gallery-caption``; an unmapped entry stays escaped plain text.
+    """
+    items: list[str] = []
+    for raw in lines:
+        entry = raw.strip()
+        if not entry:
+            continue
+        parts = entry.split("|")
+        name = parts[0].strip()
+        caption = "|".join(parts[1:]).strip()
+        url = ctx.image_map.get(name)
+        if url is None:
+            url = ctx.image_map.get(_file_lookup_name(name))
+        if url is None:
+            items.append(f"<li>{escape(entry)}</li>")
+            continue
+        alt = caption or _file_lookup_name(name)
+        image = f'<img src="{escape(url)}" alt="{escape(alt)}">'
+        if caption:
+            items.append(
+                f'<li>{image}<span class="gallery-caption">'
+                f"{_render_inline(caption, ctx)}</span></li>"
+            )
+        else:
+            items.append(f"<li>{image}</li>")
+    return f'<ul class="gallery">{"".join(items)}</ul>'
+
+
+def _file_lookup_name(name: str) -> str:
+    """Return a gallery/file name without a ``File:`` or ``Image:`` prefix."""
+    prefix, separator, remainder = name.partition(":")
+    if separator:
+        file_name = (namespace_name(6) or "File").replace("_", " ").casefold()
+        if prefix.strip().replace("_", " ").casefold() in {file_name, "image"}:
+            return remainder.strip()
+    return name.strip()
+
+
+def _render_inline(text: str, ctx: _RenderContext) -> str:
+    """Render inline tags, links and emphasis, escaping all other text.
+
+    ``<sup>``/``<sub>`` content is rendered recursively, so links and emphasis
+    inside them work; every other raw HTML tag stays escaped text.
+    """
+    parts: list[str] = []
+    cursor = 0
+    search = 0
+    while search < len(text):
+        start = text.find("<", search)
+        if start < 0:
+            break
+        tag = _start_tag_at(text, start)
+        if tag is not None:
+            name, _attributes, self_closing, end = tag
+            if name in _WIKI_TEXT_TAG and not self_closing:
+                closing = _find_closing_tag(text, end, name)
+                if closing is not None:
+                    parts.append(_render_inline_plain(text[cursor:start], ctx))
+                    parts.append(f"<{name}>{_render_inline(text[end : closing[0]], ctx)}</{name}>")
+                    cursor = closing[1]
+                    search = cursor
+                    continue
+        search = start + 1
+    parts.append(_render_inline_plain(text[cursor:], ctx))
+    return "".join(parts)
+
+
+def _render_inline_plain(text: str, ctx: _RenderContext) -> str:
+    """Render links and emphasis in a text segment without nested HTML tags."""
     parts: list[str] = []
     cursor = 0
     for match in _INLINE_LINK_RE.finditer(text):
@@ -712,43 +1016,60 @@ def _render_inline(
         if match.group("url") is not None:
             parts.append(_render_external_link(match))
         else:
-            parts.append(_render_link(match, link_prefix, image_map, interwiki_map))
+            parts.append(_render_link(match, ctx))
         cursor = match.end()
     parts.append(_render_emphasis(text[cursor:]))
     return "".join(parts)
 
 
 def _render_image(image_url: str, filename: str, caption: str | None) -> str:
-    """Render a mapped file as an image, with optional thumbnail sizing."""
-    thumbnail, width, caption_text = _file_parameters(caption)
-    alt = caption_text or filename
-    width_attribute = f' width="{width}"' if width else ""
-    image = f'<img src="{escape(image_url)}" alt="{escape(alt)}"{width_attribute}>'
-    if thumbnail:
+    """Render a mapped file as an image with the supported MediaWiki options."""
+    options = _file_parameters(caption)
+    alt = options.caption or filename
+    classes: list[str] = []
+    if options.alignment:
+        classes.append(f"mw-align-{options.alignment}")
+    if options.upright:
+        classes.append("mw-upright")
+    class_attribute = f' class="{" ".join(classes)}"' if classes else ""
+    width_attribute = f' width="{options.width}"' if options.width else ""
+    height_attribute = f' height="{options.height}"' if options.height else ""
+    image = (
+        f'<img src="{escape(image_url)}" alt="{escape(alt)}"{class_attribute}'
+        f"{width_attribute}{height_attribute}>"
+    )
+    if options.figure:
         figcaption = (
-            f"<figcaption>{_render_emphasis(caption_text)}</figcaption>" if caption_text else ""
+            f"<figcaption>{_render_emphasis(options.caption)}</figcaption>"
+            if options.caption
+            else ""
         )
         return f"<figure>{image}{figcaption}</figure>"
     return image
 
 
-def _file_parameters(caption: str | None) -> tuple[bool, str | None, str | None]:
-    """Return ``(thumbnail, width, caption_text)`` from file-link parameters."""
+def _file_parameters(caption: str | None) -> _ImageOptions:
+    """Return normalized image options from file-link parameters.
+
+    ``thumb``/``thumbnail``, ``frame`` and ``frameless`` wrap the image in a
+    ``figure``. ``frame`` ignores explicit sizes, matching MediaWiki. ``upright``
+    only marks the image with ``mw-upright`` because the renderer does not know
+    the file's intrinsic dimensions. ``left``/``right``/``center``/``none`` add a
+    ``mw-align-*`` class. ``NNpx`` sets a width and ``NNxNNpx`` sets a width
+    and/or height. The last unrecognized parameter is the caption.
+    """
     if not caption:
-        return False, None, None
+        return _ImageOptions(
+            figure=False, width=None, height=None, alignment=None, upright=False, caption=None
+        )
     thumbnail = False
+    frame = False
+    frameless = False
+    upright = False
+    alignment: str | None = None
     width: str | None = None
+    height: str | None = None
     caption_text: str | None = None
-    options = {
-        "frame",
-        "frameless",
-        "border",
-        "left",
-        "right",
-        "center",
-        "none",
-        "upright",
-    }
     for part in caption.split("|"):
         value = part.strip()
         if not value:
@@ -756,13 +1077,38 @@ def _file_parameters(caption: str | None) -> tuple[bool, str | None, str | None]
         lowered = value.casefold()
         if lowered in {"thumb", "thumbnail"}:
             thumbnail = True
-        elif re.fullmatch(r"\d+px", lowered):
-            width = lowered[:-2]
-        elif lowered in options or re.fullmatch(r"upright=\d+", lowered):
+        elif lowered == "frame":
+            frame = True
+        elif lowered == "frameless":
+            frameless = True
+        elif lowered == "border":
             continue
+        elif lowered in _ALIGNMENTS:
+            alignment = lowered
+        elif lowered == "upright" or _UPRIGHT_RE.fullmatch(lowered):
+            upright = True
+        elif _SIZE_RE.fullmatch(lowered):
+            match = _SIZE_RE.fullmatch(lowered)
+            assert match is not None  # the branch condition proved it
+            width = match.group(1)
+            height = match.group(2)
+            if width is None and height is None:  # pragma: no cover - regex excludes it
+                continue
+        elif _PLAIN_WIDTH_RE.fullmatch(lowered):
+            width = lowered[:-2]
         else:
             caption_text = value
-    return thumbnail, width, caption_text
+    if frame:
+        width = None
+        height = None
+    return _ImageOptions(
+        figure=thumbnail or frame or frameless,
+        width=width,
+        height=height,
+        alignment=alignment,
+        upright=upright,
+        caption=caption_text,
+    )
 
 
 def render_wiki_link(
@@ -772,13 +1118,16 @@ def render_wiki_link(
     link_prefix: str = "/wiki/",
     image_map: Mapping[str, str] | None = None,
     interwiki_map: Mapping[str, str] | None = None,
+    existing_titles: Set[str] | None = None,
 ) -> str:
     """Render one wiki link (``[[Target|caption]]``) to HTML.
 
     A target whose prefix (compared case-insensitively) appears in
     ``interwiki_map`` becomes an external link. The map value is an absolute URL
     template containing ``$1``; the target is URL-quoted into that placeholder. An
-    unknown prefix keeps the ordinary internal-link behaviour.
+    unknown prefix keeps the ordinary internal-link behaviour. When
+    ``existing_titles`` is supplied, an internal link absent from the set gets
+    ``class="new"``.
     """
     images = image_map or {}
     interwikis = interwiki_map or {}
@@ -819,23 +1168,22 @@ def render_wiki_link(
     label = (caption if caption is not None else target).strip() or target or raw_target
     if not target:
         return _render_emphasis(label)
+    class_attribute = ""
+    if existing_titles is not None and title_key(target) not in existing_titles:
+        class_attribute = ' class="new"'
     href = f"{link_prefix}{quote(target.replace(' ', '_'), safe='')}"
-    return f'<a href="{escape(href)}">{_render_emphasis(label)}</a>'
+    return f'<a{class_attribute} href="{escape(href)}">{_render_emphasis(label)}</a>'
 
 
-def _render_link(
-    match: re.Match[str],
-    link_prefix: str,
-    image_map: Mapping[str, str],
-    interwiki_map: Mapping[str, str],
-) -> str:
+def _render_link(match: re.Match[str], ctx: _RenderContext) -> str:
     """Render one internal or interwiki link from a regex match."""
     return render_wiki_link(
         match.group("target"),
         match.group("label"),
-        link_prefix=link_prefix,
-        image_map=image_map,
-        interwiki_map=interwiki_map,
+        link_prefix=ctx.link_prefix,
+        image_map=ctx.image_map,
+        interwiki_map=ctx.interwiki_map,
+        existing_titles=ctx.existing_titles,
     )
 
 

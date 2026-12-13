@@ -44,6 +44,7 @@ from apps.core.titles import normalize_title
 from apps.core.services.moves import move_page
 from apps.core.exceptions import PageNotFound, RevisionNotFound
 from apps.core.services.interwiki import interwiki_render_map
+from apps.core.services.links import existing_render_titles
 from apps.core.services.pages import create_page, delete_page, edit_page, restore_page
 from apps.core.services.parser import (
     parse_wikitext,
@@ -759,7 +760,11 @@ class MediaWikiActionView(APIView):
             html = (
                 render_markdown_text(expanded)
                 if main_slot.content_model == ContentModel.MARKDOWN
-                else render_wikitext(expanded, interwiki_map=interwiki_render_map())
+                else render_wikitext(
+                    expanded,
+                    interwiki_map=interwiki_render_map(),
+                    existing_titles=existing_render_titles(expanded),
+                )
             )
             html = str(
                 apply_filters(
