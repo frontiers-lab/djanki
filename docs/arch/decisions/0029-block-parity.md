@@ -108,7 +108,7 @@ existing `emit_operation` after-events are unchanged.
 ## Deferred
 
 Full partial blocks — restricting named actions, pages or namespaces rather than only
-sitewide reads/writes/email/talk — remain deferred (Wave 3 candidate, ADR 0032). The
+sitewide reads/writes/email/talk — remain deferred (Wave 3 candidate, ADR 0035). The
 current flags intentionally do not model per-page or per-action restrictions beyond the
 own-talk exception.
 
