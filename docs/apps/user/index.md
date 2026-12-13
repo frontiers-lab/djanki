@@ -73,6 +73,38 @@ login, at the next rights change and by the command — no per-request query.
 `GROUP_METADATA` labels and describes every seeded group. `*`, `user` and
 `autoconfirmed` are implicit and cannot be assigned through the service.
 
+## Renaming accounts
+
+`apps.user.services.rename.rename_user` is the Renameuser equivalent (ADR 0042).
+It requires `user.change_user_rights` (bureaucrat or superuser), runs atomically and
+renames the `WikiUser` row in place without changing its primary key, credentials,
+groups, blocks or sessions. The new name goes through
+`accounts.validate_username`, the same trimmed/length/case-insensitive uniqueness
+rules that registration uses, and must differ from the current name.
+
+The service rewrites the denormalized display names that identify the account as
+actor or target: `Revision.author_name`/`patrolled_by_name`,
+`OperationLog.actor_name` and user-target `target_title`,
+`Block.blocked_by_name`/`unblocked_by_name`,
+`GroupGrant.granted_by_name`/`revoked_by_name`,
+`PageProtection.set_by_name`, `ProtectionLog.changed_by_name`,
+`ParagraphLock.holder_name`, `MergeProposal.proposer_name`,
+`MergeProposalItem.decided_name`, `ChangeTag.defined_by_name`,
+`RevisionTag.applied_by_name` and the private `AuthEvent.username` label. Foreign
+keys need no change. Page content, edit summaries and other free-text history are
+never rewritten.
+
+With `move_pages=True`, `User:<old>` and `User talk:<old>` are moved to the new name
+through `move_page` without a redirect. Missing pages are skipped; deleted,
+redirect, occupied-target and not-movable pages are reported in
+`RenameResult.skipped_pages` while the account rename still succeeds. Every rename
+writes a `user.renamed` operation-log row with the old/new names and page summary.
+
+| Function | Behaviour |
+| --- | --- |
+| `rename_user` | Atomic rename with shared username validation and snapshot updates |
+| `RenameResult` | Renamed user, old/new names, moved and skipped page titles |
+
 ## Autoconfirmed promotion
 
 `apps.user.services.autoconfirm.maybe_autoconfirm(user)` promotes an account when both
@@ -141,6 +173,7 @@ deduplication.
 | `GET /user/<name>` / `/user/<name>/talk` | Redirect to the `User:`/`User talk:` page |
 | `GET/POST /user/<name>/email` | Wiki-mediated email (`user.send_email`) |
 | `GET/POST /special/user-rights/` | Load an account and change groups (`user.change_user_rights`) |
+| `GET/POST /special/rename-user/` | Rename an account and optionally move its user pages (`user.change_user_rights`) |
 | `GET /special/group-rights/` | Group × permission matrix |
 | `GET/POST /special/block/` | Place a block (`user.block_user`) with email/talk/hide options |
 | `GET/POST /special/unblock/` | Lift blocks by target or `#123` block id (`user.unblock_user`) |
@@ -152,6 +185,7 @@ deduplication.
 | --- | --- |
 | GET | `/api/v1/users/{id}/` |
 | GET/POST | `/api/v1/users/{id}/rights/` |
+| POST | `/api/v1/users/{id}/rename` |
 | GET/PATCH | `/api/v1/users/me/preferences/` |
 | GET | `/api/v1/users/{id}/contributions/` |
 | GET | `/api/v1/groups/` |
@@ -352,7 +386,8 @@ uv run pytest apps/user/tests -q
 ```
 
 Tests cover group seeding/idempotency, block/unblock, expiry, self-block rejection,
-permissions, preference validation, grant/revoke/expiry/sync, autoconfirmed
+permissions, preference validation, grant/revoke/expiry/sync, account renaming
+(permission, validation, snapshots, pages and REST/web parity), autoconfirmed
 promotion, `no-create` registration, the email flows, and protection-expiry notices
 (soon/expired windows, recipient gating, dedupe, cascades, disabled mail and failed
 delivery). Watchlist notifications are covered in the section above.

@@ -67,6 +67,14 @@ class InvalidUserRights(DomainError):
     default_message = "Invalid user-rights change"
 
 
+class InvalidUserRename(DomainError):
+    """An account rename request is invalid or not permitted."""
+
+    code = "invalid_user_rename"
+    http_status = 400
+    default_message = "Invalid account rename"
+
+
 class EmailUnavailable(DomainError):
     """Email is disabled or no usable address/backend is configured."""
 

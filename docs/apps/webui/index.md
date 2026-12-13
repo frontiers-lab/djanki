@@ -72,6 +72,7 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/user/{name}/email` | `users.email_user_view` | Wiki-mediated email (`user.send_email`) |
 | `/user/{name}` / `/user/{name}/talk` | `users.user_page_view` / `user_talk_view` | Redirect to the `User:`/`User talk:` page |
 | `/special/user-rights/` | `special_users.user_rights_view` | Load an account and change groups |
+| `/special/rename-user/` | `special_users.rename_user_view` | Rename an account (`user.change_user_rights`), optionally moving its `User:`/`User talk:` pages and showing moved/skipped pages (ADR 0042) |
 | `/special/group-rights/` | `special_users.group_rights_view` | Group × permission matrix |
 | `/special/block/` / `/special/unblock/` | `special_users.block_view` / `unblock_view` | Place or lift a block; options include no-email, own-talk, hide-user and partial action/page/namespace restrictions, and unblock accepts `#123` |
 | `/special/tags/` | `tags.tags_view` | List the change-tag registry with usage, define/update tags, and activate/deactivate without deleting history; `/wiki/Special:Tags` redirects here |
@@ -121,6 +122,10 @@ suppressed pages follow the same read-permission rules as the REST API.
   and unblock pages render restriction badges (`action: …`, `page: …`,
   `namespace: …`) alongside the existing flags. `hide_user` cannot be combined with
   restrictions. See [ADR 0035](../../arch/decisions/0035-partial-blocks.md).
+- `/special/rename-user/` shows the resolved account, validates through the shared
+  account service and renders a post-save summary. It is gated by
+  `user.change_user_rights` and listed in the Special:SpecialPages Tools section;
+  the move-pages checkbox forwards to the atomic rename service (ADR 0042).
 - Recent changes interleaves `Revision` rows with the operation-log rows for
   delete/restore, block/unblock, rights, upload, move and patrol. It understands
   `days`, `limit`, `namespace`, `user`, `tag`, `hideminor`, `hidebots`,

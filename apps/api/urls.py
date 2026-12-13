@@ -57,6 +57,7 @@ from apps.api.views import (
     TokenRotateView,
     UserBlockView,
     UserBlocksView,
+    UserRenameView,
     UserUnblockView,
 )
 from apps.search.views import SearchView
@@ -231,5 +232,10 @@ urlpatterns = [
         "users/<int:user_id>/blocks/",
         UserBlocksView.as_view(),
         name="api-user-blocks",
+    ),
+    path(
+        "users/<int:user_id>/rename",
+        UserRenameView.as_view(),
+        name="api-user-rename",
     ),
 ]

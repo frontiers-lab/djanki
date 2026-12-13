@@ -69,6 +69,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | GET | `/api/v1/users/{id}/blocks/` | Block history |
 | GET | `/api/v1/users/{id}/` | Public profile: groups, edit count, registration, block state |
 | GET/POST | `/api/v1/users/{id}/rights/` | Read groups/grants/permissions; add/remove groups with `add`, `remove`, `reason`, `expires_at` |
+| POST | `/api/v1/users/{id}/rename` | Rename an account (`username`, optional `reason`/`move_pages`); requires `user.change_user_rights` (ADR 0042) |
 | GET/PATCH | `/api/v1/users/me/preferences/` | Read or patch the caller's preferences |
 | GET | `/api/v1/users/{id}/contributions/` | Paginated contributions (`namespace`, `before`, `limit`) |
 | GET | `/api/v1/groups/` | Group metadata and permissions |
@@ -97,7 +98,13 @@ deleted-content review right (`core.delete_page` or `core.suppress_page`); `ip` 
 `ip_range` targets are hidden without `user.block_user`.
 
 The user-rights POST is audited as `user.rights_changed` and refuses self-changes and
-removing the last bureaucrat. Preferences cover language, timezone, signature, email
+removing the last bureaucrat. `POST /api/v1/users/{id}/rename` uses the same shared
+service as `/special/rename-user/`: it requires `user.change_user_rights`, validates
+the new name with the registration rules, rewrites denormalized display names,
+optionally moves `User:`/`User talk:` pages, records `user.renamed`, and returns
+`id`, `old_username`, `new_username`, `moved_pages` and `skipped_pages`. Invalid or
+taken names are `400 invalid_user_rename`; a caller without the right is `403
+permission_denied`. Preferences cover language, timezone, signature, email
 opt-ins, watchlist defaults and recent-changes defaults; `rc_last_visit` is read-only.
 The contributions endpoint hides suppressed revisions without `core.suppress_page`,
 limits rows to pages visible to the caller and prefetches each row's tag relation so

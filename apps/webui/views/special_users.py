@@ -15,7 +15,13 @@ from django.utils.translation import gettext
 from apps.interface.services.messages import ui as _
 
 from apps.core.permissions import can, can_view_hidden_block
-from apps.user.exceptions import BlockNotFound, InvalidBlock, InvalidUserRights
+from apps.user.exceptions import (
+    BlockNotFound,
+    InvalidBlock,
+    InvalidUserRename,
+    InvalidUserRights,
+    UserNotFound,
+)
 from apps.user.models import Block, GroupGrant, WikiUser
 from apps.user.services.blocks import (
     block_ip,
@@ -24,13 +30,14 @@ from apps.user.services.blocks import (
     unblock_ip,
     unblock_user,
 )
+from apps.user.services.rename import rename_user
 from apps.user.services.rights import (
     GROUP_METADATA,
     assignable_group_options,
     change_user_groups,
     user_rights_state,
 )
-from apps.webui.forms import BlockForm, UnblockForm, UserRightsForm
+from apps.webui.forms import BlockForm, RenameUserForm, UnblockForm, UserRightsForm
 
 
 def _forbidden(message: str) -> HttpResponse:
@@ -121,6 +128,55 @@ def user_rights_view(request: HttpRequest) -> HttpResponse:
             "state": state,
             "grants": grants,
             "group_options": group_options,
+        },
+    )
+
+
+def rename_user_view(request: HttpRequest) -> HttpResponse:
+    """Rename an account, optionally moving its user and user-talk pages.
+
+    The page shows the resolved account before saving, reports service validation
+    errors on the form, and renders a summary after a successful rename.
+    """
+    if not can(request.user, "change_user_rights"):
+        return _forbidden(_("You may not change user rights."))
+
+    form = RenameUserForm(request.POST or None)
+    target = None
+    result = None
+    requested = (request.POST.get("user") or request.GET.get("user") or "").strip()
+    if requested:
+        target = WikiUser.objects.filter(username__iexact=requested).first()
+
+    if request.method == "POST" and form.is_valid():
+        requested = form.cleaned_data["user"].strip()
+        target = WikiUser.objects.filter(username__iexact=requested).first()
+        if target is None:
+            form.add_error("user", _("No account by that name."))
+        else:
+            try:
+                result = rename_user(
+                    user=target,
+                    new_username=form.cleaned_data["new_username"],
+                    performer=request.user,
+                    reason=form.cleaned_data["reason"],
+                    move_pages=form.cleaned_data["move_pages"],
+                )
+            except (InvalidUserRename, UserNotFound) as exc:
+                form.add_error(None, exc.message)
+            else:
+                target = result.user
+                messages.success(request, _("The account was renamed."))
+                form = RenameUserForm()
+
+    return render(
+        request,
+        "webui/special/rename_user.html",
+        {
+            "form": form,
+            "target": target,
+            "result": result,
+            "username": requested,
         },
     )
 

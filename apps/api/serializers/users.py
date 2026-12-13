@@ -196,3 +196,15 @@ class UnblockUserSerializer(serializers.Serializer):
     """Input for unblocking a user."""
 
     reason = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class RenameUserSerializer(serializers.Serializer):
+    """Input for renaming an account (ADR 0042).
+
+    Username rules (empty, length and uniqueness) are enforced by the shared
+    account service so REST, the browser form and registration agree.
+    """
+
+    username = serializers.CharField(max_length=150, allow_blank=False)
+    reason = serializers.CharField(required=False, allow_blank=True, default="")
+    move_pages = serializers.BooleanField(required=False, default=True)

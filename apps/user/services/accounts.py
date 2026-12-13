@@ -28,6 +28,32 @@ browser and API accept the same minimum even when no email address is confirmed.
 MAX_USERNAME_LENGTH = 150
 
 
+def validate_username(username: str, *, exclude_user: WikiUser | None = None) -> str:
+    """Return a trimmed username after the shared account-name rules.
+
+    Registration and renaming share these rules: the name must be non-empty, no
+    longer than ``MAX_USERNAME_LENGTH``, and unique case-insensitively. ``exclude_user``
+    lets a rename ignore the account being renamed when checking uniqueness.
+
+    Raises:
+        InvalidRegistration: If the name is empty, too long or already taken. Callers
+            with a more specific error type translate the message.
+    """
+    clean_username = username.strip()
+    if not clean_username:
+        raise InvalidRegistration("Choose a username.")
+    if len(clean_username) > MAX_USERNAME_LENGTH:
+        raise InvalidRegistration("That username is too long.")
+    if is_username_blacklisted(clean_username):
+        raise UsernameBlacklisted("That username is not allowed on this wiki.")
+    duplicates = WikiUser.objects.filter(username__iexact=clean_username)
+    if exclude_user is not None and exclude_user.pk is not None:
+        duplicates = duplicates.exclude(pk=exclude_user.pk)
+    if duplicates.exists():
+        raise InvalidRegistration("That username is already taken.")
+    return clean_username
+
+
 @transaction.atomic
 def register_user(
     *, username: str, password: str, email: str = "", ip: str | None = None
@@ -40,19 +66,11 @@ def register_user(
     registration is closed, the username is taken, the address carries a
     ``no-create`` block, or the password is shorter than ``MIN_PASSWORD_LENGTH``.
     """
-    clean_username = username.strip()
     if not SiteConfig.get_solo().open_registration:
         raise InvalidRegistration("Registration is closed on this wiki.")
     if ip and Block.blocks_account_creation_for_ip(ip):
         raise InvalidRegistration("Account creation is blocked for this address.")
-    if not clean_username:
-        raise InvalidRegistration("Choose a username.")
-    if len(clean_username) > MAX_USERNAME_LENGTH:
-        raise InvalidRegistration("That username is too long.")
-    if is_username_blacklisted(clean_username):
-        raise UsernameBlacklisted("That username is not allowed on this wiki.")
-    if WikiUser.objects.filter(username__iexact=clean_username).exists():
-        raise InvalidRegistration("That username is already taken.")
+    clean_username = validate_username(username)
     if len(password) < MIN_PASSWORD_LENGTH:
         raise InvalidRegistration(
             f"Use at least {MIN_PASSWORD_LENGTH} characters for the password."

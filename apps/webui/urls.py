@@ -52,6 +52,7 @@ from apps.webui.views.tags import tags_view
 from apps.webui.views.special_users import (
     block_view,
     group_rights_view,
+    rename_user_view,
     unblock_view,
     user_rights_view,
 )
@@ -102,6 +103,7 @@ urlpatterns = [
     ),
     path("special/tags/", tags_view, name="wiki-special-tags"),
     path("special/user-rights/", user_rights_view, name="wiki-special-user-rights"),
+    path("special/rename-user/", rename_user_view, name="wiki-special-rename-user"),
     path("special/group-rights/", group_rights_view, name="wiki-special-group-rights"),
     path("special/block/", block_view, name="wiki-special-block"),
     path("special/unblock/", unblock_view, name="wiki-special-unblock"),

@@ -631,6 +631,33 @@ class UserRightsForm(forms.Form):
         return expires
 
 
+class RenameUserForm(forms.Form):
+    """Rename one account and optionally move its user and user-talk pages."""
+
+    user = forms.CharField(
+        label=_("Current username"),
+        max_length=150,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+    )
+    new_username = forms.CharField(
+        label=_("New username"),
+        max_length=150,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+    )
+    reason = forms.CharField(
+        label=_("Reason"),
+        required=False,
+        max_length=500,
+        widget=forms.TextInput(attrs={"class": "input"}),
+    )
+    move_pages = forms.BooleanField(
+        label=_("Move the User: and User talk: pages"),
+        required=False,
+        initial=True,
+        help_text=_("Leaves no redirect at the old user-page titles."),
+    )
+
+
 def _block_action_choices() -> list[tuple[str, str]]:
     """Return the partial-block action whitelist with display labels."""
     return [
