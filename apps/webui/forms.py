@@ -762,6 +762,61 @@ class ChangePasswordForm(forms.Form):
         return cleaned
 
 
+class TOTPCodeForm(forms.Form):
+    """Collect a six-digit authenticator code or a recovery code.
+
+    The labels stay plain English rather than ``ui_lazy`` strings so this change
+    does not require regenerating the interface-message registry in the same
+    commit. The coordinator can translate them when the registry is next rebuilt.
+    """
+
+    code = forms.CharField(
+        label="Authentication code",
+        max_length=32,
+        strip=True,
+        widget=forms.TextInput(
+            attrs={
+                "class": "input",
+                "autocomplete": "one-time-code",
+                "inputmode": "text",
+                "autocapitalize": "characters",
+                "spellcheck": "false",
+            }
+        ),
+    )
+
+
+class TOTPPasswordCodeForm(forms.Form):
+    """Require the current password and a code before changing the factor."""
+
+    password = forms.CharField(
+        label="Current password",
+        strip=False,
+        widget=forms.PasswordInput(attrs={"class": "input", "autocomplete": "current-password"}),
+    )
+    code = forms.CharField(
+        label="Authentication or recovery code",
+        max_length=32,
+        strip=True,
+        widget=forms.TextInput(
+            attrs={
+                "class": "input",
+                "autocomplete": "one-time-code",
+                "autocapitalize": "characters",
+                "spellcheck": "false",
+            }
+        ),
+    )
+
+
+class TOTPDisableForm(TOTPPasswordCodeForm):
+    """Confirm disabling two-factor authentication."""
+
+
+class TOTPRegenerateForm(TOTPPasswordCodeForm):
+    """Confirm replacing every recovery code."""
+
+
 class PasswordResetRequestForm(CaptchaFormMixin, forms.Form):
     """Ask for a reset link by username or address."""
 

@@ -12,6 +12,7 @@ from apps.user.models import (
     GroupGrant,
     UserPreferences,
     UserSession,
+    UserTOTP,
     WikiUser,
 )
 from apps.user.services.accounts import soft_delete_user
@@ -149,6 +150,16 @@ class UserSessionAdmin(ReadOnlyAdmin):
     list_filter = ("revoked_at",)
     search_fields = ("user__username", "device", "ip_address")
     exclude = ("session_key",)
+
+
+@admin.register(UserTOTP)
+class UserTOTPAdmin(ReadOnlyAdmin):
+    """Read-only second-factor status; the secret and code digests stay hidden."""
+
+    list_display = ("user", "confirmed_at", "recovery_codes_remaining", "last_used_step")
+    list_filter = ("confirmed_at",)
+    search_fields = ("user__username",)
+    exclude = ("secret", "recovery_code_hashes")
 
 
 @admin.register(ApiToken)

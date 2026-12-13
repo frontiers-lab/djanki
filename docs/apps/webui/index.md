@@ -62,10 +62,10 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | Route | View | Purpose |
 | --- | --- | --- |
 | `/` | `navigation.home_view` | Redirects to the main page named by `Djanki:Mainpage` (or legacy `MediaWiki:Mainpage`; default `Main Page`) |
-| `/login/` | `accounts.login_view` | Sign-in form with "Keep me signed in"; starts a tracked session and honours a safe `next` |
+| `/login/` | `accounts.login_view` | Sign-in form with "Keep me signed in"; starts a tracked session and honours a safe `next`. An account with a confirmed TOTP factor first gets a CSRF-protected code form, and no session row exists until the code passes |
 | `/logout/` | `accounts.logout_view` | POST-only sign-out; revokes the current session row |
 | `/register/` | `accounts.register_view` | Self-service account creation, gated by `SiteConfig.open_registration` and `no-create` blocks |
-| `/preferences/` | `users.preferences_view` | Profile, recent-changes, watchlist, email, password, sessions and tokens sections |
+| `/preferences/` | `users.preferences_view` | Profile, recent-changes, watchlist, email, password, security, sessions and tokens sections |
 | `/password-reset/` | `users.password_reset_request_view` | Request a reset link (always reports success) |
 | `/password-reset/{uidb64}/{token}/` | `users.password_reset_confirm_view` | Set a new password from a reset link |
 | `/confirm-email/{token}` | `users.confirm_email_view` | Confirm a pending email address |
@@ -330,6 +330,20 @@ given source page through active `LinkBinding` projections.
 - Sign-in offers the default browser-session tier and the remembered 30-day/90-day
   tier. `SessionSecurityMiddleware` enforces both, adopts pre-deploy sessions, and the
   login form rotates the session key as part of Django's normal `login()` flow.
+- Two-factor sign-in is a second step on `/login/` (ADR 0064). After a correct
+  password for an enrolled account, the view stores a five-minute pending record in
+  the session and renders `TOTPCodeForm`; `login()` is not called until a TOTP or
+  one-time recovery code matches. Five wrong codes or `?restart=1` abandon the
+  pending step, and wrong codes count toward the existing identifier failure limit.
+  The first form keeps its generic password error, so a wrong password cannot be
+  distinguished from an unknown account.
+- `/preferences/?section=security` manages the factor. "Set up" shows the base32
+  secret and `otpauth://` provisioning URI plus a confirm form; confirmation shows
+  ten plaintext recovery codes exactly once. The enabled state shows how many codes
+  remain, offers CSRF-protected disable (password + TOTP or recovery code) and
+  regenerate (password + current TOTP code). Every response carrying the secret or
+  recovery codes uses `Cache-Control: no-store`; no secret is stored in the session,
+  a message or an auth event.
 
 ## Presentation
 

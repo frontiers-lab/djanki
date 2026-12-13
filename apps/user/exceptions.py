@@ -75,6 +75,46 @@ class InvalidUserRename(DomainError):
     default_message = "Invalid account rename"
 
 
+class TOTPNotStarted(DomainError):
+    """No second-factor enrollment exists for the account."""
+
+    code = "totp_not_started"
+    http_status = 400
+    default_message = "Start setting up two-factor authentication first"
+
+
+class TOTPAlreadyEnabled(DomainError):
+    """The account already has a confirmed second factor."""
+
+    code = "totp_already_enabled"
+    http_status = 400
+    default_message = "Two-factor authentication is already enabled"
+
+
+class TOTPNotEnabled(DomainError):
+    """The account has no confirmed second factor to change or remove."""
+
+    code = "totp_not_enabled"
+    http_status = 400
+    default_message = "Two-factor authentication is not enabled"
+
+
+class InvalidTOTPCode(DomainError):
+    """A submitted authenticator or recovery code was rejected."""
+
+    code = "invalid_totp_code"
+    http_status = 400
+    default_message = "That authentication code is not correct"
+
+
+class InvalidTOTPPassword(DomainError):
+    """Password re-entry for a second-factor change was wrong."""
+
+    code = "invalid_totp_password"
+    http_status = 400
+    default_message = "That is not your current password"
+
+
 class EmailUnavailable(DomainError):
     """Email is disabled or no usable address/backend is configured."""
 
