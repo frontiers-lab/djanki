@@ -45,6 +45,7 @@ See [API app](../apps/api/index.md) for request/response details.
 | POST | `/api/v1/revisions/{lookup}/patrol` |
 | POST | `/api/v1/blocks/` |
 | POST | `/api/v1/blocks/lift` |
+| POST | `/api/v1/blocks/{id}/lift/` |
 | GET | `/api/v1/blocks/ip/?ip=...` |
 | GET | `/api/v1/revisions/{revid-or-slug}/diff/?against=...` |
 | GET | `/api/v1/pages/{id}/paragraphs/?revid=...` |

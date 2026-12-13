@@ -285,9 +285,10 @@ measurement; they are not commitments to the current release:
 Small, unscheduled follow-ups. They are documented in the app docs/ADRs and do not
 block the feature-complete status above:
 
-- Partial blocks, talk-page block exceptions beyond `allowusertalk`, and block
-  hide-user refinements (noemail, allowusertalk, hideuser and block-ID lift are
-  implemented or in flight; see ADR 0029).
+- Partial blocks (page/namespace/action restriction model); `noemail`,
+  `allowusertalk`, block-ID lift and block-log/listing `hideuser` are implemented
+  (ADR 0029). Full oversight-style removal of hidden usernames from revision
+  history remains deferred.
 - Run `manage.py sync_user_rights` from cron if expiring group grants must stop
   granting exactly at their expiry rather than at the next login/rights change.
 - Change tags are implemented (ADR 0026); remaining work is log-row interleaving,

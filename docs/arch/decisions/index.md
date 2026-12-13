@@ -35,6 +35,7 @@ Each ADR follows the same structure: status, context, decision, consequences, re
 - [0026: Revision change tags](0026-change-tags.md)
 - [0027: Scribunto libraries and tracking categories](0027-scribunto-libraries-and-tracking-categories.md)
 - [0028: Bot passwords, protection log and expiry notifications](0028-bot-passwords-protection-log-and-notifications.md)
+- [0029: Block parity flags, talk-page exception and hidden users](0029-block-parity.md)
 - [0030: Typed hook completion and plugin-host hardening](0030-typed-hook-completion.md)
 - [0031: Rollback](0031-rollback.md)
 - [0032: Dedicated operation-log pages](0032-dedicated-log-pages.md)
