@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from django.db.models import Count
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.pagination import PageNumberPagination
@@ -18,13 +17,13 @@ from apps.api.serializers.tags import (
 from apps.core.exceptions import UnknownTag
 from apps.core.models.tag import ChangeTag, RevisionTag
 from apps.core.permissions import can_review_suppressed, require
-from apps.core.selectors import visible_pages
+from apps.core.selectors import public_tag_usage_count, visible_pages
 from apps.core.services.tags import define_change_tag, set_change_tag_active
 
 
 def _annotated_tag(tag: ChangeTag) -> ChangeTag:
     """Return ``tag`` reloaded with the usage count annotation for serialization."""
-    return ChangeTag.objects.annotate(usage_count=Count("revisions")).get(pk=tag.pk)
+    return ChangeTag.objects.annotate(usage_count=public_tag_usage_count()).get(pk=tag.pk)
 
 
 def _active_param(raw: str | None) -> bool | None:
@@ -52,7 +51,7 @@ class TagListCreateView(APIView):
     def get(self, request):
         """Return a paginated tag registry with application counts."""
         require(request.user, "read")
-        queryset = ChangeTag.objects.annotate(usage_count=Count("revisions")).order_by("name")
+        queryset = ChangeTag.objects.annotate(usage_count=public_tag_usage_count()).order_by("name")
         name = (request.query_params.get("name") or "").strip()
         if name:
             queryset = queryset.filter(name__icontains=name)

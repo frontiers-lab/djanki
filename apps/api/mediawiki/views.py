@@ -3,7 +3,7 @@
 import ipaddress
 
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.urls import reverse
 from django.utils.html import escape
 from rest_framework import serializers
@@ -26,6 +26,7 @@ from apps.core.permissions import (
     require,
 )
 from apps.core.selectors import (
+    public_tag_usage_count,
     revision_tags_prefetch,
     title_binding_history,
     visible_pages,
@@ -883,7 +884,7 @@ class MediaWikiActionView(APIView):
         the query so pagination stays at one row query plus one count query.
         """
         names = self._tag_filter_values(request, values["tgtag"])
-        queryset = ChangeTag.objects.annotate(usage_count=Count("revisions"))
+        queryset = ChangeTag.objects.annotate(usage_count=public_tag_usage_count())
         if names:
             queryset = queryset.filter(name__in=names)
         offset = values["tgcontinue"]

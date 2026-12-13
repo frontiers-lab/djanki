@@ -4,13 +4,31 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db.models import Prefetch, Q, QuerySet
+from django.db.models import Count, Prefetch, Q, QuerySet
 
 from apps.core.exceptions import PageNotFound
 from apps.core.models.page import Page
 from apps.core.models.tag import RevisionTag
 from apps.core.models.title_binding import TitleBinding
 from apps.core.permissions import can, can_review_suppressed
+
+
+def public_tag_usage_count() -> Count:
+    """Return a ``Count`` over publicly visible revision tag applications.
+
+    Tag usage counts are exposed to ordinary readers, so deleted pages/revisions and
+    suppressed revisions must not inflate them: the count is the size of the same
+    public application set that ``TagRevisionsView`` shows to an unprivileged caller.
+    """
+    return Count(
+        "revisions",
+        filter=Q(
+            revisions__revision__deleted=False,
+            revisions__revision__suppressed=False,
+            revisions__revision__page__is_deleted=False,
+            revisions__revision__page__is_suppressed=False,
+        ),
+    )
 
 
 def active_primary_bindings_prefetch(lookup: str = "title_bindings") -> Prefetch:

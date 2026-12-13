@@ -5,7 +5,7 @@ from django.contrib.auth.models import Group
 from rest_framework.test import APIClient
 
 from apps.core.models.tag import ChangeTag
-from apps.core.services.pages import create_page, delete_page
+from apps.core.services.pages import create_page, delete_page, suppress_revision
 from apps.core.services.tags import (
     apply_revision_tags,
     define_change_tag,
@@ -55,6 +55,33 @@ def test_tag_list_exposes_fields_and_filters(api_client, user):
     invalid = api_client.get("/api/v1/tags/", {"active": "maybe"})
     assert invalid.status_code == 400
     assert invalid.data["error"]["code"] == "validation_error"
+
+
+def test_tag_usage_count_excludes_deleted_and_suppressed(api_client, user):
+    """Public usage counts never include hidden revisions or deleted pages."""
+    visible = create_page(
+        title="Tag Count Visible", main_content="x", author=user, tags=["rollback"]
+    ).value
+    suppressed = create_page(
+        title="Tag Count Suppressed", main_content="x", author=user, tags=["rollback"]
+    ).value
+    deleted = create_page(
+        title="Tag Count Deleted", main_content="x", author=user, tags=["rollback"]
+    ).value
+    assert suppressed.current_revision_id is not None
+    suppress_revision(revision_id=suppressed.current_revision_id, author=user)
+    assert deleted.current_revision_id is not None
+    delete_page(
+        page_id=deleted.pk,
+        author=user,
+        base_revid=deleted.current_revision_id,
+    )
+
+    response = api_client.get("/api/v1/tags/", {"name": "rollback"})
+    assert response.status_code == 200
+    row = next(row for row in response.data["results"] if row["name"] == "rollback")
+    assert row["usage_count"] == 1
+    assert visible.current_revision_id
 
 
 def test_tag_list_paginates_and_counts_usage(api_client, user):

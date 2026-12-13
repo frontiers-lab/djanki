@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.http import HttpRequest, HttpResponse, HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -14,6 +14,7 @@ from django.urls import reverse
 from apps.core.models.tag import ChangeTag
 from apps.core.exceptions import ContentValidationError, PermissionDenied, UnknownTag
 from apps.core.permissions import can
+from apps.core.selectors import public_tag_usage_count
 from apps.core.services.tags import define_change_tag, set_change_tag_active
 from apps.interface.services.messages import ui as _
 from apps.webui.forms_tags import TagActivationForm, TagDefinitionForm
@@ -43,7 +44,7 @@ def _tag_queryset(query: str, active: str):
     ``usage_count`` is annotated rather than counted per row, so the listing stays
     at one query regardless of how many tags or applications exist.
     """
-    queryset = ChangeTag.objects.annotate(usage_count=Count("revisions"))
+    queryset = ChangeTag.objects.annotate(usage_count=public_tag_usage_count())
     text = query.strip()
     if text:
         queryset = queryset.filter(
