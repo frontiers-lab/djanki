@@ -144,6 +144,27 @@ def test_maniptags_rejects_unknown_tag_and_requires_permission(api_client, user)
     assert denied.data["error"]["code"] == "permission_denied"
 
 
+def test_maniptags_is_atomic_when_removal_fails(api_client, user):
+    """Add and remove run in one transaction: an unknown removal adds nothing."""
+    page = create_page(title="MW Manip Atomic", main_content="body", author=user).value
+    revision = page.current_revision
+    assert revision is not None
+
+    response = api_client.post(
+        "/api.php",
+        {
+            "action": "maniptags",
+            "revid": revision.pk,
+            "addtags": "mw-replace",
+            "removetags": "nope",
+        },
+        format="json",
+    )
+    assert response.status_code == 400
+    assert response.data["error"]["code"] == "unknown_tag"
+    assert not RevisionTag.objects.filter(revision=revision, tag__name="mw-replace").exists()
+
+
 def test_lifecycle_and_upload_actions_accept_tags(api_client, user, settings, tmp_path):
     """Delete, undelete, protect and upload record tags on the operation log."""
     settings.MEDIA_ROOT = tmp_path

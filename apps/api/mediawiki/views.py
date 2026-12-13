@@ -2,6 +2,7 @@
 
 import ipaddress
 
+from django.db import transaction
 from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils.html import escape
@@ -1583,10 +1584,11 @@ class MediaWikiActionView(APIView):
         require(request.user, "read", revision.page)
         add = parse_tag_names(f"{values['tags']},{values['addtags']}")
         remove = parse_tag_names(values["removetags"])
-        if add:
-            apply_revision_tags(revision, add, request.user)
-        if remove:
-            remove_revision_tags(revision, remove, request.user)
+        with transaction.atomic():
+            if add:
+                apply_revision_tags(revision, add, request.user)
+            if remove:
+                remove_revision_tags(revision, remove, request.user)
         revision.refresh_from_db()
         return Response(
             {
