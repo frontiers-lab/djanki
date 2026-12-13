@@ -1,10 +1,11 @@
-"""Syndication feed for recent changes."""
+"""Syndication feeds for recent changes (RSS and Atom)."""
 
 from __future__ import annotations
 
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.syndication.views import Feed
 from django.urls import reverse
+from django.utils.feedgenerator import Atom1Feed, Rss201rev2Feed
 
 from apps.core.namespaces import namespace_name
 from apps.special.services.recent_changes import (
@@ -15,8 +16,8 @@ from apps.special.services.recent_changes import (
 )
 
 
-class RecentChangesFeed(Feed):
-    """RSS feed of the newest revisions and log events visible to an anonymous reader."""
+class _RecentChangesFeedBase(Feed):
+    """Shared item rendering for the RSS and Atom recent-changes feeds."""
 
     title = "Djanki recent changes"
     link = "/recent-changes/"
@@ -52,3 +53,21 @@ class RecentChangesFeed(Feed):
     def item_pubdate(self, item: RecentChangeRow):
         """Return the row timestamp."""
         return item.timestamp
+
+
+class RecentChangesFeed(_RecentChangesFeedBase):
+    """RSS 2.0 feed; ``?format=atom`` serves the same items as Atom."""
+
+    feed_type = Rss201rev2Feed
+
+    def __call__(self, request, *args, **kwargs):
+        """Serve the Atom variant when ``format=atom`` is requested."""
+        if request.GET.get("format") == "atom":
+            return RecentChangesAtomFeed()(request, *args, **kwargs)
+        return super().__call__(request, *args, **kwargs)
+
+
+class RecentChangesAtomFeed(_RecentChangesFeedBase):
+    """Atom 1.0 feed of the newest visible recent changes."""
+
+    feed_type = Atom1Feed

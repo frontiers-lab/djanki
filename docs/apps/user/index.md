@@ -44,6 +44,16 @@ ignored; invalid languages, timezones and out-of-range values raise
 on save, so `LocaleMiddleware` and `UserTimezoneMiddleware` read the session instead
 of issuing a query per request.
 
+`RecentChangesBookmark` stores a named recent-changes filter for one user:
+`query` (the allow-listed URL-encoded filter string), an optional
+`highlight_field` / `highlight_pattern` / `highlight_css_class` rule, and a unique
+`(user, name)` constraint. `apps.user.services.preferences` owns the CRUD
+(`list_recent_changes_bookmarks`, `get_recent_changes_bookmark`,
+`save_recent_changes_bookmark`, `delete_recent_changes_bookmark`) and validates the
+query allow-list and CSS class with `InvalidPreferences`. Bookmarks are owner-scoped
+and are not part of the typed `UserPreferences` row; see
+[ADR 0067](../../arch/decisions/0067-recent-changes-filters-and-bookmarks.md).
+
 ## User rights and grants
 
 `GroupGrant` is append-only grant history:

@@ -19,9 +19,10 @@ import ipaddress
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, time
 from typing import Mapping
 
+from django.conf import settings
 from django.db.models import (
     Exists,
     ExpressionWrapper,
@@ -34,11 +35,14 @@ from django.db.models import (
     Value,
 )
 from django.db.models.functions import Coalesce
+from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
 
 from apps.core.constants import SlotRole
 from apps.core.models.page import Page
 from apps.core.models.revision import Revision
 from apps.core.models.slot import RevisionSlot
+from apps.core.models.title_binding import TitleBinding
 from apps.core.namespaces import FILE as FILE_NAMESPACE
 from apps.core.namespaces import USER as USER_NAMESPACE
 from apps.core.namespaces import namespace_name
@@ -49,6 +53,7 @@ from apps.core.selectors import (
     visible_pages,
 )
 from apps.core.services.tags import revision_tag_names
+from apps.core.titles import NormalizedTitle
 from apps.special.models import OperationLog
 from apps.special.services.operations import (
     EVENT_LOG_TYPES,
@@ -87,6 +92,73 @@ GROUPED_SCAN_LIMIT = 2000
 BLOCK_EVENTS = LOG_TYPE_EVENTS["block"]
 """Block log events; hidden from callers without the block right."""
 
+DEFAULT_MAX_AGE_DAYS = 90
+"""Fallback for ``DJANKI_RC_MAX_AGE_DAYS`` when the setting is absent."""
+
+
+class InvalidRecentChangesFilter(ValueError):
+    """Raised when a recent-changes date or title filter cannot be parsed."""
+
+
+def recent_changes_max_age_days() -> int:
+    """Return the configured upper bound for the ``days`` time window.
+
+    The equivalent of MediaWiki's ``$wgRCMaxAge``: readers cannot ask the browser
+    or API for more history than the site retains, and the value never drops below
+    one day. A malformed setting falls back to :data:`DEFAULT_MAX_AGE_DAYS`.
+    """
+    raw = getattr(settings, "DJANKI_RC_MAX_AGE_DAYS", DEFAULT_MAX_AGE_DAYS)
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_MAX_AGE_DAYS
+    return max(1, value)
+
+
+def parse_recent_changes_timestamp(value: str, *, end_of_day: bool = False) -> datetime | None:
+    """Parse an ISO-8601 timestamp or ``YYYY-MM-DD`` date for a recent-changes filter.
+
+    A blank value returns ``None``. A date-only value uses the start of that day in
+    the active timezone, or its last microsecond when ``end_of_day`` is set, so an
+    inclusive lower or upper bound keeps the whole day. A naive timestamp is
+    interpreted in the active timezone.
+
+    Raises:
+        InvalidRecentChangesFilter: If ``value`` is neither a timestamp nor a date.
+    """
+    text = (value or "").strip()
+    if not text:
+        return None
+    parsed = parse_datetime(text)
+    if parsed is None:
+        day = parse_date(text)
+        if day is None:
+            raise InvalidRecentChangesFilter("Use an ISO-8601 timestamp or a YYYY-MM-DD date.")
+        parsed = datetime.combine(day, time.max if end_of_day else time.min)
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+    return parsed
+
+
+def _subpage_prefix(normalized: NormalizedTitle) -> str:
+    """Return the normalized title prefix that identifies subpages of ``normalized``.
+
+    MediaWiki subpages are slash-delimited, so ``Doc`` matches ``Doc/Child`` and
+    ``Doc/Child/Grand`` but never ``Docu`` or ``Doc`` itself. Trailing slashes in the
+    input collapse into one boundary.
+    """
+    return f"{normalized.key.rstrip('/')}/"
+
+
+def _subpage_bindings(normalized: NormalizedTitle) -> QuerySet[TitleBinding]:
+    """Return active primary title bindings whose title is a subpage of ``normalized``."""
+    return TitleBinding.objects.filter(
+        namespace=normalized.namespace,
+        normalized_title__startswith=_subpage_prefix(normalized),
+        is_primary=True,
+        released_at__isnull=True,
+    )
+
 
 @dataclass(frozen=True)
 class RecentChangesFilters:
@@ -97,10 +169,14 @@ class RecentChangesFilters:
     ``hide_logged_in``, ``hide_myself``) apply to both. ``hide_log`` removes log
     rows, ``log_type`` narrows them to one dedicated log, and the tag tuples map to
     change tags on revisions and to the operation-log ``details["tags"]`` snapshot
-    on log rows.
+    on log rows. ``until`` is the inclusive upper bound paired with ``since``;
+    ``subpage_of`` restricts both sources to active subpages of one title, and
+    ``hide_categorization`` drops revisions whose main slot is unchanged (the
+    property/category-only approximation described in ADR 0067).
     """
 
     since: datetime | None = None
+    until: datetime | None = None
     namespaces: tuple[int, ...] = ()
     user: str = ""
     required_tags: tuple[str, ...] = ()
@@ -113,6 +189,8 @@ class RecentChangesFilters:
     hide_myself: bool = False
     hide_patrolled: bool = False
     hide_log: bool = False
+    hide_categorization: bool = False
+    subpage_of: NormalizedTitle | None = None
     log_type: str = ""
 
 
@@ -319,6 +397,12 @@ def _revision_queryset(user, filters: RecentChangesFilters) -> QuerySet[Revision
     )
     if filters.since is not None:
         queryset = queryset.filter(created_at__gte=filters.since)
+    if filters.until is not None:
+        queryset = queryset.filter(created_at__lte=filters.until)
+    if filters.subpage_of is not None:
+        queryset = queryset.filter(
+            page_id__in=_subpage_bindings(filters.subpage_of).values("page_id")
+        )
     if not can_review_suppressed(user):
         queryset = queryset.exclude(suppressed=True)
     if filters.namespaces:
@@ -349,6 +433,34 @@ def _revision_queryset(user, filters: RecentChangesFilters) -> QuerySet[Revision
         queryset = queryset.exclude(author=user)
     if filters.hide_patrolled:
         queryset = queryset.filter(patrolled=False)
+    if filters.hide_categorization:
+        # Property and category edits share one immutable ``properties`` slot and
+        # reuse the parent's main ``Content`` row. Comparing main content ids keeps
+        # the count and pagination exact without parsing JSON in the database; see
+        # ADR 0067 for the acknowledged approximation.
+        main_content = Subquery(
+            RevisionSlot.objects.filter(
+                revision=OuterRef("pk"),
+                role=SlotRole.MAIN,
+            ).values(
+                "content_id"
+            )[:1],
+            output_field=IntegerField(),
+        )
+        parent_main_content = Subquery(
+            RevisionSlot.objects.filter(
+                revision_id=OuterRef("parent_revision_id"),
+                role=SlotRole.MAIN,
+            ).values("content_id")[:1],
+            output_field=IntegerField(),
+        )
+        queryset = queryset.annotate(
+            _rc_main_content_id=main_content,
+            _rc_parent_main_content_id=parent_main_content,
+        ).exclude(
+            parent_revision_id__isnull=False,
+            _rc_main_content_id=F("_rc_parent_main_content_id"),
+        )
     return queryset.select_related("page", "author")
 
 
@@ -440,6 +552,17 @@ def _log_queryset(user, filters: RecentChangesFilters) -> QuerySet[OperationLog]
     if log_type is not None and log_type not in LOG_TYPE_EVENTS:
         log_type = None
     queryset = visible_log_operations(user, log_type=log_type, since=filters.since)
+    if filters.until is not None:
+        queryset = queryset.filter(created_at__lte=filters.until)
+    if filters.subpage_of is not None:
+        subpage_page_ids = _subpage_bindings(filters.subpage_of).values("page_id")
+        queryset = queryset.filter(
+            Q(target_type="page", target_id__in=subpage_page_ids)
+            | Q(
+                target_type="revision",
+                target_id__in=Revision.objects.filter(page_id__in=subpage_page_ids).values("pk"),
+            )
+        )
     if not can(user, "block"):
         queryset = queryset.exclude(event__in=BLOCK_EVENTS)
     if filters.namespaces:

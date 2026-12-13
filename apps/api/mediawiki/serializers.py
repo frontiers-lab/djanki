@@ -141,6 +141,8 @@ class MediaWikiActionSerializer(serializers.Serializer):
     rcshow = serializers.CharField(required=False, allow_blank=True, default="")
     rcnamespace = serializers.CharField(required=False, allow_blank=True, default="")
     rcuser = serializers.CharField(required=False, allow_blank=True, default="")
+    rcstart = serializers.CharField(required=False, allow_blank=True, default="")
+    rcend = serializers.CharField(required=False, allow_blank=True, default="")
     wllimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
     aulimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
     aufrom = serializers.CharField(required=False, allow_blank=True, default="")

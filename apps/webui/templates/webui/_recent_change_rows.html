@@ -4,7 +4,7 @@
   page group's preview/disclosure tables, so the two renderings never drift.
 {% endcomment %}
 {% for row in rows %}
-  <tr>
+  <tr{% if row.highlight_class %} class="{{ row.highlight_class }}"{% endif %}>
     <td class="rc-time" data-label="{% ui 'Time' %}">
       {% if row.revision_url %}
         <a href="{{ row.revision_url }}"><time datetime="{{ row.timestamp|date:'c' }}">{{ row.timestamp|date:"Y-m-d H:i" }}</time></a>

@@ -67,9 +67,11 @@ from apps.special.services.operations import DELETE_EVENTS
 from apps.special.services.operations import LOG_TYPE_EVENTS as RECENT_LOG_TYPE_EVENTS
 from apps.special.services.recent_changes import (
     REVISION_KIND,
+    InvalidRecentChangesFilter,
     RecentChangeRow,
     RecentChangesFilters,
     log_rows,
+    parse_recent_changes_timestamp,
     revision_rows,
 )
 from apps.template.services.transclusion import expand_templates
@@ -899,6 +901,8 @@ class MediaWikiActionView(APIView):
                 tag=values["rctag"] or values["tagfilter"],
                 rctype=values["rctype"],
                 log_type=values["rclogtype"],
+                start=values["rcstart"],
+                end=values["rcend"],
             )
             payload["recentchanges"] = rows
             if next_offset is not None:
@@ -1153,6 +1157,7 @@ class MediaWikiActionView(APIView):
             "myself",
             "hidelog",
             "log",
+            "categorization",
         }
     )
 
@@ -1207,13 +1212,18 @@ class MediaWikiActionView(APIView):
         tag: str = "",
         rctype: str = "all",
         log_type: str = "",
+        start: str = "",
+        end: str = "",
     ) -> tuple[list[dict], int | None]:
         """Return newest visible revisions and log rows in the MediaWiki shape.
 
         ``rctype`` selects ``revision``, ``log`` or the default ``all`` interleaved
         stream. ``rclogtype`` narrows log rows to one dedicated log and rejects an
         unknown type. ``rcshow``/``rchide`` accept the standard flags plus change-tag
-        names; ``hidelog``/``log`` in the hidden set removes log rows. A shown tag
+        names; ``hidelog``/``log`` in the hidden set removes log rows, and
+        ``categorization`` hides revisions whose main slot is unchanged.
+        ``rcstart`` is the inclusive newer bound and ``rcend`` the inclusive older
+        bound; either accepts an ISO-8601 timestamp or ``YYYY-MM-DD``. A shown tag
         limits rows to entries carrying one of those tags; a hidden tag drops
         matching rows. ``rctag``/``tagfilter`` is an additional required tag name.
 
@@ -1226,10 +1236,20 @@ class MediaWikiActionView(APIView):
         shown = self._split_flags(show)
         if log_type and log_type not in RECENT_LOG_TYPE_EVENTS:
             raise serializers.ValidationError({"rclogtype": "Unsupported log type."})
+        try:
+            upper_bound = parse_recent_changes_timestamp(start, end_of_day=True)
+        except InvalidRecentChangesFilter as exc:
+            raise serializers.ValidationError({"rcstart": str(exc)}) from exc
+        try:
+            lower_bound = parse_recent_changes_timestamp(end)
+        except InvalidRecentChangesFilter as exc:
+            raise serializers.ValidationError({"rcend": str(exc)}) from exc
         include_revisions = rctype in {"all", "revision"}
         hide_log = ("hidelog" in hidden or "log" in hidden) and "hidelog" not in shown
         include_logs = rctype in {"all", "log"} and not hide_log
         filters = RecentChangesFilters(
+            since=lower_bound,
+            until=upper_bound,
             namespaces=tuple(self._namespace_filter(namespace)),
             user=user,
             required_tags=tuple(parse_tag_names(tag)),
@@ -1241,6 +1261,7 @@ class MediaWikiActionView(APIView):
             hide_logged_in="liu" in hidden,
             hide_myself="myself" in hidden,
             hide_patrolled="patrolled" in hidden,
+            hide_categorization="categorization" in hidden and "categorization" not in shown,
             log_type=log_type,
         )
         offset = max(0, int(offset))

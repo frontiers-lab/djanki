@@ -48,7 +48,12 @@ from apps.core.exceptions import (
 )
 from apps.core.models.revision import Revision
 from apps.core.models.slot import RevisionSlot
-from apps.core.namespaces import CATEGORY, is_known_namespace, namespaces_info
+from apps.core.namespaces import (
+    CATEGORY,
+    is_known_namespace,
+    namespace_name,
+    namespaces_info,
+)
 from apps.core.permissions import can, can_review_suppressed
 from apps.core.selectors import (
     active_primary_bindings_prefetch,
@@ -66,9 +71,13 @@ from apps.core.titles import normalize_title
 from apps.core.services.titles import resolve_title
 from apps.file.services.files import image_render_maps
 from apps.user.models import WikiUser
-from apps.user.exceptions import InvalidWatchExpiry, WatchNotFound
+from apps.user.exceptions import InvalidPreferences, InvalidWatchExpiry, WatchNotFound
 from apps.user.services.preferences import (
+    delete_recent_changes_bookmark,
+    get_recent_changes_bookmark,
+    list_recent_changes_bookmarks,
     recent_changes_defaults,
+    save_recent_changes_bookmark,
     touch_recent_changes_visit,
     watchlist_defaults,
 )
@@ -94,6 +103,7 @@ from apps.search.services.index import (
 from apps.special.services.catalog.logs import LOG_TYPE_ORDER, LOG_TYPES, details_text
 from apps.special.services.operations import LOG_TYPE_EVENTS
 from apps.special.services.recent_changes import (
+    InvalidRecentChangesFilter,
     RecentChangeGroup,
     RecentChangeRow,
     RecentChangesFilters,
@@ -101,6 +111,8 @@ from apps.special.services.recent_changes import (
     RecentChangesPage,
     group_recent_changes,
     merge_recent_changes,
+    parse_recent_changes_timestamp,
+    recent_changes_max_age_days,
 )
 from apps.template.services.transclusion import expand_templates
 from common.hooks import apply_filters
@@ -230,14 +242,14 @@ def revision_view(request, lookup: str) -> HttpResponse:
 
 
 def _int_param(request, name: str, default: int, minimum: int, maximum: int) -> int:
-    """Return a bounded integer query parameter, or ``default``."""
+    """Return a bounded integer query parameter, or the bounded ``default``."""
     raw = request.GET.get(name)
     if raw is None or raw == "":
-        return default
+        return max(minimum, min(default, maximum))
     try:
         value = int(raw)
     except ValueError:
-        return default
+        return max(minimum, min(default, maximum))
     return max(minimum, min(value, maximum))
 
 
@@ -351,6 +363,7 @@ def _revision_row_dict(row: RecentChangeRow, *, can_rollback: bool) -> dict:
     return {
         "kind": row.kind,
         "timestamp": row.timestamp,
+        "namespace": row.namespace,
         "revision_id": revision_id,
         "revision_url": reverse("wiki-revision", kwargs={"lookup": revision_id}),
         "page_url": page_url,
@@ -382,6 +395,7 @@ def _log_row_dict(row: RecentChangeRow) -> dict:
     return {
         "kind": row.kind,
         "timestamp": row.timestamp,
+        "namespace": row.namespace,
         "revision_id": None,
         "revision_url": None,
         "page_url": target_url,
@@ -442,10 +456,17 @@ def _recent_changes_filter_state(request) -> tuple[RecentChangesFilters, dict]:
     """Parse the shared recent-changes filters and filter-bar values.
 
     Both the rendered page and the JSON updates endpoint use this so a live poll
-    applies exactly the visibility and filter rules of the page it augments.
+    applies exactly the visibility and filter rules of the page it augments. The
+    ``days`` window is clamped to ``DJANKI_RC_MAX_AGE_DAYS``; ``from``/``to`` are
+    inclusive ISO-8601 timestamps or dates combined with that window, and
+    ``subpageof`` narrows both sources to slash-delimited subpages of one title.
+
+    Raises:
+        InvalidRecentChangesFilter: If a timestamp or the subpage title is invalid.
     """
     defaults = recent_changes_defaults(request.user)
-    days = _int_param(request, "days", defaults["days"], 1, 3650)
+    max_age_days = recent_changes_max_age_days()
+    days = _int_param(request, "days", defaults["days"], 1, max_age_days)
     limit = _int_param(request, "limit", defaults["limit"], 1, 500)
     namespace_ids = _namespace_ids(request)
     hide_minor = _flag_param(request, "hideminor", defaults["hide_minor"])
@@ -455,18 +476,39 @@ def _recent_changes_filter_state(request) -> tuple[RecentChangesFilters, dict]:
     hide_myself = _flag_param(request, "hidemyself", defaults["hide_myself"])
     hide_patrolled = _flag_param(request, "hidepatrolled", defaults["hide_patrolled"])
     hide_log = _flag_param(request, "hidelog", False)
+    hide_categorization = _flag_param(request, "hidecategorization", False)
     user_filter = (request.GET.get("user") or "").strip()
     tag_filter = (request.GET.get("tag") or "").strip()
     raw_log_type = (request.GET.get("logtype") or "").strip()
     log_type = raw_log_type if raw_log_type in LOG_TYPE_EVENTS else ""
+    from_raw = (request.GET.get("from") or "").strip()
+    to_raw = (request.GET.get("to") or "").strip()
+    subpage_raw = (request.GET.get("subpageof") or "").strip()
+
+    from_timestamp = parse_recent_changes_timestamp(from_raw)
+    to_timestamp = parse_recent_changes_timestamp(to_raw, end_of_day=True)
+    subpage_of = None
+    if subpage_raw:
+        try:
+            subpage_of = normalize_title(subpage_raw)
+        except InvalidTitle as exc:
+            raise InvalidRecentChangesFilter(f"Invalid subpage title: {subpage_raw}") from exc
+
+    since = timezone.now() - timedelta(days=days)
+    if from_timestamp is not None and from_timestamp > since:
+        since = from_timestamp
     since_last = (
         request.GET.get("since") == "last"
         and request.user.is_authenticated
         and defaults["last_visit"] is not None
     )
+    if since_last:
+        last_visit = defaults["last_visit"]
+        since = max(last_visit, from_timestamp) if from_timestamp is not None else last_visit
 
     filters = RecentChangesFilters(
-        since=(defaults["last_visit"] if since_last else timezone.now() - timedelta(days=days)),
+        since=since,
+        until=to_timestamp,
         namespaces=tuple(namespace_ids),
         user=user_filter,
         required_tags=(tag_filter,) if tag_filter else (),
@@ -477,6 +519,8 @@ def _recent_changes_filter_state(request) -> tuple[RecentChangesFilters, dict]:
         hide_myself=hide_myself,
         hide_patrolled=hide_patrolled,
         hide_log=hide_log,
+        hide_categorization=hide_categorization,
+        subpage_of=subpage_of,
         log_type=log_type,
     )
     return filters, {
@@ -490,12 +534,80 @@ def _recent_changes_filter_state(request) -> tuple[RecentChangesFilters, dict]:
         "hide_myself": hide_myself,
         "hide_patrolled": hide_patrolled,
         "hide_log": hide_log,
+        "hide_categorization": hide_categorization,
         "user_filter": user_filter,
         "tag_filter": tag_filter,
         "log_type": log_type,
+        "from": from_raw,
+        "to": to_raw,
+        "subpageof": subpage_raw,
         "since_last": since_last,
         "defaults": defaults,
+        "max_age_days": max_age_days,
     }
+
+
+def _highlight_class(row: dict, rule) -> str:
+    """Return the saved CSS class when ``row`` matches a bookmark's highlight rule.
+
+    A rule combines one field (``title``, ``namespace`` or ``tag``) with a
+    case-insensitive pattern. Title and namespace patterns match anywhere in the
+    value, while a tag pattern must equal a tag name exactly. A blank rule or a
+    missing pattern never highlights, so the rendering path stays inert without a
+    saved bookmark.
+    """
+    if rule is None or not rule.highlight_pattern or not rule.highlight_css_class:
+        return ""
+    pattern = rule.highlight_pattern.casefold()
+    matched = False
+    if rule.highlight_field == "title":
+        matched = pattern in str(row.get("page_title") or "").casefold()
+    elif rule.highlight_field == "namespace":
+        namespace = row.get("namespace")
+        matched = (
+            pattern == str(namespace) or pattern in namespace_name(int(namespace or 0)).casefold()
+        )
+    elif rule.highlight_field == "tag":
+        matched = any(pattern == str(tag).casefold() for tag in row.get("tags") or ())
+    return rule.highlight_css_class if matched else ""
+
+
+def _apply_highlight(rows: list[dict], rule) -> None:
+    """Attach ``highlight_class`` to every rendered row for the active rule."""
+    for row in rows:
+        row["highlight_class"] = _highlight_class(row, rule)
+
+
+def _recent_changes_bookmark_post(request) -> HttpResponse:
+    """Save or delete one named recent-changes filter for the signed-in reader."""
+    if not request.user.is_authenticated:
+        return HttpResponseForbidden("Sign in to save recent-changes filters.")
+    action = (request.POST.get("action") or "").strip()
+    if action == "save_bookmark":
+        try:
+            bookmark = save_recent_changes_bookmark(
+                request.user,
+                name=request.POST.get("name") or "",
+                query=request.POST.get("query") or "",
+                highlight_field=request.POST.get("highlight_field") or "",
+                highlight_pattern=request.POST.get("highlight_pattern") or "",
+                highlight_css_class=request.POST.get("highlight_css_class") or "",
+            )
+        except InvalidPreferences as exc:
+            messages.error(request, str(exc))
+            return HttpResponseRedirect(reverse("wiki-recent-changes"))
+        messages.success(request, f"Saved filter “{bookmark.name}”.")
+        target = f"{reverse('wiki-recent-changes')}?{bookmark.query}"
+        if bookmark.query:
+            target = f"{target}&"
+        return HttpResponseRedirect(f"{target}highlight={bookmark.pk}")
+    if action == "delete_bookmark":
+        raw_id = (request.POST.get("bookmark_id") or "").strip()
+        if not raw_id.isdigit():
+            return HttpResponseBadRequest("A valid saved filter is required.")
+        delete_recent_changes_bookmark(request.user, int(raw_id))
+        return HttpResponseRedirect(reverse("wiki-recent-changes"))
+    return HttpResponseBadRequest("Unknown recent-changes action.")
 
 
 def _group_row_dict(group: RecentChangeGroup, *, can_rollback: bool) -> dict:
@@ -527,9 +639,17 @@ def recent_changes_view(request) -> HttpResponse:
     ``group=page`` paginates over page groups instead of rows and renders each
     group's newest rows behind a no-JavaScript ``details`` disclosure.
     ``live=1`` only marks the client toggle so ``djanki.js`` can start polling;
-    it never changes the server-rendered stream.
+    it never changes the server-rendered stream. A POST saves or deletes one of
+    the signed-in reader's named filter bookmarks.
     """
-    filters, state = _recent_changes_filter_state(request)
+    if request.method == "POST":
+        return _recent_changes_bookmark_post(request)
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET", "POST"])
+    try:
+        filters, state = _recent_changes_filter_state(request)
+    except InvalidRecentChangesFilter as exc:
+        return HttpResponseBadRequest(str(exc))
     group_by_page = request.GET.get("group") == "page"
     live_enabled = _flag_param(request, "live", False)
     can_rollback = can(request.user, "rollback")
@@ -569,6 +689,21 @@ def recent_changes_view(request) -> HttpResponse:
     if request.user.is_authenticated:
         touch_recent_changes_visit(request.user)
 
+    highlight_rule = None
+    highlight_raw = (request.GET.get("highlight") or "").strip()
+    if request.user.is_authenticated and highlight_raw.isdigit():
+        highlight_rule = get_recent_changes_bookmark(request.user, int(highlight_raw))
+    _apply_highlight(rows, highlight_rule)
+    for group in groups:
+        _apply_highlight(group["rows"], highlight_rule)
+        _apply_highlight(group["remaining_rows"], highlight_rule)
+
+    bookmarks = list_recent_changes_bookmarks(request.user) if request.user.is_authenticated else []
+    current_params = request.GET.copy()
+    current_params.pop("page", None)
+    current_params.pop("highlight", None)
+    current_query = current_params.urlencode()
+
     page_params = request.GET.copy()
     page_params.pop("page", None)
 
@@ -581,10 +716,14 @@ def recent_changes_view(request) -> HttpResponse:
             bool(state["hide_myself"]),
             bool(state["hide_patrolled"]),
             bool(state["hide_log"]),
+            bool(state["hide_categorization"]),
             bool(state["log_type"]),
             bool(state["user_filter"]),
             bool(state["tag_filter"]),
             bool(state["namespace_ids"]),
+            bool(state["from"]),
+            bool(state["to"]),
+            bool(state["subpageof"]),
         ]
     )
     namespace_choices = [
@@ -624,8 +763,17 @@ def recent_changes_view(request) -> HttpResponse:
                 "hide_myself": state["hide_myself"],
                 "hide_patrolled": state["hide_patrolled"],
                 "hide_log": state["hide_log"],
+                "hide_categorization": state["hide_categorization"],
+                "from": state["from"],
+                "to": state["to"],
+                "subpageof": state["subpageof"],
             },
-            "days_options": sorted({1, 3, 7, 14, 30, 90, 365, state["days"]}),
+            "days_options": sorted(
+                day
+                for day in {1, 3, 7, 14, 30, 90, 365, state["days"]}
+                if day <= state["max_age_days"]
+            ),
+            "max_age_days": state["max_age_days"],
             "limit_options": sorted({20, 50, 100, 250, 500, state["limit"]}),
             "selected_namespace": namespace_ids[0] if len(namespace_ids) == 1 else None,
             "active_filter_count": active_filter_count,
@@ -634,6 +782,9 @@ def recent_changes_view(request) -> HttpResponse:
             "can_patrol": can(request.user, "patrol"),
             "since_last": state["since_last"],
             "last_visit": state["defaults"]["last_visit"],
+            "bookmarks": bookmarks,
+            "current_query": current_query,
+            "highlight_rule": highlight_rule,
         },
     )
 
@@ -672,7 +823,18 @@ def recent_changes_updates_view(request) -> JsonResponse:
     if timezone.is_naive(parsed_since):
         parsed_since = timezone.make_aware(parsed_since, timezone.get_current_timezone())
 
-    filters, _state = _recent_changes_filter_state(request)
+    try:
+        filters, _state = _recent_changes_filter_state(request)
+    except InvalidRecentChangesFilter as exc:
+        return JsonResponse(
+            {
+                "error": {
+                    "code": "invalid_filter",
+                    "message": str(exc),
+                }
+            },
+            status=400,
+        )
     effective_since = parsed_since
     if filters.since is not None and filters.since > effective_since:
         effective_since = filters.since

@@ -455,11 +455,17 @@ user, timestamp, comment, flags, patrol state and `tags`. Log rows carry
 `pageid` when the target is a page or revision. `rclogtype` narrows log rows to
 `delete`, `block`, `rights`, `upload`, `move` or `patrol` and an unknown value
 is a `badvalue` error. The module accepts `rchide`/`rcshow` (`minor`, `bot`, `anons`,
-`liu`, `patrolled`, `myself`, `hidelog`, plus change-tag names), `rctag` /
-`tagfilter`, `rcnamespace` and `rcuser`. Delete/restore rows require the
+`liu`, `patrolled`, `myself`, `hidelog`, `categorization`, plus change-tag names),
+`rctag` / `tagfilter`, `rcnamespace`, `rcuser`, `rcstart` and `rcend`.
+`rcstart` is the inclusive newer bound and `rcend` the inclusive older bound; each
+accepts an ISO-8601 timestamp or `YYYY-MM-DD`, and a malformed value is a
+`badvalue` error naming the parameter. Delete/restore rows require the
 deleted-content review right, every block row requires `user.block_user`, and
 hidden block targets render `(hidden)`. A change-tag filter applies to revision
-applications and omits log rows. Continuation remains offset based:
+applications and omits log rows. `rchide=categorization` hides revisions whose
+main slot is unchanged (the property/category-only approximation described in
+[ADR 0067](../../arch/decisions/0067-recent-changes-filters-and-bookmarks.md)).
+Continuation remains offset based:
 `rccontinue` is the number of merged rows already returned. See
 [ADR 0037](../../arch/decisions/0037-recent-changes-log-rows.md).
 `prefixsearch`
