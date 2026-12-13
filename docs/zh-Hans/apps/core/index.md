@@ -124,12 +124,19 @@ REST `POST /api/v1/pages/{id}/rollback`、MediaWiki `action=rollback` 以及历�
 
 `permissions.py` 暴露 `block_restriction(user, action, page, *, title, namespace,
 title_key)`，并在常规全局、对象级和保护检查之前由 `can()`/`require()` 咨询。读取
-不受封禁限制。仅当生效封禁带有 `noemail` 时拒绝 `send_email`；其他动作仍被封禁，
-例外是当每个生效封禁都设置 `allow_usertalk` 时编辑用户自己的 `User talk:` 页面。
-页面比较使用规范绑定键；创建路径传入已经规范化的 `title_key`。
+不受封禁限制。
+
+没有 `BlockRestriction` 行的封禁是站点级，并保留 ADR 0029 行为：拒绝每个非读取
+动作，`send_email` 由 `noemail` 管理，且当每个生效封禁都设置 `allow_usertalk` 时
+适用自己的 `User talk:` 编辑例外。站点级封禁覆盖部分封禁。否则，生效的部分限制取
+并集：匹配权限动作的 `action` 限制、匹配规范标题键的 `page` 限制，或匹配
+`page.namespace` 的 `namespace` 限制会拒绝该动作。在创建路径上（`page=None` 加
+提供的 title/namespace/key），`edit` 也会匹配 `edit` 和 `create` 限制，页面/命名
+空间限制会与预期标题比较。`send_email` 会被 `noemail` 或 `email` 动作限制拒绝。
+`allow_usertalk` 仍要求所有生效封禁一致。生效封禁及其限制每次检查预取一次。
 `can_view_hidden_users(user)` 与 `can_view_hidden_block(user, block)` 门控
 `hide_user` 遮蔽，目标始终能看到自己的封禁。参见
-[ADR 0029](../../arch/decisions/0029-block-parity.md)。
+[ADR 0035](../../arch/decisions/0035-partial-blocks.md)。
 
 ## 结构化保护
 

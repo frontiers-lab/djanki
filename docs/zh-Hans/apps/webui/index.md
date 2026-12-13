@@ -41,8 +41,8 @@
 | `/paragraphs/{title}/edit` | `paragraphs.paragraph_edit_view` | 提交段落修改或删除 |
 | `/paragraphs/{title}/proposals/{id}/…` | `paragraphs.proposal_*` | 决定、应用或撤回合并提议 |
 | `/r/{revid-or-slug}` | `navigation.revision_view` | 渲染单个修订及其元数据 |
-| `/recent-changes/` | `navigation.recent_changes_view` | 最新可见修订，支持 MediaWiki 风格筛选、字节变化与巡查状态 |
-| `/recent-changes/feed/` | `feeds.RecentChangesFeed` | 最新可见修订的 RSS |
+| `/recent-changes/` | `navigation.recent_changes_view` | 最新可见修订与操作日志行，支持 MediaWiki 风格筛选、字节变化、日志类型 chip 与巡查状态 |
+| `/recent-changes/feed/` | `feeds.RecentChangesFeed` | 最新合并的修订与日志行的 RSS |
 | `/patrol/{revision_id}` | `navigation.patrol_revision_view` | POST：标记修订为已巡查 |
 | `/rollback/{title}` | `navigation.rollback_view` | POST：回退一个编辑者最新的连续编辑（ADR 0031） |
 | `/preferences/` | `users.preferences_view` | 资料、最近更改、监视列表、邮件、密码、会话与令牌分区 |
@@ -51,7 +51,7 @@
 | `/contributions/{username}` | `users.contributions_view` | 资料与分页贡献；也接受 IP |
 | `/user/{name}` / `/user/{name}/talk` | `users.user_page_view` / `user_talk_view` | 重定向到用户页/讨论页 |
 | `/user/{name}/email` | `users.email_user_view` | wiki 中介邮件 |
-| `/special/user-rights/` 等 | `special_users.*` | 用户权限、组权限、封禁与解封；封禁支持禁止邮件、自己的讨论页与隐藏用户选项，解封接受 `#123` |
+| `/special/user-rights/` 等 | `special_users.*` | 用户权限、组权限、封禁与解封；封禁支持禁止邮件、自己的讨论页、隐藏用户以及部分动作/页面/命名空间限制，解封接受 `#123` |
 | `/special/tags/` | `tags.tags_view` | 列出带使用情况的变更标签注册表，定义/更新标签，并在不删除历史的情况下激活/停用；`/wiki/Special:Tags` 重定向到这里 |
 | `/special/bot-passwords/` | `users.bot_passwords_view` | 仅限所有者的机器人密码列表/创建/撤销；生成的密钥以 `no-store` 显示一次；`/wiki/Special:BotPasswords` 重定向到这里 |
 | `/special/log/{type}/` | `special.special_log_view` | 一种专用 MediaWiki 日志（`delete`、`block`、`rights`、`upload`、`move`、`patrol`）；未知类型 404 |
@@ -73,14 +73,28 @@ REST API 相同的读取权限规则。
   `target`、`performer` 和 `days` 过滤同一 `OperationLog` 历史，每页 50 行，带共享
   tab 条以及来自统一日志的事件单元格链接。可见性遵循共享的
   `visible_log_history()` 规则；封禁日志要求 `user.block_user`。
+- `Special:Block` 渲染动作复选框、每行一个标题的页面文本域和命名空间多选。将它们
+  留空会创建站点级封禁；填写任意一项会通过共享封禁服务创建部分 `BlockRestriction`
+  行，因此无效标题/动作会在表单上报告，且不写入任何内容。封禁与解封页面在既有标志
+  旁渲染限制徽章（`action: …`、`page: …`、`namespace: …`）。`hide_user` 不能与
+  限制组合。参见 [ADR 0035](../../arch/decisions/0035-partial-blocks.md)。
 - 对于拥有 `core.rollback` 的调用者，历史与最近更改会在页面的当前修订上渲染受 CSRF
   保护的回退表单。它把 `base_revid`、目标用户名和安全的 `next` 目标 POST 到
   `/rollback/{title}`；成功与领域失败显示为 flash 消息，服务会在写入前重新检查页面
   保护、封禁和历史。
-- 最近更改理解 `days`、`limit`、`namespace`、`user`、`tag`、`hideminor`、
-  `hidebots`、`hideanons`、`hideliu`、`hidemyself`、`hidepatrolled` 和
-  `since=last`。行携带差异/历史链接、字节变化、新/小编辑/机器人/已巡查标志、
-  变更标签 chip、用户/讨论/贡献链接和监视强调。历史行也显示标签 chip。
+- 最近更改将 `Revision` 行与删除/恢复、封禁/解封、权限、上传、移动和巡查的操作日志
+  行混排。它理解 `days`、`limit`、`namespace`、`user`、`tag`、`hideminor`、
+  `hidebots`、`hideanons`、`hideliu`、`hidemyself`、`hidepatrolled`、`hidelog`、
+  `logtype=<delete|block|rights|upload|move|patrol>` 和 `since=last`。合并按从新到
+  旧，在完全相同的时间戳并列时修订排在日志行之前。修订行携带差异/历史链接、字节
+  变化、新/小编辑/机器人/已巡查标志、变更标签 chip、用户/讨论/贡献链接和监视强调；
+  日志行携带链接到 `/special/log/{type}/` 的日志类型 chip、动作标签、共享操作详情
+  摘要，以及针对页面、文件、修订或用户目标的目标链接。历史行也显示标签 chip。参见
+  [ADR 0037](../../arch/decisions/0037-recent-changes-log-rows.md)。
+- 最近更改的日志可见性遵循专用日志：删除/恢复行需要已删除内容权限，已删除/已隐藏
+  目标遵循共享日志选择器，每个封禁行需要 `user.block_user`，隐藏的封禁目标渲染为
+  `(hidden)`。变更标签筛选应用于修订应用，因此省略日志行。RSS feed 使用同一合并与
+  匿名可见性。
 - 编辑、创建和上传表单接受逗号分隔的变更标签。未知或非活跃标签会重新渲染表单
   并显示领域错误，且不写入任何内容。
 - `Special:Tags` 列出标签注册表，含名称、显示名、描述、活跃状态、使用次数、定义者

@@ -177,7 +177,7 @@ MediaWiki 的 `Special:RecentChanges` 远不止按时间排列的修订列表。
 | 禁止创建账户 | `nocreate` | 模型字段；注册未执行 | 注册已执行 |
 | 禁止发邮件 | `noemail` | **缺口** | 已实现（`Block.noemail`，默认开启） |
 | 讨论页例外 | `allowusertalk` | **缺口** | 已实现（仅自己的 `User talk:` 页面） |
-| 部分封禁 | 页面/命名空间/动作 | **缺口**（仅软 IP 封禁） | 软 IP 封禁已实现；页面/命名空间/动作部分封禁仍为**缺口** |
+| 部分封禁 | 页面/命名空间/动作 | **缺口**（仅软 IP 封禁） | 已对用户目标实现；IP 部分限制对匿名请求按方法级执行 |
 | 隐藏用户 | `hideuser` | **缺口** | 已实现（`user.hide_user`，遮蔽列表/日志） |
 | 封禁列表 | `Special:BlockList`、筛选 | 列表 | 列表 + 限制徽章 + 解封链接 |
 | 封禁日志 | `Special:Log/block` | 操作日志筛选 | 操作日志筛选（隐藏目标已遮蔽） |
@@ -256,13 +256,10 @@ MediaWiki 的 `Special:RecentChanges` 远不止按时间排列的修订列表。
 
 仍然延后、并明确记录而非半成品的内容：
 
-- 把日志行并入最近更改。
 - 分组/增强最近更改、实时更新和保存的筛选。
-- 监视列表邮件通知与通知子系统。
-- 部分封禁（页面/命名空间/动作限制）。
 - 用户重命名、2FA、CentralAuth、Echo、小工具、AbuseFilter、CheckUser。
-- `mw.html`、完整解析器兼容和文件分类仍记录在 `docs/todo.md`；Scribunto/Lua
-  子集已实现（ADR 0027）。
+- `mw.html`、清理后的原始 HTML（render-v2）和完整解析器兼容仍记录在
+  `docs/todo.md`。
 
 ## 12. 来源
 

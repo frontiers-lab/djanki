@@ -31,18 +31,46 @@
 - `autoblock`、`autoblock_source`、`soft`、`no_create`、`is_deleted`、`created_at`
 - `noemail`（默认 `True`）、`allow_usertalk`（默认 `False`）、
   `hide_user`（默认 `False`）
+- 反向关系 `restrictions`（`BlockRestriction`）
 
-当封禁未解除/未删除、已开始且未过期时，即为生效。`block_user()` 创建新的历史行；
-`unblock_user()` 解除所有生效中的封禁并返回数量；
+`BlockRestriction` 含 `block`（CASCADE）、`kind`（`action`/`page`/`namespace`）和
+`value`（动作名、规范化页面标题键，或作为文本的命名空间 id），在
+`(block, kind, value)` 上唯一，并按 `kind`/`value` 排序。**零**行的封禁是站点级；
+一行或多行使之成为部分封禁。没有布尔部分标志，因此这些行仍是唯一真相来源。
+`Block.is_partial`、`Block.restriction_summary` 和 `Block.restriction_values()` 将
+它们暴露给读路径（参见 [ADR 0035](../../arch/decisions/0035-partial-blocks.md)）。
+
+当封禁未解除/未删除、已开始且未过期时，即为生效。`block_user()` 与 `block_ip()`
+创建新的历史行；`unblock_user()` 解除所有生效中的封禁并返回数量；
 `unblock_block(block_id=...)` 精确解除一行及其派生自动封禁。三者分别需要对应的
 `user.block_user` / `user.unblock_user` 权限。封禁自己、封禁已删除用户或设置过去的
 过期时间会抛出 `InvalidBlock`；缺失的封禁 ID 会抛出 `BlockNotFound`。
 
-评估是动作感知的（`apps.core.permissions.block_restriction`）：读取始终允许；仅当
-生效封禁带有 `noemail` 时拒绝 `send_email`；其他所有动作仍被封禁，例外是当**每个**
-生效封禁都设置 `allow_usertalk` 时编辑目标自己的 `User talk:` 页面。该例外绝不授予
-创建/移动/删除其他页面或编辑其他用户讨论页的能力。讨论页匹配使用页面的规范绑定键
-（命名空间 `3` 加上规范化标题），而不是重新解析的显示标题。
+`block_user()`/`block_ip()` 接受
+`restrictions: Sequence[dict | tuple] | None`。每一项是 `{"kind", "value"}` 或
+`(kind, value)` 对。规范化由所有界面共享：
+
+- `action`：`edit`、`create`、`move`、`delete`、`upload` 或 `email`
+  （`BLOCKABLE_ACTIONS`）；`read` 不可受限。
+- `page`：`normalize_title(value).key`，感知命名空间前缀。
+- `namespace`：已知注册表 id，或配置的命名空间名称。
+
+`None` 表示站点级。传入空序列、未知 kind/action/namespace、无效标题、重复对或缺失
+成员会抛出 `InvalidBlock`，且不写入任何内容。`hide_user` 不能与部分限制组合；
+`noemail` 与 `allow_usertalk` 可以。由部分用户封禁派生的自动封禁继承相同限制，操作
+日志 `details` 记录它们。
+
+评估是动作感知的（`apps.core.permissions.block_restriction`），并每次检查预取一次
+生效封禁及限制。读取始终允许。站点级封禁（旧有路径）拒绝每个非读取动作；部分封禁
+只拒绝匹配的 `action` 限制、针对页面规范标题键的 `page` 限制，以及针对
+`page.namespace` 的 `namespace` 限制。多个部分封禁的限制取并集，任何站点级行都覆盖
+部分行。在创建路径上（`page=None`，由 `create_page()` 提供
+`title`/`namespace`/`title_key`），`edit` 被视为创建，因此 `edit` 或 `create`
+动作限制以及页面/命名空间限制会应用于预期标题。`send_email` 会被 `noemail` 或
+`email` 动作限制拒绝。当**每个**生效封禁都设置 `allow_usertalk` 时，编辑目标自己的
+`User talk:` 页面仍获豁免；该豁免绝不授予创建/移动/删除其他页面或编辑其他用户讨论页
+的能力。讨论页匹配使用页面的规范绑定键（命名空间 `3` 加上规范化标题），而不是重新
+解析的显示标题。
 
 `hide_user=True` 需要 `user.hide_user`（播种给 `suppress`），并通过
 `Block.display_target_for(user)` 从操作日志行和所有封禁读路径中遮蔽用户名。目标本身
@@ -51,8 +79,9 @@
 
 已认证的会话和令牌请求会根据 `REMOTE_ADDR` 更新 `WikiUser.last_used_ip`。
 `autoblock=True` 的用户封禁会为该地址创建一个关联的软 IP 封禁；它允许安全的读取并
-拒绝写入方法。解除用户封禁也会解除其派生封禁。硬 IP/段封禁仍会在所有方法上拒绝匿名
-流量。
+拒绝写入方法。解除用户封禁也会解除其派生封禁。无限制的 IP/网段封禁继续在所有方法上
+拒绝匿名流量。部分 IP 封禁永不拒绝安全方法，并且只有在指定写动作时才拒绝不安全
+方法；匿名页面/命名空间执行仍是 ADR 0035 中记录的中间件局限。
 
 API：
 
@@ -354,4 +383,6 @@ MediaWiki 适配器提供 `meta=userinfo`（权限、选项、编辑数、注册
 `action=options`、`action=userrights`、`action=block`、`action=unblock`、
 `action=patrol`、`list=usercontribs` 和 `list=blocks`；`list=allusers` 接受
 `augroup`/`auprefix`/`auprop`，`list=recentchanges` 接受
-`rchide`/`rcshow`/`rcnamespace`/`rcuser`。
+`rchide`/`rcshow`/`rcnamespace`/`rcuser`。部分封禁在 `action=block` 上使用以
+竖线/逗号分隔的 `actionrestrictions`、`pagerestrictions` 和
+`namespacerestrictions` 参数；`list=blocks` 返回分组后的数组。
