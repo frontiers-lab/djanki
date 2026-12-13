@@ -243,14 +243,21 @@ transaction. Callers should not write category rows or title bindings directly.
 ```
 
 Domain errors map to: 400 validation/title/content/block errors, 403 permission, 404
-page/revision/user/block not found, 409 edit/title conflict or redirect loop.
-`BlockNotFound` uses `block_not_found`; an inactive block-id lift returns
-`400 invalid_block`.
+page/revision/user/block not found, 409 edit/title conflict or redirect loop,
+429 rate limit. `BlockNotFound` uses `block_not_found`; an inactive block-id lift
+returns `400 invalid_block`.
+
+A rate-limited write returns `429` with `error.code = "ratelimited"` and
+`details` carrying `action`, `actor`, `limit`, `window` and `retry_after`
+(seconds); the response also sets `Retry-After` to the same value. The limit is
+applied by the write services, so REST and browser writes share one counter (see
+[the core rate-limit service](../core/index.md#rate-limits)).
 
 `/api.php` is the exception: it uses MediaWiki's `{"error": {"code", "info",
 "details"?}}` envelope and HTTP 200 for API-level 4xx failures, preserving the
 Djanki code as `error.djanki_code` and the structured payload as
-`error.details`. See
+`error.details`. A rate-limited Action API write therefore returns HTTP 200 with
+`error.code = "ratelimited"` and the same `details`/`Retry-After`. See
 [ADR 0045](../../arch/decisions/0045-action-api-protocol-compatibility.md).
 
 

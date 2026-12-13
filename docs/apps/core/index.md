@@ -41,6 +41,7 @@ properties JSON.
 | Module | Public functions |
 | --- | --- |
 | `services/blacklists.py` | `check_title_allowed`, `check_property_titles_allowed`, `check_content_allowed`, `is_username_blacklisted`, `extract_external_urls` — config-driven title/username/spam blacklists (ADR 0041) |
+| `services/rate_limits.py` | `check_rate_limit`, `load_rate_limits`, `rate_limits_exempt` — cache-backed per-action write limits (ADR 0061) |
 | `services/content.py` | `canonicalize`, `get_or_create_content`, `validate_properties`, `default_properties` |
 | `services/revisions.py` | `create_revision`, `get_revision_state`, `resolve_revision`, `edit_conflict` |
 | `services/pages.py` | `create_page`, `edit_page`, `delete_page`, `restore_page`, `suppress_revision` |
@@ -406,6 +407,46 @@ historical revisions are never rescanned. Each distinct settings value is
 compiled once and cached. Patterns are trusted operator configuration: keep
 them linear-time and avoid nested quantifiers, because Python's regex engine
 has no match timeout.
+
+## Rate limits
+
+`services/rate_limits.py` implements MediaWiki-style `$wgRateLimits` for
+write actions (ADR 0061). `DJANKI_RATE_LIMITS` is empty (limiting disabled) or a
+mapping from action to actor class to `[count, window_seconds]`:
+
+```bash
+DJANKI_RATE_LIMITS='{"edit": {"user": [10, 60], "newbie": [5, 60]}, "move": {"user": [3, 60]}, "upload": {"user": [5, 60]}, "register": {"ip": [5, 3600]}}'
+DJANKI_RATE_LIMITS='edit:user=10/60;edit:newbie=5/60;register:ip=5/3600'
+```
+
+The JSON object and the compact `action:actor=count/window` form separated by
+`;` are equivalent. The window is **seconds** and is a fixed window: the counter
+is keyed by action, actor class, identity and the current window number, so the
+first request after a boundary starts a fresh count. Malformed entries are logged
+and ignored rather than breaking the write path.
+
+| Actor class | Identity | Used by |
+| --- | --- | --- |
+| `user` | user id | signed-in actions |
+| `newbie` | user id | signed-in accounts below the site's `autoconfirm_age_days` or `autoconfirm_edit_count`; falls back to the `user` rule when no `newbie` rule is configured |
+| `anon` | request IP | anonymous page writes |
+| `ip` | request IP | `register` |
+
+`check_rate_limit(action, actor, request_ip=None)` increments the counter and
+raises `RateLimited` (`ratelimited`, HTTP 429, details `action`, `actor`,
+`limit`, `window`, `retry_after`) once the count exceeds the rule. A missing
+action rule, an absent actor class, an anonymous request without an IP, or an
+active `rate_limits_exempt()` context is a no-op.
+
+Enforcement lives in the write services so every surface inherits it: `edit` in
+`create_page` / `edit_page`, `move` in `move_page` / `move_file`, `upload` in
+`upload_file` (create and new versions), and `register` in `register_user`.
+Internal writes that belong to an outer action are wrapped in
+`rate_limits_exempt()`: the redirect page created by a move and the description
+page created by an upload do not consume an extra `edit` token, and a bulk XML
+import does not consume one token per imported page. Counters use Django's
+configured cache (`LocMemCache` by default), never the database, so the feature
+adds no model, migration or dependency.
 
 ## Revision identity
 

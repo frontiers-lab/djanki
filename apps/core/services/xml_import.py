@@ -44,6 +44,7 @@ from apps.core.models.revision import Revision
 from apps.core.models.title_binding import TitleBinding
 from apps.core.permissions import can, can_reuse_current_content, require
 from apps.core.services.pages import create_page, edit_page
+from apps.core.services.rate_limits import rate_limits_exempt
 from apps.core.services.revisions import get_revision_state
 from apps.core.titles import normalize_title
 
@@ -811,17 +812,20 @@ def import_xml(
     policy = _validated_conflict(conflict)
     parsed = parse_export(data)
     claimed: set[tuple[int, str]] = set()
-    results = tuple(
-        _import_page(
-            page=page,
-            performer=performer,
-            conflict=policy,
-            assign_free_titles=assign_free_titles,
-            dry_run=dry_run,
-            claimed=claimed,
+    # A bulk import is one operator action guarded by ``core.import_data``, so the
+    # per-page internal edits must not consume the importing account's edit quota.
+    with rate_limits_exempt():
+        results = tuple(
+            _import_page(
+                page=page,
+                performer=performer,
+                conflict=policy,
+                assign_free_titles=assign_free_titles,
+                dry_run=dry_run,
+                claimed=claimed,
+            )
+            for page in parsed.pages
         )
-        for page in parsed.pages
-    )
     return ImportResult(
         dry_run=dry_run,
         conflict=policy,

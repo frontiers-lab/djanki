@@ -21,6 +21,7 @@ from apps.file.services.files import (
     move_file,
     upload_file,
 )
+from apps.user.network import client_ip
 
 
 class FileUploadView(APIView):
@@ -47,6 +48,7 @@ class FileUploadView(APIView):
             author_text=data.get("author", ""),
             source=data.get("source", ""),
             categories=data.get("categories", []),
+            request_ip=client_ip(request._request),
         ).value
         return Response(FileSerializer(file_record).data, status=status.HTTP_201_CREATED)
 
@@ -146,5 +148,6 @@ class FileMoveView(APIView):
             file_id=file_id,
             new_title=serializer.validated_data["new_title"],
             author=request.user,
+            request_ip=client_ip(request._request),
         ).value
         return Response(FileSerializer(file_record).data)

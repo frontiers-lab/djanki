@@ -56,6 +56,7 @@ from apps.core.services.hooks_helpers import (
     emit_page_before_restore,
 )
 from apps.core.services.protection import protect_page  # noqa: F401  (re-export)
+from apps.core.services.rate_limits import check_rate_limit
 from apps.core.services.results import WriteResult
 from apps.core.services.revisions import (
     REQUIRED_SLOT_ROLES,
@@ -143,6 +144,7 @@ def create_page(
     namespace: int = 0,
     comment: str = "",
     ip: str | None = None,
+    request_ip: str | None = None,
     additional_slots: dict[str, tuple[str, object]] | None = None,
     tags: Sequence[str] | None = None,
 ) -> WriteResult[Page]:
@@ -151,7 +153,9 @@ def create_page(
     ``properties`` defaults to a standard object containing ``title`` as the primary
     title. If supplied, its primary title must normalize to the same key as ``title``.
     ``additional_slots`` maps role names to ``(content_model, value)`` pairs. Optional
-    ``tags`` are applied to the first revision in the same transaction.
+    ``tags`` are applied to the first revision in the same transaction. ``request_ip``
+    keys the ``edit`` rate limit for anonymous callers without changing the stored
+    revision attribution (``ip``).
     """
     normalized = normalize_title(title, namespace)
     # Pass the intended title so a blocked user with an ``allow_usertalk`` block can
@@ -168,6 +172,7 @@ def create_page(
         # New interface pages are code-like content even before a Page row exists,
         # so the object-level check in ``can()`` cannot fire for this path.
         require(author, "edit_interface")
+    check_rate_limit("edit", author, request_ip=request_ip or ip)
     check_title_allowed(normalized)
     if properties is None:
         properties = default_properties(normalized.display)
@@ -237,6 +242,7 @@ def edit_page(
     minor: bool = False,
     bot: bool = False,
     ip: str | None = None,
+    request_ip: str | None = None,
     additional_slots: dict[str, tuple[str, object]] | None = None,
     tags: Sequence[str] | None = None,
 ) -> WriteResult[Revision]:
@@ -244,7 +250,8 @@ def edit_page(
 
     ``base_revid`` is mandatory. At least one slot must be supplied; unchanged slots,
     including additional slots, reuse their current content. Optional ``tags`` are
-    applied in the same transaction and abort the edit when invalid.
+    applied in the same transaction and abort the edit when invalid. ``request_ip``
+    keys the ``edit`` rate limit for anonymous callers.
     """
     if base_revid is None:
         raise ContentValidationError("base_revid is required")
@@ -258,6 +265,7 @@ def edit_page(
             raise PageNotFound(details={"page_id": page_id}) from exc
 
         require(author, "edit", page)
+        check_rate_limit("edit", author, request_ip=request_ip or ip)
         if page.is_deleted or page.is_suppressed:
             raise PermissionDenied("Cannot edit a deleted or suppressed page")
         if not can_reuse_current_content(author, page):

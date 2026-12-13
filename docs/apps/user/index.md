@@ -478,6 +478,9 @@ the same event rows either way.
 `transaction.atomic()` and refuses when:
 
 - `SiteConfig.open_registration` is false (registration closed by the site);
+- the request IP has reached the configured `register` rate limit
+  (`RateLimited`, code `ratelimited`, HTTP 429); see
+  [the core rate-limit service](../core/index.md#rate-limits);
 - the request IP carries an active block with `no_create=True`;
 - the username is empty, longer than 150 characters, matches
   `DJANKI_USERNAME_BLACKLIST` (`UsernameBlacklisted`, code
@@ -491,7 +494,7 @@ The service never starts a session. The browser views in
 | --- | --- |
 | `GET/POST /login/` | Renders `LoginForm`, authenticates, and redirects to a safe `next` (off-host targets are ignored) or `/`. |
 | `POST /logout/` | Ends the session; GET returns 405 so a link cannot sign a reader out. |
-| `GET/POST /register/` | Renders `RegisterForm`, calls `register_user`, then signs the new account in. A closed site renders the page with an explanation and creates nothing. |
+| `GET/POST /register/` | Renders `RegisterForm`, calls `register_user`, then signs the new account in. A closed site renders the page with an explanation and creates nothing. A rate-limited request re-renders the form with the friendly `ratelimited` message. |
 
 Email is optional. Registration, sign-in, editing and rights management work without
 a mail backend; confirmation, password reset and user-to-user email need one. The

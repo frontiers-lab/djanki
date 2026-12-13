@@ -30,6 +30,7 @@ from apps.core.services.content import (
     get_or_create_content,
 )
 from apps.core.services.pages import create_page, edit_page
+from apps.core.services.rate_limits import check_rate_limit, rate_limits_exempt
 from apps.core.services.results import WriteResult
 from apps.core.services.tags import parse_tag_names
 from apps.core.services.revisions import create_revision, edit_conflict, get_revision_state
@@ -213,12 +214,15 @@ def move_page(
     create_redirect: bool = True,
     conflict_policy: str = "fail",
     tags: Sequence[str] | None = None,
+    request_ip: str | None = None,
 ) -> WriteResult[MoveResult]:
     """Move a page to a new primary title.
 
     ``conflict_policy="fail"`` rejects an occupied title. ``"swap"`` exchanges the
     primary titles of two pages when the conflict is primary-vs-primary. Optional
-    ``tags`` are applied to the revision(s) the move writes.
+    ``tags`` are applied to the revision(s) the move writes. The move consumes one
+    ``move`` rate-limit token; the redirect and title revisions it writes internally
+    do not consume an additional ``edit`` token.
     """
     if base_revid is None:
         raise ContentValidationError("base_revid is required")
@@ -233,6 +237,7 @@ def move_page(
 
         require(author, "move", page)
         require(author, "edit", page)
+        check_rate_limit("move", author, request_ip=request_ip)
         if page.is_deleted:
             raise PermissionDenied("Cannot move a deleted page")
         if page.redirect_target_id is not None:
@@ -279,14 +284,15 @@ def move_page(
 
         new_properties = copy_properties(properties)
         new_properties["titles"]["primary"] = new_norm.display
-        revision = edit_page(
-            page_id=page.pk,
-            author=author,
-            base_revid=base_revid,
-            properties=new_properties,
-            comment=reason or f"Moved page to {new_norm.display}",
-            tags=tags,
-        ).value
+        with rate_limits_exempt():
+            revision = edit_page(
+                page_id=page.pk,
+                author=author,
+                base_revid=base_revid,
+                properties=new_properties,
+                comment=reason or f"Moved page to {new_norm.display}",
+                tags=tags,
+            ).value
         page = revision.page
         page.refresh_from_db()
 
@@ -310,16 +316,16 @@ def move_page(
                 "categories": [],
                 "infobox": {},
             }
-            redirect_page = create_page(
-                title=old_norm.display,
-                main_content=f"#REDIRECT [[{new_norm.full_title}]]",
-                author=author,
-                properties=redirect_properties,
-                namespace=page.namespace,
-                comment=reason or f"Redirect from {old_norm.display}",
-                tags=tags,
-            ).value
-
+            with rate_limits_exempt():
+                redirect_page = create_page(
+                    title=old_norm.display,
+                    main_content=f"#REDIRECT [[{new_norm.full_title}]]",
+                    author=author,
+                    properties=redirect_properties,
+                    namespace=page.namespace,
+                    comment=reason or f"Redirect from {old_norm.display}",
+                    tags=tags,
+                ).value
         emit_operation(
             "page.moved",
             target_type="page",

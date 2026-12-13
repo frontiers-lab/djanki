@@ -160,6 +160,14 @@ class IpBlocked(DomainError):
     default_message = "Your IP address is blocked"
 
 
+class RateLimited(DomainError):
+    """The actor exceeded a configured per-action rate limit."""
+
+    code = "ratelimited"
+    http_status = 429
+    default_message = "Too many requests. Please try again later."
+
+
 class ParagraphLocked(DomainError):
     """Another editor holds an active lock on a submitted paragraph."""
 

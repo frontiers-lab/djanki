@@ -15,7 +15,7 @@ from apps.api.mediawiki.errors import (
     mediawiki_error_from_domain,
     mediawiki_error_from_drf,
 )
-from apps.core.exceptions import DomainError
+from apps.core.exceptions import DomainError, RateLimited
 
 
 def _is_mediawiki_request(request) -> bool:
@@ -33,6 +33,15 @@ def _mediawiki_http_status(status: int) -> int:
     return 200 if 400 <= status < 500 else status
 
 
+def _apply_rate_limit_header(response, exc) -> Response:
+    """Attach ``Retry-After`` seconds to a rate-limited response."""
+    if isinstance(exc, RateLimited):
+        retry_after = exc.details.get("retry_after")
+        if retry_after is not None:
+            response["Retry-After"] = str(retry_after)
+    return response
+
+
 def api_exception_handler(exc, context):
     """Translate domain and DRF errors into ``{"error": ...}`` responses."""
     request = context.get("request") if context else None
@@ -45,11 +54,13 @@ def api_exception_handler(exc, context):
         error = exc.as_dict()
         error["message"] = gettext(str(error["message"]))
         if mediawiki:
-            return Response(
+            domain_response = Response(
                 mediawiki_error_from_domain(exc, error["message"]),
                 status=_mediawiki_http_status(exc.http_status),
             )
-        return Response({"error": error}, status=exc.http_status)
+        else:
+            domain_response = Response({"error": error}, status=exc.http_status)
+        return _apply_rate_limit_header(domain_response, exc)
 
     response = exception_handler(exc, context)
     if response is None:

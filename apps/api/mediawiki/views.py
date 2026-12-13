@@ -76,6 +76,7 @@ from apps.template.services.transclusion import expand_templates
 from common.hooks import apply_filters
 from common.zh_variant import convert_html, convert_markup, variant_for_request
 from apps.user.models import Block, WikiUser
+from apps.user.network import client_ip
 from apps.user.services.blocks import (
     block_ip,
     block_user,
@@ -1492,6 +1493,7 @@ class MediaWikiActionView(APIView):
                 content_model=ContentModel.WIKITEXT,
                 comment=values["comment"],
                 tags=parse_tag_names(values["tags"]),
+                request_ip=client_ip(request._request),
             ).value
             revision = page.current_revision
             if revision is None:
@@ -1529,6 +1531,7 @@ class MediaWikiActionView(APIView):
             minor=values["minor"],
             bot=values["bot"],
             tags=parse_tag_names(values["tags"]),
+            request_ip=client_ip(request._request),
         ).value
         return Response(
             {
@@ -1629,6 +1632,7 @@ class MediaWikiActionView(APIView):
             title=values.get("filename"),
             comment=values["comment"],
             tags=parse_tag_names(values["tags"]),
+            request_ip=client_ip(request._request),
         ).value
         return Response(
             {
@@ -1879,6 +1883,7 @@ class MediaWikiActionView(APIView):
             reason=values["comment"],
             create_redirect=not values["noredirect"],
             tags=parse_tag_names(values["tags"]),
+            request_ip=client_ip(request._request),
         ).value
         return Response(
             {
