@@ -201,12 +201,14 @@ def test_tag_list_query_budget(user, django_assert_num_queries):
     client = _login(user)
     client.get(reverse("wiki-special-tags"))  # warm session/request state
 
-    with django_assert_num_queries(6):
+    # 8 = the listing's 6 plus one unread-notification count and one gadget
+    # selection read from the shared context processors; still constant per page.
+    with django_assert_num_queries(8):
         first = client.get(reverse("wiki-special-tags"))
     assert first.status_code == 200
 
     for index in range(10):
         define_change_tag(name=f"ui-budget-{index:03d}", actor=user)
-    with django_assert_num_queries(6):
+    with django_assert_num_queries(8):
         second = client.get(reverse("wiki-special-tags"))
     assert second.status_code == 200
