@@ -79,7 +79,11 @@ FILES = Listing(
         Column("size", "Bytes", "number"),
     ),
     source=lambda request, params: File.objects.filter(is_deleted=False).order_by("title", "pk"),
-    row=lambda file, user: [_file_cell(file), text_cell(file.mime_type or "—"), number_cell(file.size)],
+    row=lambda file, user: [
+        _file_cell(file),
+        text_cell(file.mime_type or "—"),
+        number_cell(file.size),
+    ],
 )
 
 NEW_FILES = Listing(

@@ -19,9 +19,13 @@ class Block(models.Model):
 
     Blocks are append-only history. An active block is one that has not been lifted,
     has started, has not expired and has not been deleted. Re-blocking a target
-    creates another row; unblocking lifts every currently active row for that target.
-    Exactly one of ``target`` (user), ``target_ip`` or ``target_range`` is set; the
-    constraint is enforced at the database level.
+    creates another row; ``unblock_user`` lifts every currently active row for that
+    target, while ``unblock_block`` lifts one row by id. Exactly one of ``target``
+    (user), ``target_ip`` or ``target_range`` is set; the constraint is enforced at
+    the database level.
+
+    ``noemail`` (default ``True``), ``allow_usertalk`` and ``hide_user`` are the
+    block-parity flags described in ADR 0029.
     """
 
     target = models.ForeignKey(
@@ -130,7 +134,12 @@ class Block(models.Model):
 
     @property
     def display_target(self) -> str:
-        """Return the username, IP address or range shown in listings."""
+        """Return the raw username, IP address or range.
+
+        Read paths that show a target to a person must call
+        :meth:`display_target_for` instead; this property intentionally bypasses
+        ``hide_user`` redaction and is only used to build the redacted value.
+        """
         if self.target_id is not None and self.target is not None:
             return self.target.get_username()
         if self.target_ip:

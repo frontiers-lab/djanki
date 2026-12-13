@@ -42,8 +42,9 @@ def _require_hide_permission(user) -> None:
 
 def _target_info(block: Block) -> tuple[str, object, int | None, str]:
     """Return ``(target_type, hook_target, target_id, display)`` for a block row."""
-    if block.target_id is not None:
-        return "user", block.target, block.target_id, block.target.get_username()
+    target = block.target
+    if target is not None and block.target_id is not None:
+        return "user", target, target.pk, target.get_username()
     if block.target_ip:
         return "ip", block.target_ip, None, block.target_ip
     return "ip_range", block.target_range, None, block.target_range
@@ -328,7 +329,9 @@ def unblock_block(*, block_id: int, unblocked_by, reason: str = "") -> int:
     require(unblocked_by, "unblock")
     now = timezone.now()
     with transaction.atomic():
-        block = Block.objects.select_for_update().select_related("target").filter(pk=block_id).first()
+        block = (
+            Block.objects.select_for_update().select_related("target").filter(pk=block_id).first()
+        )
         if block is None:
             raise BlockNotFound(details={"block_id": block_id})
         if not block.is_active:

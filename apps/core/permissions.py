@@ -242,9 +242,7 @@ def block_restriction(
         return None
     if action == "send_email":
         return "email" if any(block.noemail for block in blocks) else None
-    if action == "edit" and _own_user_talk_title(
-        user, page, namespace, title, title_key
-    ):
+    if action == "edit" and _own_user_talk_title(user, page, namespace, title, title_key):
         return None if all(block.allow_usertalk for block in blocks) else "blocked"
     return "blocked"
 

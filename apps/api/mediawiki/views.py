@@ -20,7 +20,6 @@ from apps.core.permissions import (
     can,
     can_review_suppressed,
     can_view_deleted,
-    can_view_hidden_block,
     can_view_hidden_users,
     require,
 )

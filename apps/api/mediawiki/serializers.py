@@ -312,9 +312,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
                 {field: "This field is required for this action." for field in missing}
             )
         if attrs["action"] == "unblock" and not (attrs.get("id") or attrs.get("user", "").strip()):
-            raise serializers.ValidationError(
-                {"user": "Provide id or user for action=unblock."}
-            )
+            raise serializers.ValidationError({"user": "Provide id or user for action=unblock."})
         if attrs["action"] != "block" and attrs.get("hideuser"):
             raise serializers.ValidationError(
                 {"hideuser": "hideuser is only supported for action=block."}
@@ -322,7 +320,5 @@ class MediaWikiActionSerializer(serializers.Serializer):
         if attrs["action"] == "block":
             target = attrs.get("user", "").strip()
             if attrs.get("hideuser") and not target:
-                raise serializers.ValidationError(
-                    {"hideuser": "hideuser requires a user target."}
-                )
+                raise serializers.ValidationError({"hideuser": "hideuser requires a user target."})
         return attrs

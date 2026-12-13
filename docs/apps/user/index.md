@@ -250,7 +250,7 @@ hold only the apply right.
 | --- | --- |
 | `user` | read, edit, move, apply_change_tags |
 | `autoconfirmed` | user + send_email, upload_file |
-| `sysop` | read, edit, move, delete, protect, patrol, autopatrol, import, export, block, unblock, change_user_rights, manage_change_tags, apply_change_tags |
+| `sysop` | read, edit, move, delete, protect, patrol, autopatrol, import, export, block, unblock, change_user_rights, rollback, manage_change_tags, apply_change_tags |
 | `interface-admin` | read, edit, move, edit_interface, edit_content_model |
 | `bot` | read, edit, autopatrol, apply_change_tags, bot |
 | `suppress` | read, suppress_page, hide_user |

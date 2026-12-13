@@ -150,7 +150,7 @@ def test_logevents_redacts_hidden_block(user):
 
     response = _client(sysop).get(
         "/api.php",
-        {"action": "query", "list": "logevents", "letype": "block", "lelimit": 50},
+        {"action": "query", "list": "logevents", "letype": "block", "lelimit": "50"},
     )
 
     assert response.status_code == 200

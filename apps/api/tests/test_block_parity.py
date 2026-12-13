@@ -117,9 +117,7 @@ def test_operation_history_redacts_hidden_block(user):
     block_user(target=target, blocked_by=user, hide_user=True)
     sysop = _member("sysop", "api-log-viewer")
 
-    response = _client(sysop).get(
-        "/api/v1/operations/", {"event": "user.blocked"}
-    )
+    response = _client(sysop).get("/api/v1/operations/", {"event": "user.blocked"})
     body = response.content.decode()
 
     assert response.status_code == 200

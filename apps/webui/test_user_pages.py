@@ -274,6 +274,24 @@ def test_recent_changes_filters_and_links(user):
     assert b"<item>" in feed.content
 
 
+def test_unblock_page_accepts_numeric_block_id(user, plain_user):
+    """Special:Unblock resolves ``#123`` to exactly one block row."""
+    from apps.user.services.blocks import block_user
+
+    block = block_user(target=plain_user, blocked_by=user)
+    client = Client()
+    client.force_login(user)
+
+    response = client.post(
+        "/special/unblock/",
+        {"target": f"#{block.pk}", "reason": "row id"},
+    )
+
+    assert response.status_code == 302
+    block.refresh_from_db()
+    assert block.unblocked_at is not None
+
+
 def test_hidden_block_usernames_are_redacted_in_browser_views(user):
     """Block, unblock and listing pages hide targets from callers without the right."""
     from tests.factories import make_user
@@ -303,4 +321,3 @@ def test_hidden_block_usernames_are_redacted_in_browser_views(user):
     assert block_page.status_code == 200
     assert b"(hidden)" in block_page.content
     assert b"(hidden)" in block_page.content
-

@@ -212,7 +212,7 @@ def _redact_blocks(blocks: list[Block], user) -> list[Block]:
     username by accident.
     """
     for block in blocks:
-        block.hidden_for_caller = not can_view_hidden_block(user, block)
+        setattr(block, "hidden_for_caller", not can_view_hidden_block(user, block))
     return blocks
 
 
