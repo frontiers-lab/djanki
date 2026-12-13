@@ -43,3 +43,4 @@ Each ADR follows the same structure: status, context, decision, consequences, re
 - [0034: Tag administration](0034-tag-administration.md)
 - [0035: Partial blocks](0035-partial-blocks.md)
 - [0036: Watchlist change notifications](0036-watchlist-notifications.md)
+- [0037: Recent-changes log rows](0037-recent-changes-log-rows.md)

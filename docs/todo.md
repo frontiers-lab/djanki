@@ -270,6 +270,10 @@ the small follow-ups that remain unscheduled. Development guides are in
   sitewide-overrides-partial evaluation, REST/MediaWiki/web UI surfaces and block
   listing badges. IP partial restrictions are method-level for anonymous requests;
   see [ADR 0035](arch/decisions/0035-partial-blocks.md).
+- Recent-changes log rows (2026-12-13): delete/block/rights/upload/move/patrol
+  operation rows are interleaved with revisions in the web page and MediaWiki
+  `list=recentchanges`, with shared visibility rules and `hidelog`/`logtype`/
+  `rctype` filters. See [ADR 0037](arch/decisions/0037-recent-changes-log-rows.md).
 
 ## Future goals (deferred)
 
@@ -303,8 +307,8 @@ block the feature-complete status above:
   deferred.
 - Run `manage.py sync_user_rights` from cron if expiring group grants must stop
   granting exactly at their expiry rather than at the next login/rights change.
-- Change tags are implemented (ADR 0026); remaining work is log-row interleaving,
-  grouped recent changes, saved filter bookmarks and live updates.
+- Change tags are implemented (ADR 0026); remaining work is grouped recent changes,
+  saved filter bookmarks and live updates.
 - Watchlist change notifications (2026-12-13): the opt-in `notify_watchlist`
   command emails confirmed, opted-in watchers for `revision.created` events with a
   `WatchlistNotice` dedupe table, excluding the author and hidden content. See

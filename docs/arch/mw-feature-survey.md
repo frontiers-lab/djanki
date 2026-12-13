@@ -268,7 +268,6 @@ The module delivered with this survey implements the following, in priority orde
 
 Still deferred, and deliberately documented rather than half-built:
 
-- Log rows interleaved into recent changes.
 - Grouped/enhanced recent changes, live updates and saved filters.
 - User renaming, 2FA, CentralAuth, Echo, Gadgets, AbuseFilter, CheckUser.
 - `mw.html`, sanitized raw HTML (render-v2) and full parser parity remain as recorded
