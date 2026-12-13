@@ -3,7 +3,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from apps.webui.feeds import RecentChangesFeed
+from apps.webui.feeds import RecentChangesFeed, WatchlistFeed
 from apps.webui.views.accounts import login_view, logout_view, register_view
 from apps.webui.views.navigation import (
     history_view,
@@ -106,6 +106,11 @@ urlpatterns = [
     ),
     path("recent-changes/feed/", RecentChangesFeed(), name="wiki-recent-changes-feed"),
     path("watchlist/", watchlist_view, name="wiki-watchlist"),
+    path(
+        "watchlist/feed/<str:token>/",
+        WatchlistFeed(),
+        name="wiki-watchlist-feed",
+    ),
     path("watchlist/raw/", watchlist_raw_view, name="wiki-watchlist-raw"),
     path("watchlist/pages/", watchlist_pages_view, name="wiki-watchlist-pages"),
     path("patrol/<int:revision_id>", patrol_revision_view, name="wiki-patrol-revision"),

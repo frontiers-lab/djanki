@@ -70,6 +70,7 @@ from apps.user.exceptions import InvalidWatchExpiry, WatchNotFound
 from apps.user.services.preferences import (
     recent_changes_defaults,
     touch_recent_changes_visit,
+    touch_watchlist_visit,
     watchlist_defaults,
 )
 from apps.user.services.watchlist import (
@@ -77,6 +78,7 @@ from apps.user.services.watchlist import (
     clear_watchlist,
     edit_raw_watchlist,
     set_watchlist_expiry,
+    watch_linked_pages,
     watchlist_entries,
     watchlist_pages,
 )
@@ -281,12 +283,19 @@ def _annotate_byte_change(queryset):
     )
 
 
-def _revision_rows(revisions, *, can_rollback: bool = False) -> list[dict]:
+def _revision_rows(
+    revisions,
+    *,
+    can_rollback: bool = False,
+    can_patrol: bool = False,
+) -> list[dict]:
     """Build recent-changes rows with page, diff, history and author links.
 
     ``can_rollback`` reflects the caller's global rollback right; a row offers the
     action only when that revision is the page's current revision and was made by
-    an account. Page-level protection is enforced by the rollback view itself.
+    an account. ``can_patrol`` is the global patrol right and hides the action on
+    revisions that are already patrolled. Page-level protection is enforced by the
+    rollback view itself.
     """
     rows: list[dict] = []
     for revision in revisions:
@@ -312,11 +321,14 @@ def _revision_rows(revisions, *, can_rollback: bool = False) -> list[dict]:
                 "is_new": revision.parent_revision_id is None,
                 "watched": bool(getattr(revision, "watched", False)),
                 "tags": revision_tag_names(revision),
+                "patrolled": revision.patrolled,
                 "can_rollback": (
                     can_rollback
+                    and bool(title)
                     and revision.pk == page.current_revision_id
                     and revision.author_id is not None
                 ),
+                "can_patrol": can_patrol and not revision.patrolled,
                 "rollback_user": author.username if author is not None else "",
             }
         )
@@ -788,15 +800,26 @@ def _page_url(page) -> str:
 
 
 def watchlist_view(request) -> HttpResponse:
-    """Render recent changes to the caller's watched pages."""
+    """Render recent changes to the caller's watched pages.
+
+    ``since=last`` restricts the list to revisions newer than the stored
+    watermark; ``POST action=seen`` advances that watermark, and
+    ``POST action=clear`` removes every watch row.
+    """
     if not request.user.is_authenticated:
         return HttpResponseForbidden(ui("Sign in to view your watchlist"))
     if request.method == "POST":
-        if request.POST.get("action") == "clear":
+        action = request.POST.get("action")
+        if action == "clear":
             clear_watchlist(request.user)
+            return HttpResponseRedirect(reverse("wiki-watchlist"))
+        if action == "seen":
+            touch_watchlist_visit(request.user)
             return HttpResponseRedirect(reverse("wiki-watchlist"))
         return HttpResponseNotAllowed(["GET", "POST"])
     preferences = watchlist_defaults(request.user)
+    last_visit = preferences["last_visit"]
+    since_last = request.GET.get("since") == "last" and last_visit is not None
     days = _int_param(request, "days", preferences["days"], 1, 3650)
     limit = _int_param(request, "limit", preferences["limit"], 1, 500)
     hide_minor = _flag_param(request, "hideminor", preferences["hide_minor"])
@@ -806,8 +829,11 @@ def watchlist_view(request) -> HttpResponse:
         page_id__in=watchlist_pages(request.user).values("pk"),
         deleted=False,
         suppressed=False,
-        created_at__gte=timezone.now() - timedelta(days=days),
     ).select_related("page", "author")
+    if since_last:
+        queryset = queryset.filter(created_at__gt=last_visit)
+    else:
+        queryset = queryset.filter(created_at__gte=timezone.now() - timedelta(days=days))
     if hide_minor:
         queryset = queryset.filter(minor=False)
     if hide_bots:
@@ -819,9 +845,15 @@ def watchlist_view(request) -> HttpResponse:
     page_obj = Paginator(queryset.order_by("-created_at", "-pk"), limit).get_page(
         request.GET.get("page")
     )
-    rows = _revision_rows(page_obj, can_rollback=can(request.user, "rollback"))
+    can_patrol = can(request.user, "patrol")
+    rows = _revision_rows(
+        page_obj,
+        can_rollback=can(request.user, "rollback"),
+        can_patrol=can_patrol,
+    )
     for row in rows:
         row["watched"] = True
+        row["unread"] = last_visit is not None and row["revision"].created_at > last_visit
     page_params = request.GET.copy()
     page_params.pop("page", None)
     return render(
@@ -832,6 +864,9 @@ def watchlist_view(request) -> HttpResponse:
             "page_obj": page_obj,
             "has_watched_pages": watchlist_pages(request.user).exists(),
             "page_query": f"&{page_params.urlencode()}" if page_params else "",
+            "since_last": since_last,
+            "last_visit": last_visit,
+            "can_patrol": can_patrol,
             "filters": {
                 "days": days,
                 "limit": limit,
@@ -1048,12 +1083,30 @@ def watchlist_raw_view(request) -> HttpResponse:
     result: RawWatchlistResult | None = None
     raw_text = request.POST.get("titles", "")
     remove = request.POST.get("mode") == "remove"
+    source_title = (request.POST.get("source") or "").strip()
+    linked_error = ""
     if request.method == "POST":
-        result = edit_raw_watchlist(
-            user=request.user,
-            titles=raw_text.splitlines(),
-            remove=remove,
-        )
+        if request.POST.get("action") == "watch_linked":
+            if not source_title:
+                linked_error = ui("Enter a page title.")
+            else:
+                try:
+                    resolution = resolve_title(source_title)
+                except (InvalidTitle, PageNotFound, RedirectLoop):
+                    linked_error = ui("That page could not be found.")
+                else:
+                    if not can(request.user, "read", resolution.page):
+                        raise Http404
+                    result = watch_linked_pages(
+                        user=request.user,
+                        source_page=resolution.page,
+                    )
+        else:
+            result = edit_raw_watchlist(
+                user=request.user,
+                titles=raw_text.splitlines(),
+                remove=remove,
+            )
     return render(
         request,
         "webui/watchlist_raw.html",
@@ -1061,6 +1114,8 @@ def watchlist_raw_view(request) -> HttpResponse:
             "raw_text": raw_text,
             "mode": "remove" if remove else "add",
             "result": result,
+            "source_title": source_title,
+            "linked_error": linked_error,
         },
     )
 

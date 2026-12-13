@@ -41,6 +41,18 @@ class UserPreferences(models.Model):
     watchlist_hide_minor = models.BooleanField(default=False)
     watchlist_hide_bots = models.BooleanField(default=False)
     watchlist_email = models.BooleanField(default=False)
+    watchlist_last_visit = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the reader last marked the watchlist seen.",
+    )
+    watchlist_feed_token_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text="SHA-256 hex digest of the private watchlist feed token.",
+    )
 
     # Recent-changes options.
     rc_days = models.PositiveSmallIntegerField(default=7)

@@ -60,6 +60,30 @@ def test_preference_sections_render(user, section):
     assert response.status_code == 200
 
 
+def test_watchlist_feed_preferences_generates_once_and_revokes(user):
+    """The feed card shows the URL once with ``no-store`` and can revoke it."""
+    client = Client()
+    client.force_login(user)
+
+    generated = client.post(
+        "/preferences/",
+        {"section": "watchlist", "action": "generate_feed"},
+    )
+
+    assert generated.status_code == 200
+    assert generated["Cache-Control"] == "no-store"
+    assert b"/watchlist/feed/" in generated.content
+    assert get_preferences(user).watchlist_feed_token_hash
+
+    revoked = client.post(
+        "/preferences/",
+        {"section": "watchlist", "action": "revoke_feed"},
+    )
+
+    assert revoked.status_code == 302
+    assert get_preferences(user).watchlist_feed_token_hash == ""
+
+
 def test_password_change_requires_current_password(user):
     """A wrong current password is rejected; a correct one updates it."""
     client = Client()

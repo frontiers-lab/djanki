@@ -106,8 +106,9 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/patrol/{revision_id}` | `navigation.patrol_revision_view` | POST: mark a revision patrolled |
 | `/rollback/{title}` | `navigation.rollback_view` | POST: revert one editor's newest consecutive edits (ADR 0031) |
 | `/search/` | `navigation.search_view` | Search form and paginated current-revision results, with an optional namespace filter, highlighted terms and did-you-mean links when a query matches few pages |
-| `/watchlist/` | `navigation.watchlist_view` | Recent changes to the signed-in user's watched pages; `POST action=clear` empties the list |
-| `/watchlist/raw/` | `navigation.watchlist_raw_view` | GET/POST bulk editor: one `Namespace:Title` per line, add or remove mode, per-line results |
+| `/watchlist/` | `navigation.watchlist_view` | Recent changes to the signed-in user's watched pages; `since=last` shows only changes newer than the watermark, `POST action=seen` advances it, `POST action=clear` empties the list, and permitted readers get per-row patrol/rollback controls |
+| `/watchlist/feed/{token}/` | `feeds.WatchlistFeed` | RSS feed of the token owner's watched-page changes; the token is a revocable bearer secret |
+| `/watchlist/raw/` | `navigation.watchlist_raw_view` | GET/POST bulk editor: one `Namespace:Title` per line, add or remove mode, per-line results with normalized invalid lines; `action=watch_linked` watches every existing page linked from a source page |
 | `/watchlist/pages/` | `navigation.watchlist_pages_view` | Watched pages with expiry state and per-row set/renew/clear forms |
 | `/upload/` | `pages.upload_view` | Upload a file with optional license, description, author, source, categories and change tags; `?title=File:{name}` opens a new-version form that submits the displayed revision as `base_revision` |
 | `/wiki/Category:{name}` | `navigation.category_view` | Category description and visible member pages |
@@ -123,6 +124,16 @@ active timezone; blank or `infinite` means permanent). Expired watches disappear
 from `/watchlist/` and `/watchlist/pages/`, and `/watchlist/raw/` reports
 `added`/`removed`/`unchanged`/`invalid` per line while committing the valid lines
 in one transaction. See [ADR 0046](../../arch/decisions/0046-watchlist-raw-edit-and-expiry.md).
+
+Watchlist finishing (ADR 0068): `/watchlist/?since=last` filters on
+`UserPreferences.watchlist_last_visit`, which only `POST action=seen` advances;
+newer rows carry an unread chip. `/watchlist/feed/{token}/` is an RSS feed whose
+hashed, revocable token is generated and revoked from the watchlist preferences
+card; the URL is shown once with `no-store`. Rows offer `mark patrolled` and
+`rollback` forms to callers holding the global rights, reusing the shared
+`/patrol/{revision_id}` and `/rollback/{title}` views. The raw editor shows the
+normalized title beside a rejected line and can watch every page linked from a
+given source page through active `LinkBinding` projections.
 
 ## Scope
 
@@ -279,7 +290,9 @@ in one transaction. See [ADR 0046](../../arch/decisions/0046-watchlist-raw-edit-
   [ADR 0048](../../arch/decisions/0048-interwiki-map.md).
 - Preferences are stored in `apps.user.models.UserPreferences`; the timezone is
   activated by `apps.user.middleware.UserTimezoneMiddleware` from the session.
-  The watchlist section also exposes the opt-in `watchlist_email` checkbox; mail is
+  The watchlist section also exposes the opt-in `watchlist_email` checkbox and a
+  private feed card that generates or revokes the token-authenticated RSS URL; the
+  generated URL is shown once with `Cache-Control: no-store`. Mail is
   still gated by the email section's `email_allow`, a confirmed address and the
   site email switch. The language field accepts every code in `settings.LANGUAGES`;
   a Chinese regional code persists as-is, activates its script catalogue and drives

@@ -105,6 +105,29 @@
           </div>
           <div class="card__footer form-actions"><button class="button button--primary" type="submit">{% ui "Save watchlist defaults" %}</button></div>
         </form>
+        <form class="card form" method="post">
+          <div class="card__header"><h2 class="card__title">{% ui "Watchlist feed" %}</h2></div>
+          <div class="card__body form">
+            {% csrf_token %}
+            <input type="hidden" name="section" value="watchlist">
+            <p class="field__hint">{% ui "Subscribe to changes on your watched pages in a feed reader. The URL is private and works without signing in." %}</p>
+            {% if issued_feed_url %}
+              <div class="field">
+                <label class="field__label" for="watchlist-feed-url">{% ui "Feed URL" %}</label>
+                <input class="input" id="watchlist-feed-url" type="url" value="{{ issued_feed_url }}" readonly>
+                <p class="field__hint">{% ui "Copy this URL now; it is shown only once." %}</p>
+              </div>
+            {% endif %}
+            <div class="form-actions">
+              {% if feed_enabled %}
+                <button class="button" type="submit" name="action" value="generate_feed">{% ui "Replace feed URL" %}</button>
+                <button class="button button--quiet" type="submit" name="action" value="revoke_feed">{% ui "Revoke feed URL" %}</button>
+              {% else %}
+                <button class="button button--primary" type="submit" name="action" value="generate_feed">{% ui "Generate feed URL" %}</button>
+              {% endif %}
+            </div>
+          </div>
+        </form>
       {% elif section == 'email' %}
         <form class="card form" method="post">
           <div class="card__header"><h2 class="card__title">{% ui "Email address" %}</h2></div>

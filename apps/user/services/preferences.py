@@ -129,6 +129,23 @@ def touch_recent_changes_visit(user) -> None:
     UserPreferences.objects.filter(user=user).update(rc_last_visit=timezone.now())
 
 
+def touch_watchlist_visit(user, *, seen_at=None):
+    """Advance the reader's watchlist watermark and return the new instant.
+
+    A row is created when the account has never opened preferences, so marking
+    the list seen works without a prior page load. ``seen_at`` lets a caller pin
+    the instant (tests and batched reads); it defaults to ``timezone.now()``.
+    """
+    from django.utils import timezone
+
+    moment = seen_at or timezone.now()
+    UserPreferences.objects.update_or_create(
+        user=user,
+        defaults={"watchlist_last_visit": moment},
+    )
+    return moment
+
+
 def recent_changes_defaults(user) -> dict[str, Any]:
     """Return recent-changes options for ``user`` or the anonymous defaults."""
     defaults: dict[str, Any] = {
@@ -161,11 +178,12 @@ def recent_changes_defaults(user) -> dict[str, Any]:
 
 def watchlist_defaults(user) -> dict[str, Any]:
     """Return watchlist display options for ``user`` or the anonymous defaults."""
-    defaults = {
+    defaults: dict[str, Any] = {
         "days": 7,
         "limit": 50,
         "hide_minor": False,
         "hide_bots": False,
+        "last_visit": None,
     }
     if not getattr(user, "is_authenticated", False):
         return defaults
@@ -176,6 +194,7 @@ def watchlist_defaults(user) -> dict[str, Any]:
             "limit": preferences.watchlist_limit,
             "hide_minor": preferences.watchlist_hide_minor,
             "hide_bots": preferences.watchlist_hide_bots,
+            "last_visit": preferences.watchlist_last_visit,
         }
     )
     return defaults
