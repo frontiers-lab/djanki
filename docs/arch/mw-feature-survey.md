@@ -183,14 +183,14 @@ implementation section of the design.
 | Reason | Required/optional | Implemented | Implemented |
 | Autoblock | Last used IP + subsequent | Implemented (last used IP only) | Implemented; subsequent-IP autoblock remains a **Gap** |
 | Account creation block | `nocreate` | Model field; registration did not enforce | Enforced for account creation |
-| Email block | `noemail` | **Gap** | **Gap** |
-| Talk-page edit block | `allowusertalk` | **Gap** | **Gap** |
-| Partial blocks | Pages/namespaces/actions | **Gap** (soft IP blocks only) | **Gap** |
-| Hide user | `hideuser` | **Gap** | **Gap** |
-| Block list | `Special:BlockList`, filters | Listing | Listing + unblock links |
-| Block log | `Special:Log/block` | Operation log filter | Operation log filter |
-| Unblock | `Special:Unblock` | Service + API | Form |
-| Block ID lookup | `#123` | **Gap** | **Gap** |
+| Email block | `noemail` | **Gap** | Implemented (`Block.noemail`, default on) |
+| Talk-page edit block | `allowusertalk` | **Gap** | Implemented (own `User talk:` page only) |
+| Partial blocks | Pages/namespaces/actions | **Gap** (soft IP blocks only) | Soft IP blocks implemented; page/namespace/action partial blocks remain a **Gap** |
+| Hide user | `hideuser` | **Gap** | Implemented (`user.hide_user`, redacted listings/logs) |
+| Block list | `Special:BlockList`, filters | Listing | Listing + restriction badges + unblock links |
+| Block log | `Special:Log/block` | Operation log filter | Operation log filter (hidden targets redacted) |
+| Unblock | `Special:Unblock` | Service + API | Form, target or `#id` |
+| Block ID lookup | `#123` | **Gap** | Implemented (REST, MediaWiki, browser) |
 
 ## 8. Logs and moderation
 

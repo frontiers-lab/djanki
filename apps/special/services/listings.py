@@ -72,7 +72,8 @@ class Listing:
     section: str
     columns: tuple[Column, ...]
     source: ListingSource
-    row: Callable[[Any], list[Cell]]
+    row: Callable[[Any, Any], list[Cell]]
+    """Render one source object for the requesting user, e.g. ``row(obj, user)``."""
     params: tuple[Param, ...] = ()
     empty_message: str = "Nothing to show."
     required_action: str | None = None

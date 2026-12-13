@@ -20,6 +20,8 @@ from apps.core.permissions import (
     can,
     can_review_suppressed,
     can_view_deleted,
+    can_view_hidden_block,
+    can_view_hidden_users,
     require,
 )
 from apps.core.selectors import (
@@ -55,7 +57,13 @@ from apps.special.services.operations import DELETE_EVENTS
 from apps.template.services.transclusion import expand_templates
 from common.hooks import apply_filters
 from apps.user.models import Block, WikiUser
-from apps.user.services.blocks import block_ip, block_user, unblock_ip, unblock_user
+from apps.user.services.blocks import (
+    block_ip,
+    block_user,
+    unblock_block,
+    unblock_ip,
+    unblock_user,
+)
 from apps.user.services.preferences import get_preferences, update_preferences
 from apps.user.services.rights import change_user_groups
 from apps.user.services.watchlist import unwatch_page, watch_page, watchlist_pages
@@ -853,11 +861,14 @@ class MediaWikiActionView(APIView):
         rows: list[dict] = []
         for log in logs[:limit]:
             mapped = LOG_EVENT_MAP[log.event]
+            title = log.target_title or log.actor_name
+            if log.details.get("hide_user") and not can_view_hidden_users(request.user):
+                title = "(hidden)"
             rows.append(
                 {
                     "logid": log.pk,
                     "ns": 0,
-                    "title": log.target_title or log.actor_name,
+                    "title": title,
                     "type": mapped[0],
                     "action": mapped[1],
                     "user": log.actor_name,
@@ -1094,7 +1105,7 @@ class MediaWikiActionView(APIView):
             rows.append(
                 {
                     "id": block.pk,
-                    "user": block.display_target,
+                    "user": block.display_target_for(request.user),
                     "by": block.blocked_by_name,
                     "timestamp": block.start_at.isoformat(),
                     "expiry": block.expires_at.isoformat() if block.expires_at else "infinite",
@@ -1102,6 +1113,9 @@ class MediaWikiActionView(APIView):
                     "nocreate": block.no_create,
                     "autoblock": block.autoblock,
                     "soft": block.soft,
+                    "noemail": block.noemail,
+                    "allowusertalk": block.allow_usertalk,
+                    "hideuser": block.hide_user,
                 }
             )
         return rows
@@ -1430,25 +1444,55 @@ class MediaWikiActionView(APIView):
     def _block(self, request, values: dict) -> Response:
         """Place a block through the user block services."""
         kind, target = self._resolve_block_target(values["user"].strip())
+        hide_user = values.get("hideuser", False)
+        allow_usertalk = values.get("allowusertalk", False)
+        if kind != "user" and (hide_user or allow_usertalk):
+            raise serializers.ValidationError(
+                {"user": "hideuser and allowusertalk require a username target."}
+            )
         kwargs = {
             "blocked_by": request.user,
             "reason": values.get("reason", ""),
             "expires_at": values.get("expiry_at"),
             "autoblock": values.get("autoblock", False),
             "no_create": values.get("nocreate", False),
+            "noemail": values.get("noemail", True),
         }
         if kind == "user":
-            block_user(target=target, **kwargs)
+            block_user(
+                target=target,
+                allow_usertalk=allow_usertalk,
+                hide_user=hide_user,
+                **kwargs,
+            )
         elif kind == "ip":
             block_ip(ip=target, soft=values.get("softblock", False), **kwargs)
         else:
             block_ip(range=target, soft=values.get("softblock", False), **kwargs)
-        return Response({"block": {"user": values["user"], "expiry": values.get("expiry")}})
+        return Response(
+            {
+                "block": {
+                    "user": values["user"],
+                    "expiry": values.get("expiry"),
+                    "noemail": values.get("noemail", True),
+                    "allowusertalk": allow_usertalk,
+                    "hideuser": hide_user,
+                }
+            }
+        )
 
     def _unblock(self, request, values: dict) -> Response:
-        """Lift active blocks through the user block services."""
-        kind, target = self._resolve_block_target(values["user"].strip())
+        """Lift one block by id, or every active block for a target."""
         reason = values.get("reason", "")
+        block_id = values.get("id")
+        if block_id is not None:
+            lifted = unblock_block(
+                block_id=block_id,
+                unblocked_by=request.user,
+                reason=reason,
+            )
+            return Response({"unblock": {"id": block_id, "unblocked": lifted}})
+        kind, target = self._resolve_block_target(values["user"].strip())
         if kind == "user":
             lifted = unblock_user(target=target, unblocked_by=request.user, reason=reason)
         elif kind == "ip":

@@ -19,6 +19,7 @@ from apps.user.models import Block
 from apps.user.services.blocks import (
     block_ip,
     block_user,
+    unblock_block,
     unblock_ip,
     unblock_user,
 )
@@ -51,8 +52,14 @@ class UserBlockView(APIView):
             expires_at=data.get("expires_at"),
             autoblock=data.get("autoblock", False),
             no_create=data.get("no_create", False),
+            noemail=data.get("noemail", True),
+            allow_usertalk=data.get("allow_usertalk", False),
+            hide_user=data.get("hide_user", False),
         )
-        return Response(BlockSerializer(block).data, status=status.HTTP_201_CREATED)
+        return Response(
+            BlockSerializer(block, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class UserUnblockView(APIView):
@@ -84,7 +91,9 @@ class UserBlocksView(APIView):
         queryset = target.blocks.select_related("target", "blocked_by").order_by("-start_at", "-id")
         paginator = PageNumberPagination()
         blocks: list[Block] = paginator.paginate_queryset(queryset, request, view=self) or []
-        return paginator.get_paginated_response(BlockSerializer(blocks, many=True).data)
+        return paginator.get_paginated_response(
+            BlockSerializer(blocks, many=True, context={"request": request}).data
+        )
 
 
 class PlaceBlockView(APIView):
@@ -103,14 +112,23 @@ class PlaceBlockView(APIView):
             "expires_at": data.get("expires_at"),
             "autoblock": data.get("autoblock", False),
             "no_create": data.get("no_create", False),
+            "noemail": data.get("noemail", True),
         }
         if data["target_kind"] == "user":
-            block = block_user(target=get_user_or_404(data["target_user_id"]), **kwargs)
+            block = block_user(
+                target=get_user_or_404(data["target_user_id"]),
+                allow_usertalk=data.get("allow_usertalk", False),
+                hide_user=data.get("hide_user", False),
+                **kwargs,
+            )
         elif data["target_kind"] == "ip":
             block = block_ip(ip=data["target_ip"], soft=data.get("soft", False), **kwargs)
         else:
             block = block_ip(range=data["target_range"], soft=data.get("soft", False), **kwargs)
-        return Response(BlockSerializer(block).data, status=status.HTTP_201_CREATED)
+        return Response(
+            BlockSerializer(block, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class LiftBlockView(APIView):
@@ -144,6 +162,23 @@ class LiftBlockView(APIView):
         return Response({"unblocked": count})
 
 
+class LiftBlockByIdView(APIView):
+    """Lift exactly one active block by its id."""
+
+    serializer_class = UnblockUserSerializer
+
+    def post(self, request, block_id: int):
+        """Lift one block and its derived autoblocks."""
+        serializer = UnblockUserSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        count = unblock_block(
+            block_id=block_id,
+            unblocked_by=request.user,
+            reason=serializer.validated_data.get("reason", ""),
+        )
+        return Response({"unblocked": count, "block_id": block_id})
+
+
 class IpBlocksView(APIView):
     """Return the active blocks covering an IP address or range."""
 
@@ -158,4 +193,6 @@ class IpBlocksView(APIView):
         matches = Block.active_blocks_for_ip(ip)
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(matches, request, view=self) or []
-        return paginator.get_paginated_response(BlockSerializer(page, many=True).data)
+        return paginator.get_paginated_response(
+            BlockSerializer(page, many=True, context={"request": request}).data
+        )

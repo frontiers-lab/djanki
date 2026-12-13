@@ -48,6 +48,18 @@ def user_email_url(username: str) -> str:
     return reverse("wiki-email-user", kwargs={"username": username})
 
 
+@register.simple_tag
+def block_target(block, user) -> str:
+    """Return a block's target, redacting a hidden username when required."""
+    return block.display_target_for(user)
+
+
+@register.simple_tag
+def block_unblock_url(block) -> str:
+    """Return the block-ID unblock URL so hidden usernames never enter the link."""
+    return f"{reverse('wiki-special-unblock')}?id={block.pk}"
+
+
 @register.filter
 def signed_bytes(value) -> str:
     """Format a byte delta with a leading sign for recent-changes rows."""

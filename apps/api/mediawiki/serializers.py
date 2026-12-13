@@ -60,9 +60,13 @@ class MediaWikiActionSerializer(serializers.Serializer):
     add = serializers.CharField(required=False, allow_blank=True, default="")
     remove = serializers.CharField(required=False, allow_blank=True, default="")
     revid = serializers.IntegerField(required=False, min_value=1)
+    id = serializers.IntegerField(required=False, min_value=1)
     nocreate = serializers.BooleanField(required=False, default=False)
     autoblock = serializers.BooleanField(required=False, default=False)
     softblock = serializers.BooleanField(required=False, default=False)
+    noemail = serializers.BooleanField(required=False, default=True)
+    allowusertalk = serializers.BooleanField(required=False, default=False)
+    hideuser = serializers.BooleanField(required=False, default=False)
     patrolled = serializers.BooleanField(required=False, default=True)
     language = serializers.CharField(required=False, allow_blank=True)
     timezone = serializers.CharField(required=False, allow_blank=True)
@@ -297,7 +301,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
             "options": (),
             "userrights": ("user",),
             "block": ("user",),
-            "unblock": ("user",),
+            "unblock": (),
             "patrol": ("revid",),
             "maniptags": ("revid",),
             "rollback": (),
@@ -307,4 +311,18 @@ class MediaWikiActionSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {field: "This field is required for this action." for field in missing}
             )
+        if attrs["action"] == "unblock" and not (attrs.get("id") or attrs.get("user", "").strip()):
+            raise serializers.ValidationError(
+                {"user": "Provide id or user for action=unblock."}
+            )
+        if attrs["action"] != "block" and attrs.get("hideuser"):
+            raise serializers.ValidationError(
+                {"hideuser": "hideuser is only supported for action=block."}
+            )
+        if attrs["action"] == "block":
+            target = attrs.get("user", "").strip()
+            if attrs.get("hideuser") and not target:
+                raise serializers.ValidationError(
+                    {"hideuser": "hideuser requires a user target."}
+                )
         return attrs

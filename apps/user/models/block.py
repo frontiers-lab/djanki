@@ -137,6 +137,19 @@ class Block(models.Model):
             return self.target_ip
         return self.target_range
 
+    def display_target_for(self, user) -> str:
+        """Return the target visible to ``user``, redacting hidden usernames.
+
+        Every read path that shows a block target should call this method rather
+        than :attr:`display_target`, so a caller cannot accidentally bypass the
+        ``user.hide_user`` redaction.
+        """
+        from apps.core.permissions import can_view_hidden_block
+
+        if not can_view_hidden_block(user, self):
+            return "(hidden)"
+        return self.display_target
+
     @property
     def is_expired(self) -> bool:
         """Return whether the block has an expiry in the past."""

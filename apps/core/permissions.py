@@ -49,6 +49,7 @@ MW_RIGHTS = {
     "movefile": "core.move_page",
     "block": "user.block_user",
     "unblock": "user.unblock_user",
+    "hideuser": "user.hide_user",
     "userrights": "user.change_user_rights",
     "sendemail": "user.send_email",
     "bot": "user.bot",
@@ -173,42 +174,66 @@ def _active_blocks_for(user) -> list:
     return list(Block.active_for(user))
 
 
-def _own_user_talk_title(user, page, namespace, title) -> bool:
+def _own_user_talk_title(user, page, namespace, title, title_key=None) -> bool:
     """Return whether the target title is the user's own ``User talk:`` page.
 
-    ``page`` takes precedence when supplied. Pages without an active primary title
-    (for example during creation) fall back to the optional ``namespace``/``title``
-    pair. Both sides are normalized with :func:`apps.core.titles.normalize_title`
-    so underscores, whitespace and casefold differences do not bypass the check.
+    ``page`` takes precedence when supplied; the comparison uses the page's
+    canonical binding key instead of re-parsing a display title. Pages without an
+    active primary title (for example during creation) fall back to the optional
+    ``namespace``/``title`` pair, parsed exactly once. A parsed namespace other
+    than ``USER_TALK`` is rejected so a prefixed or colon-bearing display title
+    cannot impersonate the talk page.
     """
     if page is not None:
         if getattr(page, "namespace", None) != USER_TALK:
             return False
-        namespace = USER_TALK
-        title = getattr(page, "primary_title", None)
-    if namespace != USER_TALK or not title:
-        return False
+        key = getattr(page, "canonical_title_key", None)
+        if not key:
+            return False
+    else:
+        if namespace != USER_TALK or not title:
+            return False
+        if title_key is not None:
+            key = title_key
+        else:
+            try:
+                parsed = normalize_title(str(title), USER_TALK)
+            except InvalidTitle:
+                return False
+            if parsed.namespace != USER_TALK:
+                return False
+            key = parsed.key
     username = user.get_username() if hasattr(user, "get_username") else ""
     if not username:
         return False
     try:
-        return normalize_title(str(title), USER_TALK).key == normalize_title(
-            str(username), USER_TALK
-        ).key
+        username_title = normalize_title(str(username), USER_TALK)
     except InvalidTitle:
         return False
+    if username_title.namespace != USER_TALK:
+        return False
+    return key == username_title.key
 
 
-def block_restriction(user, action: str, page=None, *, title=None, namespace=None) -> str | None:
+def block_restriction(
+    user,
+    action: str,
+    page=None,
+    *,
+    title=None,
+    namespace=None,
+    title_key=None,
+) -> str | None:
     """Return the active-block restriction that denies ``action``, or ``None``.
 
     Reads are never restricted by a block. ``send_email`` is denied only when an
     active block sets ``noemail``; every other action is denied while blocked,
-    except editing the user's own ``User talk:`` page when an active block allows
-    it. The exception is deliberately narrow: it does not grant creation of other
-    pages, moves, deletes or edits to another user's talk page. Multiple active
-    rows are unioned conservatively for restrictions; the talk-page exception is
-    granted when any active block allows it.
+    except editing the user's own ``User talk:`` page when every active block
+    allows it. The exception is deliberately narrow: it does not grant creation
+    of other pages, moves, deletes or edits to another user's talk page. Multiple
+    active rows are unioned conservatively: any restriction applies, and the
+    talk-page exception requires unanimity so a stale permissive row cannot
+    override a newer restrictive block.
     """
     if action == "read":
         return None
@@ -217,8 +242,10 @@ def block_restriction(user, action: str, page=None, *, title=None, namespace=Non
         return None
     if action == "send_email":
         return "email" if any(block.noemail for block in blocks) else None
-    if action == "edit" and _own_user_talk_title(user, page, namespace, title):
-        return None if any(block.allow_usertalk for block in blocks) else "blocked"
+    if action == "edit" and _own_user_talk_title(
+        user, page, namespace, title, title_key
+    ):
+        return None if all(block.allow_usertalk for block in blocks) else "blocked"
     return "blocked"
 
 
@@ -229,11 +256,12 @@ def can(
     *,
     title: str | None = None,
     namespace: int | None = None,
+    title_key: str | None = None,
 ) -> bool:
     """Return whether ``user`` may perform ``action``, optionally on ``page``.
 
-    ``title``/``namespace`` describe a page that does not exist yet, so the
-    blocked-user talk-page exception can be evaluated on the creation path.
+    ``title``/``namespace``/``title_key`` describe a page that does not exist yet,
+    so the blocked-user talk-page exception can be evaluated on the creation path.
     """
     if action not in PERMISSION_MAP:
         raise ValueError(f"Unknown action: {action}")
@@ -245,7 +273,14 @@ def can(
         return False
     if getattr(user, "is_deleted", False) or not getattr(user, "is_active", True):
         return False
-    if block_restriction(user, action, page, title=title, namespace=namespace):
+    if block_restriction(
+        user,
+        action,
+        page,
+        title=title,
+        namespace=namespace,
+        title_key=title_key,
+    ):
         return False
 
     if not (getattr(user, "is_superuser", False) or _has_perm(user, PERMISSION_MAP[action])):
@@ -288,9 +323,21 @@ def can_reuse_current_content(user, page) -> bool:
     return _is_superuser(user) or _has_perm(user, "core.suppress_page")
 
 
-def require(user, action: str, page=None) -> None:
-    """Raise ``PermissionDenied`` unless ``user`` may perform ``action``."""
-    if not can(user, action, page):
+def require(
+    user,
+    action: str,
+    page=None,
+    *,
+    title: str | None = None,
+    namespace: int | None = None,
+    title_key: str | None = None,
+) -> None:
+    """Raise ``PermissionDenied`` unless ``user`` may perform ``action``.
+
+    ``title``/``namespace``/``title_key`` describe a page that does not exist yet,
+    matching :func:`can`.
+    """
+    if not can(user, action, page, title=title, namespace=namespace, title_key=title_key):
         raise PermissionDenied(
             details={
                 "action": action,

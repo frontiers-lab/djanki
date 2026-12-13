@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 
 from django.contrib import messages
 from django.contrib.auth.models import Group
@@ -13,10 +14,16 @@ from django.urls import reverse
 from django.utils.translation import gettext
 from apps.interface.services.messages import ui as _
 
-from apps.core.permissions import can
-from apps.user.exceptions import InvalidBlock, InvalidUserRights
+from apps.core.permissions import can, can_view_hidden_block
+from apps.user.exceptions import BlockNotFound, InvalidBlock, InvalidUserRights
 from apps.user.models import Block, GroupGrant, WikiUser
-from apps.user.services.blocks import block_ip, block_user, unblock_ip, unblock_user
+from apps.user.services.blocks import (
+    block_ip,
+    block_user,
+    unblock_block,
+    unblock_ip,
+    unblock_user,
+)
 from apps.user.services.rights import (
     GROUP_METADATA,
     assignable_group_options,
@@ -182,6 +189,33 @@ def _active_blocks(kind: str, target) -> list[Block]:
     return list(Block.active().filter(target_range=target))
 
 
+_BLOCK_ID_RE = re.compile(r"^#?(\d+)$")
+
+
+def _parse_block_id(value: str) -> int | None:
+    """Return the numeric block id encoded as ``123`` or ``#123``."""
+    match = _BLOCK_ID_RE.match((value or "").strip())
+    return int(match.group(1)) if match else None
+
+
+def _block_by_id(block_id: int) -> Block | None:
+    """Return an active block by id, or ``None`` when absent or inactive."""
+    block = Block.objects.select_related("target", "blocked_by").filter(pk=block_id).first()
+    return block if block is not None and block.is_active else None
+
+
+def _redact_blocks(blocks: list[Block], user) -> list[Block]:
+    """Mark each block's target visibility for the requesting user.
+
+    Templates must still use ``display_target_for(user)``; this annotation is a
+    second guard so a view that renders a target directly cannot leak a hidden
+    username by accident.
+    """
+    for block in blocks:
+        block.hidden_for_caller = not can_view_hidden_block(user, block)
+    return blocks
+
+
 def block_view(request: HttpRequest) -> HttpResponse:
     """Place a block on a user, IP address or range."""
     if not can(request.user, "block"):
@@ -204,6 +238,13 @@ def block_view(request: HttpRequest) -> HttpResponse:
             kind, target = resolved
             if kind == "user" and form.cleaned_data["soft"]:
                 form.add_error("soft", _("Soft blocks only apply to IP addresses and ranges."))
+            elif kind != "user" and (
+                form.cleaned_data["hide_user"] or form.cleaned_data["allow_usertalk"]
+            ):
+                form.add_error(
+                    None,
+                    _("Hiding a user and talk-page exceptions only apply to user targets."),
+                )
             else:
                 try:
                     if kind == "user":
@@ -214,6 +255,9 @@ def block_view(request: HttpRequest) -> HttpResponse:
                             expires_at=form.cleaned_data["expires"],
                             autoblock=form.cleaned_data["autoblock"],
                             no_create=form.cleaned_data["no_create"],
+                            noemail=form.cleaned_data["noemail"],
+                            allow_usertalk=form.cleaned_data["allow_usertalk"],
+                            hide_user=form.cleaned_data["hide_user"],
                         )
                     else:
                         kwargs = {
@@ -222,6 +266,7 @@ def block_view(request: HttpRequest) -> HttpResponse:
                             "expires_at": form.cleaned_data["expires"],
                             "autoblock": form.cleaned_data["autoblock"],
                             "no_create": form.cleaned_data["no_create"],
+                            "noemail": form.cleaned_data["noemail"],
                             "soft": form.cleaned_data["soft"],
                         }
                         if kind == "ip":
@@ -245,52 +290,86 @@ def block_view(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "webui/special/block.html",
-        {"form": form, "active": active, "target_label": target_label},
+        {
+            "form": form,
+            "active": _redact_blocks(active, request.user),
+            "target_label": target_label,
+            "can_hide_user": can(request.user, "hide_user"),
+        },
     )
 
 
 def unblock_view(request: HttpRequest) -> HttpResponse:
-    """Lift active blocks for a user, IP address or range."""
+    """Lift active blocks by target or by a numeric ``#123`` block id."""
     if not can(request.user, "unblock"):
         return _forbidden(_("You may not unblock users."))
 
-    form = UnblockForm(request.POST or None, initial={"target": request.GET.get("target", "")})
+    requested_id = request.GET.get("id", "")
+    initial_target = f"#{requested_id}" if requested_id else request.GET.get("target", "")
+    form = UnblockForm(request.POST or None, initial={"target": initial_target})
     active: list[Block] = []
-    target_label = request.GET.get("target", "")
+    target_label = initial_target
 
     if request.method == "POST" and form.is_valid():
         value = form.cleaned_data["target"].strip()
         target_label = value
-        try:
-            kind, target = _resolve_target(value)
-        except InvalidBlock as exc:
-            form.add_error("target", exc.message)
-        else:
-            reason = form.cleaned_data["reason"]
-            if kind == "user":
-                lifted = unblock_user(
-                    target=target,
+        block_id = _parse_block_id(value)
+        reason = form.cleaned_data["reason"]
+        if block_id is not None:
+            try:
+                lifted = unblock_block(
+                    block_id=block_id,
                     unblocked_by=request.user,
                     reason=reason,
                 )
-            elif kind == "ip":
-                lifted = unblock_ip(unblocked_by=request.user, reason=reason, ip=target)
+            except (BlockNotFound, InvalidBlock) as exc:
+                form.add_error("target", exc.message)
             else:
-                lifted = unblock_ip(unblocked_by=request.user, reason=reason, range=target)
-            if lifted:
-                messages.success(request, _("The block was lifted."))
+                if lifted:
+                    messages.success(request, _("The block was lifted."))
+                else:
+                    messages.info(request, _("There was no active block for that target."))
+                return redirect(reverse("wiki-special-listing", kwargs={"listing": "blocks"}))
+        else:
+            try:
+                kind, target = _resolve_target(value)
+            except InvalidBlock as exc:
+                form.add_error("target", exc.message)
             else:
-                messages.info(request, _("There was no active block for that target."))
-            return redirect(reverse("wiki-special-listing", kwargs={"listing": "blocks"}))
+                if kind == "user":
+                    lifted = unblock_user(
+                        target=target,
+                        unblocked_by=request.user,
+                        reason=reason,
+                    )
+                elif kind == "ip":
+                    lifted = unblock_ip(unblocked_by=request.user, reason=reason, ip=target)
+                else:
+                    lifted = unblock_ip(unblocked_by=request.user, reason=reason, range=target)
+                if lifted:
+                    messages.success(request, _("The block was lifted."))
+                else:
+                    messages.info(request, _("There was no active block for that target."))
+                return redirect(reverse("wiki-special-listing", kwargs={"listing": "blocks"}))
 
     if target_label:
-        try:
-            active = _active_blocks(*_resolve_target(target_label))
-        except InvalidBlock:
-            active = []
+        block_id = _parse_block_id(target_label)
+        if block_id is not None:
+            block = _block_by_id(block_id)
+            active = [block] if block is not None else []
+        else:
+            try:
+                active = _active_blocks(*_resolve_target(target_label))
+            except InvalidBlock:
+                active = []
 
     return render(
         request,
         "webui/special/unblock.html",
-        {"form": form, "active": active, "target_label": target_label},
+        {
+            "form": form,
+            "active": _redact_blocks(active, request.user),
+            "target_label": target_label,
+            "can_hide_user": can(request.user, "hide_user"),
+        },
     )

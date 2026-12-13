@@ -3407,3 +3407,63 @@ msgstr "找不到要回退其编辑的用户。"
 #: apps/webui/views/navigation.py
 msgid "You may not roll back edits on this page."
 msgstr "你不能回退此页面上的编辑。"
+
+#: apps/webui/forms.py
+msgid "Prevent email"
+msgstr "禁止电子邮件"
+
+#: apps/webui/forms.py
+msgid "The blocked account cannot use wiki-mediated email."
+msgstr "被封禁的账号不能使用 wiki 代发邮件。"
+
+#: apps/webui/forms.py
+msgid "Allow editing their own talk page"
+msgstr "允许编辑自己的讨论页"
+
+#: apps/webui/forms.py
+msgid "Only the target's own User talk: page is exempted."
+msgstr "仅豁免目标用户自己的 User talk: 页面。"
+
+#: apps/webui/forms.py
+msgid "Hide username from block logs and listings"
+msgstr "在封禁日志和列表中隐藏用户名"
+
+#: apps/webui/forms.py
+msgid "Requires the hide-user right. The block itself remains visible."
+msgstr "需要隐藏用户权限。封禁本身仍然可见。"
+
+#: apps/webui/forms.py
+msgid "User, IP address, range or #block ID"
+msgstr "用户、IP 地址、段或 #封禁 ID"
+
+#: apps/webui/forms.py
+msgid "Use #123 to lift exactly one block from the list."
+msgstr "使用 #123 仅解除列表中的某一条封禁。"
+
+#: apps/webui/views/special_users.py
+msgid "Hiding a user and talk-page exceptions only apply to user targets."
+msgstr "隐藏用户和讨论页例外仅适用于用户目标。"
+
+#: apps/webui/templates/webui/special/block.html
+msgid "Restrictions"
+msgstr "限制"
+
+#: apps/webui/templates/webui/special/block.html
+msgid "hidden"
+msgstr "已隐藏"
+
+#: apps/webui/templates/webui/special/block.html
+msgid "no email"
+msgstr "禁止邮件"
+
+#: apps/webui/templates/webui/special/block.html
+msgid "talk allowed"
+msgstr "允许讨论页"
+
+#: apps/webui/templates/webui/special/unblock.html
+msgid "Lift every active block for a user, IP address or range, or one block by its ID."
+msgstr "解除用户、IP 地址或段的全部生效封禁，或按 ID 解除单条封禁。"
+
+#: apps/webui/templates/webui/special/unblock.html
+msgid "Unblock this block"
+msgstr "解除此封禁"

@@ -100,7 +100,7 @@ DJANGO_DB_PATH=/tmp/djanki-fresh.sqlite3 uv run python manage.py shell -c \
 ```
 
 Expected: `user: 4`, `autoconfirmed: 6`, `sysop: 15`, `interface-admin: 5`, `bot: 5`,
-`suppress: 2`, `bureaucrat: 2`.
+`suppress: 3`, `bureaucrat: 2`.
 
 ## Performance checks
 

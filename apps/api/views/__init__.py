@@ -47,6 +47,7 @@ from .user_rights import (
 )
 from .users import (
     IpBlocksView,
+    LiftBlockByIdView,
     LiftBlockView,
     PlaceBlockView,
     UserBlockView,
@@ -67,6 +68,7 @@ __all__ = [
     "FileUploadView",
     "GroupsView",
     "IpBlocksView",
+    "LiftBlockByIdView",
     "LiftBlockView",
     "NamespacesView",
     "PageDetailView",

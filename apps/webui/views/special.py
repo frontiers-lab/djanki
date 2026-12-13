@@ -90,7 +90,7 @@ def _render_listing(request, entry, *, log_type: str | None = None) -> HttpRespo
     rows = [
         [
             {**cell, "kind": column.kind, "label": column.label}
-            for cell, column in zip(entry.row(obj), entry.columns)
+            for cell, column in zip(entry.row(obj, request.user), entry.columns)
         ]
         for obj in objects
     ]
