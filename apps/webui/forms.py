@@ -8,7 +8,13 @@ from django import forms
 from django.conf import settings
 from django.utils import timezone
 from apps.interface.services.messages import ui_lazy as _
+from apps.core.exceptions import ContentValidationError
 from apps.core.namespaces import namespace_registry
+from apps.core.services.interwiki import (
+    validate_interwiki_language,
+    validate_interwiki_prefix,
+    validate_interwiki_url_template,
+)
 from apps.user.services.accounts import MIN_PASSWORD_LENGTH
 from apps.user.services.rights import assignable_group_options
 
@@ -885,3 +891,54 @@ class UnblockForm(forms.Form):
         max_length=500,
         widget=forms.TextInput(attrs={"class": "input"}),
     )
+
+
+class InterwikiPrefixForm(forms.Form):
+    """Add or update one interwiki prefix and its URL template."""
+
+    interwiki_prefix = forms.CharField(
+        label=_("Prefix"),
+        max_length=64,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+        help_text=_("Letters, digits, underscores and hyphens; matching is case-insensitive."),
+    )
+    url_template = forms.CharField(
+        label=_("URL template"),
+        max_length=512,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+        help_text=_(
+            "An absolute http(s) URL containing $1, for example https://example.org/wiki/$1."
+        ),
+    )
+    language = forms.CharField(
+        label=_("Language (optional)"),
+        required=False,
+        max_length=16,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+    )
+    is_local = forms.BooleanField(
+        label=_("Points at this wiki"),
+        required=False,
+        help_text=_("Registry metadata only; interwiki links still render as external links."),
+    )
+
+    def clean_interwiki_prefix(self):
+        """Validate the prefix with the shared service rule."""
+        try:
+            return validate_interwiki_prefix(self.cleaned_data.get("interwiki_prefix", ""))
+        except ContentValidationError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+
+    def clean_url_template(self):
+        """Validate the URL template with the shared service rule."""
+        try:
+            return validate_interwiki_url_template(self.cleaned_data.get("url_template", ""))
+        except ContentValidationError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+
+    def clean_language(self):
+        """Validate the optional language tag with the shared service rule."""
+        try:
+            return validate_interwiki_language(self.cleaned_data.get("language", ""))
+        except ContentValidationError as exc:
+            raise forms.ValidationError(str(exc)) from exc

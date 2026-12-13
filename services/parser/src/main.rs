@@ -410,7 +410,15 @@ fn handle_render(
             }
         }
     }
-    let html = render_html(wikitext, link_prefix, &images);
+    let mut interwiki = BTreeMap::new();
+    if let Some(crate::json::Json::Object(entries)) = value.get("interwiki") {
+        for (prefix, template) in entries {
+            if let Some(template) = template.as_str() {
+                interwiki.insert(prefix.to_lowercase(), template.to_string());
+            }
+        }
+    }
+    let html = render_html(wikitext, link_prefix, &images, &interwiki);
     let response = format!("{{\"html\":\"{}\"}}", json::escape(&html));
     respond(
         writer,

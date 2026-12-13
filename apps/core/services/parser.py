@@ -103,6 +103,7 @@ class WikitextParser(Protocol):
         *,
         link_prefix: str = "/wiki/",
         image_map: Mapping[str, str] | None = None,
+        interwiki_map: Mapping[str, str] | None = None,
     ) -> str:
         """Render one wikitext document to escaped HTML."""
         ...
@@ -189,15 +190,26 @@ def render_wikitext(
     *,
     link_prefix: str = "/wiki/",
     image_map: Mapping[str, str] | None = None,
+    interwiki_map: Mapping[str, str] | None = None,
 ) -> str:
     """Render wikitext to escaped HTML through the registered implementation.
+
+    ``interwiki_map`` maps a case-folded prefix to an absolute http(s) URL template
+    containing ``$1``. Callers that render article text pass
+    :func:`apps.core.services.interwiki.interwiki_render_map`; the renderer never
+    queries the database itself.
 
     Raises:
         ParserNotConfigured: If no parser app has registered an implementation.
     """
     if _IMPLEMENTATION is None:
         raise ParserNotConfigured()
-    return _IMPLEMENTATION.render_html(wikitext, link_prefix=link_prefix, image_map=image_map)
+    return _IMPLEMENTATION.render_html(
+        wikitext,
+        link_prefix=link_prefix,
+        image_map=image_map,
+        interwiki_map=interwiki_map,
+    )
 
 
 def render_markdown_text(

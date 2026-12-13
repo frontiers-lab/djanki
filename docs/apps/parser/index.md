@@ -108,6 +108,30 @@ are omitted. Non-class/id table attributes, non-numeric image sizing and
 Scribunto/Lua semantics are not rendered; the supported grammar is complete for the
 checked-in contract.
 
+### Interwiki links
+
+Both render-v1 implementations accept an optional `interwiki` request object that
+maps a case-folded prefix to an absolute URL template containing `$1`
+([ADR 0048](../../arch/decisions/0048-interwiki-map.md)). When the prefix of
+`[[prefix:Target]]` or `[[prefix:Target|label]]` is registered, the renderer emits
+`<a class="external" rel="nofollow" href="...">`; the target has spaces converted
+to underscores and is URL-quoted with `/` kept. The default label is the full
+target including the prefix. Unknown prefixes, an empty target after the prefix
+and a leading colon (`[[:w:Foo]]`) keep the internal-link, category and file
+behaviour.
+
+The Python boundary takes the map as
+`render_wikitext(..., interwiki_map=interwiki_render_map())`. The Rust service
+reads the same object from `POST /internal/v1/render`. No render fixture changes:
+absence of `interwiki` means no interwiki links.
+
+Parse-v1 facts are intentionally unchanged. `link_targets` still contains the raw
+`[[w:Foo]]` target, because facts are persisted at revision-write time and must
+not depend on mutable site configuration. A registered interwiki link can
+therefore also exist as an internal-link projection row; the renderer is the only
+place that resolves the prefix. This is documented in
+[ADR 0048](../../arch/decisions/0048-interwiki-map.md).
+
 ### Cite and SyntaxHighlight
 
 The renderer implements the MediaWiki bundled Cite and SyntaxHighlight

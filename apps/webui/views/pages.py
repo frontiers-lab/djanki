@@ -46,6 +46,7 @@ from apps.core.selectors import find_deleted_page
 from apps.core.services.content import copy_properties
 from apps.core.services.diff import diff_revisions
 from apps.core.services.moves import move_page
+from apps.core.services.interwiki import interwiki_render_map
 from apps.core.services.pages import create_page, delete_page, edit_page, restore_page
 from apps.core.services.parser import render_markdown_text, render_wikitext
 from apps.core.services.protection import protect_page
@@ -216,7 +217,9 @@ def page_view(request, title: str) -> HttpResponse:
         if main_slot.content_model == ContentModel.MARKDOWN:
             content = render_markdown_text(main_text, image_map=images)
         else:
-            content = render_wikitext(main_text, image_map=images)
+            content = render_wikitext(
+                main_text, image_map=images, interwiki_map=interwiki_render_map()
+            )
         content = str(
             apply_filters(
                 "render.html",
@@ -488,7 +491,7 @@ def edit_preview_view(request, title: str) -> JsonResponse:
     if content_model == ContentModel.MARKDOWN:
         html = render_markdown_text(text, image_map=images)
     else:
-        html = render_wikitext(text, image_map=images)
+        html = render_wikitext(text, image_map=images, interwiki_map=interwiki_render_map())
     html = str(apply_filters("render.html", html, page=page, content_model=content_model))
     html = convert_html(html, variant)
     return JsonResponse({"html": html, "media": media_map})
@@ -895,7 +898,7 @@ def _file_page_response(
     if main_slot.content_model == ContentModel.MARKDOWN:
         content = render_markdown_text(main_text, image_map=images)
     else:
-        content = render_wikitext(main_text, image_map=images)
+        content = render_wikitext(main_text, image_map=images, interwiki_map=interwiki_render_map())
     content = str(
         apply_filters(
             "render.html",

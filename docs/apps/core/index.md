@@ -29,6 +29,7 @@ remains for MediaWiki compatibility; `edit_page` preserves the current model and
 | `MergeProposalItem` | One paragraph change inside a proposal, with its review decision |
 | `ChangeTag` | Site-managed tag definition: unique slug, display name, description, active flag |
 | `RevisionTag` | One tag applied to one revision, with the applying actor and time |
+| `InterwikiPrefix` | Case-insensitively unique prefix mapping to an absolute URL template containing `$1` |
 | `OutboxEvent` | Transactional outbox row with a versioned delivery envelope |
 
 A revision always has exactly two slots. Unchanged slots reuse the previous `Content`
@@ -55,6 +56,7 @@ properties JSON.
 | `services/patrol.py` | `patrol_revision`, `author_is_autopatrolled` — revision patrol |
 | `services/rollback.py` | `rollback_page` — revert one user's consecutive edits (ADR 0031) |
 | `services/tags.py` | `resolve_tags`, `define_change_tag`, `set_change_tag_active`, `apply_revision_tags`, `remove_revision_tags`, `seed_builtin_change_tags` — change tags (ADR 0026) |
+| `services/interwiki.py` | `validate_interwiki_prefix`, `validate_interwiki_url_template`, `add_interwiki_prefix`, `update_interwiki_prefix`, `delete_interwiki_prefix`, `interwiki_render_map`, `resolve_interwiki_url` — interwiki map (ADR 0048) |
 | `services/parser.py` | `parse_wikitext`, `parse_markdown_facts`, `parse_cache`, `render_wikitext`, `WikitextParser` protocol — the parser boundary |
 | `services/events.py` | `record_event`, payload builders — transactional outbox recording |
 | `services/outbox.py` | `relay_outbox`, `resolve_sink`, `log_sink` — outbox delivery |
@@ -136,6 +138,29 @@ Tag definitions are managed through three front ends added by
 counts, definer snapshots and definition time, and deactivation keeps every
 historical `RevisionTag` row. Reads need `core.read`; definitions and state
 changes need `core.manage_change_tags`.
+
+## Interwiki prefix map
+
+`InterwikiPrefix` is the site-managed equivalent of MediaWiki's interwiki table
+([ADR 0048](../../arch/decisions/0048-interwiki-map.md)). A prefix is unique
+case-insensitively through a `Lower("prefix")` constraint, is limited to
+`[A-Za-z0-9_-]{1,64}`, and its `url_template` must be an absolute `http`/`https`
+URL containing `$1`. `is_local` and `language` are registry metadata; they do not
+change rendering.
+
+`services/interwiki.py` owns validation, writes and lookup. Every write requires
+`core.edit_interface`, runs atomically, records `interwiki.added`,
+`interwiki.updated` or `interwiki.deleted` in the operation log, and invalidates
+the renderer cache. `interwiki_render_map()` returns the cached
+`casefold(prefix) -> url_template` mapping used by the renderer; the renderer
+never queries the database. `resolve_interwiki_url(prefix, target)` applies the
+shared substitution rule: spaces become underscores, reserved characters are
+URL-quoted with `/` kept, and a `#fragment` is preserved.
+
+Parse-v1 facts deliberately stay unchanged: parse facts are persisted at revision
+time while the registry is mutable configuration, so `[[w:Foo]]` may still appear
+as an internal link fact. The renderer is the only place that consults the
+registry, and unknown prefixes keep the ordinary internal-link behaviour.
 
 ## Revision patrol
 

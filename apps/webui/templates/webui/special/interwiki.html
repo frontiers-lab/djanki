@@ -1,0 +1,104 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Interwiki" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "Interwiki" %}</h1>
+    <p class="doc-subtitle">{% ui "A registered prefix turns [[prefix:Page]] into an external link to another wiki. Matching is case-insensitive; the target is URL-quoted into $1." %}</p>
+  </header>
+
+  {% if can_manage %}
+    <section class="card">
+      <div class="card__header"><h2 class="card__title">{% ui "Add or update a prefix" %}</h2></div>
+      <form class="form form-card" method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save">
+        {% if form.non_field_errors %}
+          <div class="notice notice--danger" role="alert">
+            <span class="notice__icon" aria-hidden="true">{% icon "x-circle" %}</span>
+            <span class="notice__text">{{ form.non_field_errors }}</span>
+          </div>
+        {% endif %}
+        <div class="form-grid">
+          <div class="field">
+            {{ form.interwiki_prefix.label_tag }}
+            {{ form.interwiki_prefix }}
+            {{ form.interwiki_prefix.errors }}
+            <p class="field__hint">{{ form.interwiki_prefix.help_text }}</p>
+          </div>
+          <div class="field">
+            {{ form.language.label_tag }}
+            {{ form.language }}
+            {{ form.language.errors }}
+          </div>
+        </div>
+        <div class="field">
+          {{ form.url_template.label_tag }}
+          {{ form.url_template }}
+          {{ form.url_template.errors }}
+          <p class="field__hint">{{ form.url_template.help_text }}</p>
+        </div>
+        <div class="field field--inline">
+          <label class="checkbox">
+            {{ form.is_local }}
+            <span>{{ form.is_local.label }}</span>
+          </label>
+          <p class="field__hint">{{ form.is_local.help_text }}</p>
+        </div>
+        <div class="form-actions">
+          <button class="button button--primary" type="submit">{% ui "Save prefix" %}</button>
+        </div>
+      </form>
+    </section>
+  {% endif %}
+
+  <div class="table-card">
+    <div class="table-wrap">
+      <table class="table table--responsive">
+        <thead>
+          <tr>
+            <th scope="col">{% ui "Prefix" %}</th>
+            <th scope="col">{% ui "URL template" %}</th>
+            <th scope="col">{% ui "Language" %}</th>
+            <th scope="col">{% ui "Local" %}</th>
+            <th scope="col">{% ui "Updated" %}</th>
+            {% if can_manage %}<th scope="col">{% ui "Actions" %}</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td data-label="{% ui 'Prefix' %}"><code>{{ row.prefix }}</code></td>
+              <td data-label="{% ui 'URL template' %}"><code>{{ row.url_template }}</code></td>
+              <td data-label="{% ui 'Language' %}">
+                {% if row.language %}{{ row.language }}{% else %}<span class="faint">—</span>{% endif %}
+              </td>
+              <td data-label="{% ui 'Local' %}">
+                {% if row.is_local %}<span class="chip chip--success">{% ui "Yes" %}</span>{% else %}<span class="faint">{% ui "No" %}</span>{% endif %}
+              </td>
+              <td class="is-nowrap" data-label="{% ui 'Updated' %}">{{ row.updated_at|date:"Y-m-d H:i" }}</td>
+              {% if can_manage %}
+                <td data-label="{% ui 'Actions' %}">
+                  <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete">
+                    <input type="hidden" name="interwiki_prefix" value="{{ row.prefix }}">
+                    <button class="button button--small button--quiet" type="submit">{% ui "Delete" %}</button>
+                  </form>
+                </td>
+              {% endif %}
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="{% if can_manage %}6{% else %}5{% endif %}">
+                <span class="faint">{% ui "No interwiki prefixes are registered." %}</span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

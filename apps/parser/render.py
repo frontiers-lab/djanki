@@ -102,13 +102,18 @@ def render_wikitext_html(
     *,
     link_prefix: str = "/wiki/",
     image_map: Mapping[str, str] | None = None,
+    interwiki_map: Mapping[str, str] | None = None,
 ) -> str:
     """Render one wikitext document to escaped HTML.
 
     ``link_prefix`` is prepended to internal-link targets; the default matches the
-    browser route. Every source character outside generated tags is escaped.
+    browser route. ``interwiki_map`` maps a case-folded interwiki prefix to an
+    absolute http(s) URL template containing ``$1``; a matching ``[[prefix:Target]]``
+    becomes an external link instead of an internal one. Every source character
+    outside generated tags is escaped.
     """
     image_map = image_map or {}
+    interwiki_map = interwiki_map or {}
     text = (wikitext or "").replace("\r\n", "\n").replace("\r", "\n")
     document = _prepare_document(text)
     text = document.text
@@ -120,7 +125,7 @@ def render_wikitext_html(
     def flush_paragraph() -> None:
         if paragraph:
             body = "\n".join(
-                _render_inline(line, link_prefix, image_map) for line in paragraph
+                _render_inline(line, link_prefix, image_map, interwiki_map) for line in paragraph
             ).strip()
             if body:
                 blocks.append(f"<p>{body}</p>")
@@ -128,12 +133,14 @@ def render_wikitext_html(
 
     def flush_list() -> None:
         if list_lines:
-            blocks.append(_render_list(list_lines, link_prefix, image_map))
+            blocks.append(_render_list(list_lines, link_prefix, image_map, interwiki_map))
             list_lines.clear()
 
     def flush_definitions() -> None:
         if definition_lines:
-            blocks.append(_render_definitions(definition_lines, link_prefix, image_map))
+            blocks.append(
+                _render_definitions(definition_lines, link_prefix, image_map, interwiki_map)
+            )
             definition_lines.clear()
 
     lines = text.split("\n")
@@ -160,7 +167,9 @@ def render_wikitext_html(
             flush_paragraph()
             flush_list()
             flush_definitions()
-            blocks.append(_render_references_list(document.ref_entries, link_prefix, image_map))
+            blocks.append(
+                _render_references_list(document.ref_entries, link_prefix, image_map, interwiki_map)
+            )
             continue
 
         if line.strip().startswith("{|"):
@@ -179,7 +188,7 @@ def render_wikitext_html(
                 index += 1
                 if depth == 0:
                     break
-            blocks.append(_render_table(table_lines, link_prefix, image_map))
+            blocks.append(_render_table(table_lines, link_prefix, image_map, interwiki_map))
             continue
 
         heading = parse_heading(line)
@@ -188,7 +197,7 @@ def render_wikitext_html(
             flush_list()
             flush_definitions()
             level, heading_text = heading
-            body = _render_inline(heading_text, link_prefix, image_map)
+            body = _render_inline(heading_text, link_prefix, image_map, interwiki_map)
             blocks.append(f"<h{level}>{body}</h{level}>")
             continue
 
@@ -215,9 +224,11 @@ def render_wikitext_html(
     flush_paragraph()
     flush_list()
     flush_definitions()
-    html = _substitute_tokens("\n".join(blocks), document, link_prefix, image_map)
+    html = _substitute_tokens("\n".join(blocks), document, link_prefix, image_map, interwiki_map)
     if document.ref_entries and not document.marker_seen:
-        references = _render_references_list(document.ref_entries, link_prefix, image_map)
+        references = _render_references_list(
+            document.ref_entries, link_prefix, image_map, interwiki_map
+        )
         if html:
             html = f"{html}\n<h2>References</h2>\n{references}"
         else:
@@ -446,11 +457,12 @@ def _render_references_list(
     entries: tuple[str, ...] | list[str],
     link_prefix: str,
     image_map: Mapping[str, str],
+    interwiki_map: Mapping[str, str],
 ) -> str:
     """Render the numbered references list shown at a ``references`` marker."""
     items: list[str] = []
     for number, content in enumerate(entries, start=1):
-        rendered = _render_inline(content, link_prefix, image_map) if content else ""
+        rendered = _render_inline(content, link_prefix, image_map, interwiki_map) if content else ""
         items.append(
             f'<li id="cite_note-{number}"><span class="reference-text">{rendered}</span></li>'
         )
@@ -462,6 +474,7 @@ def _substitute_tokens(
     document: _PreparedDocument,
     link_prefix: str,
     image_map: Mapping[str, str],
+    interwiki_map: Mapping[str, str],
 ) -> str:
     """Replace reference, references-marker and code tokens with rendered HTML."""
 
@@ -471,12 +484,17 @@ def _substitute_tokens(
             return _render_reference_sup(number)
         if match.group(2) is not None:
             return document.code_blocks[int(match.group(2))]
-        return _render_references_list(document.ref_entries, link_prefix, image_map)
+        return _render_references_list(document.ref_entries, link_prefix, image_map, interwiki_map)
 
     return _TOKEN_RE.sub(replace, html)
 
 
-def _render_table(lines: list[str], link_prefix: str, image_map: Mapping[str, str]) -> str:
+def _render_table(
+    lines: list[str],
+    link_prefix: str,
+    image_map: Mapping[str, str],
+    interwiki_map: Mapping[str, str],
+) -> str:
     """Render a minimal ``{| ... |}`` table, including nested tables.
 
     Supports ``|-`` rows, ``!`` header and ``|`` data cells split by ``!!``/``||``,
@@ -519,7 +537,7 @@ def _render_table(lines: list[str], link_prefix: str, image_map: Mapping[str, st
             kind, cell_class, text = current[-1]
             token = f"\x00TABLE{len(nested_tables)}\x00"
             current[-1] = (kind, cell_class, f"{text} {token}".strip())
-            nested_tables.append(_render_table(block, link_prefix, image_map))
+            nested_tables.append(_render_table(block, link_prefix, image_map, interwiki_map))
             continue
         if not stripped or stripped.startswith("|}"):
             continue
@@ -554,13 +572,15 @@ def _render_table(lines: list[str], link_prefix: str, image_map: Mapping[str, st
     opening = f"<table {' '.join(attributes)}>" if attributes else "<table>"
     parts = [opening]
     if caption:
-        parts.append(f"<caption>{_render_inline(caption, link_prefix, image_map)}</caption>")
+        parts.append(
+            f"<caption>{_render_inline(caption, link_prefix, image_map, interwiki_map)}</caption>"
+        )
     for row in rows:
         if not row:
             continue
         parts.append("<tr>")
         for kind, cell_class, text in row:
-            rendered = _render_inline(text, link_prefix, image_map)
+            rendered = _render_inline(text, link_prefix, image_map, interwiki_map)
             for nested_index, nested_html in enumerate(nested_tables):
                 rendered = rendered.replace(f"\x00TABLE{nested_index}\x00", nested_html)
             attribute = f' class="{escape(cell_class)}"' if cell_class else ""
@@ -596,26 +616,38 @@ def _split_cell(part: str, kind: str) -> tuple[str, str | None, str]:
 
 
 def _render_definitions(
-    lines: list[tuple[str, str]], link_prefix: str, image_map: Mapping[str, str]
+    lines: list[tuple[str, str]],
+    link_prefix: str,
+    image_map: Mapping[str, str],
+    interwiki_map: Mapping[str, str],
 ) -> str:
     """Render consecutive ``;``/``:`` lines as a definition list."""
     parts = ["<dl>"]
     for mark, text in lines:
         if mark == ";":
             term, separator, definition = text.partition(":")
-            parts.append(f"<dt>{_render_inline(term.strip(), link_prefix, image_map)}</dt>")
+            parts.append(
+                f"<dt>{_render_inline(term.strip(), link_prefix, image_map, interwiki_map)}</dt>"
+            )
             if separator:
                 parts.append(
-                    f"<dd>{_render_inline(definition.strip(), link_prefix, image_map)}</dd>"
+                    "<dd>"
+                    f"{_render_inline(definition.strip(), link_prefix, image_map, interwiki_map)}"
+                    "</dd>"
                 )
         else:
-            parts.append(f"<dd>{_render_inline(text.strip(), link_prefix, image_map)}</dd>")
+            parts.append(
+                f"<dd>{_render_inline(text.strip(), link_prefix, image_map, interwiki_map)}</dd>"
+            )
     parts.append("</dl>")
     return "".join(parts)
 
 
 def _render_list(
-    lines: list[tuple[str, str]], link_prefix: str, image_map: Mapping[str, str]
+    lines: list[tuple[str, str]],
+    link_prefix: str,
+    image_map: Mapping[str, str],
+    interwiki_map: Mapping[str, str],
 ) -> str:
     """Render consecutive list lines into nested ``ul``/``ol`` blocks."""
     roots: list[_ListBlock] = []
@@ -634,7 +666,9 @@ def _render_list(
             block = _attach_list(roots, stack, kind)
         stack.append((depth, block))
         block.items.append(_ListItem(text))
-    return "".join(_render_list_block(block, link_prefix, image_map) for block in roots)
+    return "".join(
+        _render_list_block(block, link_prefix, image_map, interwiki_map) for block in roots
+    )
 
 
 def _attach_list(
@@ -649,17 +683,27 @@ def _attach_list(
     return block
 
 
-def _render_list_block(block: _ListBlock, link_prefix: str, image_map: Mapping[str, str]) -> str:
+def _render_list_block(
+    block: _ListBlock,
+    link_prefix: str,
+    image_map: Mapping[str, str],
+    interwiki_map: Mapping[str, str],
+) -> str:
     """Render one list block and its nested children."""
     items = "".join(
-        f"<li>{_render_inline(item.text, link_prefix, image_map)}"
-        f"{_render_list_block(item.children, link_prefix, image_map) if item.children else ''}</li>"
+        f"<li>{_render_inline(item.text, link_prefix, image_map, interwiki_map)}"
+        f"{_render_list_block(item.children, link_prefix, image_map, interwiki_map) if item.children else ''}</li>"
         for item in block.items
     )
     return f"<{block.kind}>{items}</{block.kind}>"
 
 
-def _render_inline(text: str, link_prefix: str, image_map: Mapping[str, str]) -> str:
+def _render_inline(
+    text: str,
+    link_prefix: str,
+    image_map: Mapping[str, str],
+    interwiki_map: Mapping[str, str],
+) -> str:
     """Render inline internal/external links and emphasis, escaping other text."""
     parts: list[str] = []
     cursor = 0
@@ -668,7 +712,7 @@ def _render_inline(text: str, link_prefix: str, image_map: Mapping[str, str]) ->
         if match.group("url") is not None:
             parts.append(_render_external_link(match))
         else:
-            parts.append(_render_link(match, link_prefix, image_map))
+            parts.append(_render_link(match, link_prefix, image_map, interwiki_map))
         cursor = match.end()
     parts.append(_render_emphasis(text[cursor:]))
     return "".join(parts)
@@ -727,13 +771,36 @@ def render_wiki_link(
     *,
     link_prefix: str = "/wiki/",
     image_map: Mapping[str, str] | None = None,
+    interwiki_map: Mapping[str, str] | None = None,
 ) -> str:
-    """Render one wiki link (``[[Target|caption]]``) to HTML."""
+    """Render one wiki link (``[[Target|caption]]``) to HTML.
+
+    A target whose prefix (compared case-insensitively) appears in
+    ``interwiki_map`` becomes an external link. The map value is an absolute URL
+    template containing ``$1``; the target is URL-quoted into that placeholder. An
+    unknown prefix keeps the ordinary internal-link behaviour.
+    """
     images = image_map or {}
+    interwikis = interwiki_map or {}
     raw_target = (raw_target or "").strip()
     target = raw_target.split("#", 1)[0].strip()
     prefix, separator, remainder = target.partition(":")
     prefix_key = prefix.strip().replace("_", " ").casefold()
+    if separator and raw_target[:1] != ":":
+        template = interwikis.get(prefix.strip().casefold())
+        url_target = remainder.strip()
+        if template is not None and url_target:
+            label = (caption if caption is not None else target).strip() or target or raw_target
+            fragment = ""
+            if "#" in raw_target:
+                _, _, fragment_value = raw_target.partition("#")
+                if fragment_value:
+                    fragment = f"#{quote(fragment_value, safe='')}"
+            href = template.replace("$1", quote(url_target.replace(" ", "_"), safe="/")) + fragment
+            return (
+                f'<a class="external" rel="nofollow" href="{escape(href)}">'
+                f"{_render_emphasis(label)}</a>"
+            )
     if separator:
         category_name = (namespace_name(14) or "Category").replace("_", " ").casefold()
         if prefix_key == category_name:
@@ -756,13 +823,19 @@ def render_wiki_link(
     return f'<a href="{escape(href)}">{_render_emphasis(label)}</a>'
 
 
-def _render_link(match: re.Match[str], link_prefix: str, image_map: Mapping[str, str]) -> str:
-    """Render one internal link from a regex match."""
+def _render_link(
+    match: re.Match[str],
+    link_prefix: str,
+    image_map: Mapping[str, str],
+    interwiki_map: Mapping[str, str],
+) -> str:
+    """Render one internal or interwiki link from a regex match."""
     return render_wiki_link(
         match.group("target"),
         match.group("label"),
         link_prefix=link_prefix,
         image_map=image_map,
+        interwiki_map=interwiki_map,
     )
 
 

@@ -46,6 +46,7 @@ from apps.webui.views.special import (
     special_category_tree_view,
     special_cite_this_page_view,
     special_index_view,
+    special_interwiki_view,
     special_listing_view,
     special_log_view,
     special_maintenance_view,
@@ -157,6 +158,11 @@ urlpatterns = [
         special_namespaces_view,
         name="wiki-special-namespaces",
     ),
+    path(
+        "special/interwiki/",
+        special_interwiki_view,
+        name="wiki-special-interwiki",
+    ),
     path("special/<slug:listing>/", special_listing_view, name="wiki-special-listing"),
     path("r/<str:lookup>", revision_view, name="wiki-revision"),
     path(
@@ -197,6 +203,10 @@ urlpatterns = [
     path(
         "wiki/Special:Tags",
         RedirectView.as_view(pattern_name="wiki-special-tags", permanent=False),
+    ),
+    path(
+        "wiki/Special:Interwiki",
+        RedirectView.as_view(pattern_name="wiki-special-interwiki", permanent=False),
     ),
     path("wiki/<path:title>", page_view, name="wiki-page"),
 ]

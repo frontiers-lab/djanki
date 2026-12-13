@@ -1,6 +1,7 @@
 """Core domain models."""
 
 from .content import Content
+from .interwiki import InterwikiPrefix
 from .link_binding import ExternalLinkBinding, LinkBinding
 from .merge_proposal import MergeProposal, MergeProposalItem
 from .outbox import OutboxEvent
@@ -17,6 +18,7 @@ __all__ = [
     "ChangeTag",
     "Content",
     "ExternalLinkBinding",
+    "InterwikiPrefix",
     "LinkBinding",
     "MergeProposal",
     "MergeProposalItem",

@@ -61,6 +61,7 @@ pub fn render_markdown(text: &str, link_prefix: &str, images: &BTreeMap<String, 
 
 fn render_text(text: &str, link_prefix: &str, images: &BTreeMap<String, String>) -> String {
     let chars: Vec<char> = text.chars().collect();
+    let interwiki: BTreeMap<String, String> = BTreeMap::new();
     let mut output = String::new();
     let mut literal = String::new();
     let mut index = 0;
@@ -90,6 +91,7 @@ fn render_text(text: &str, link_prefix: &str, images: &BTreeMap<String, String>)
                         caption_text.as_deref(),
                         link_prefix,
                         images,
+                        &interwiki,
                     ));
                     index = end + 2;
                     continue;
