@@ -286,12 +286,48 @@ still see the username. `allow_usertalk` and `hide_user` are account-only; IP/ra
 blocks record `noemail` for parity but reject the account-only flags.
 
 Authenticated session and token requests update `WikiUser.last_used_ip` from
-`REMOTE_ADDR`. A user block with `autoblock=True` creates a linked, soft IP block for
-that address; it allows safe reads and rejects write methods. Lifting the user block
-also lifts its derived block. Restriction-free IP/range blocks continue to reject
-anonymous traffic on all methods. A partial IP block never denies safe methods and
-denies an unsafe method only when it names a write action; anonymous page/namespace
-enforcement remains a middleware limitation documented in ADR 0035.
+`REMOTE_ADDR`. A user block with `autoblock=True` derives linked, soft IP blocks
+for every address the account was recently observed using, not only the most
+recent one. `apps.user.services.blocks.recent_ips_for_user()` reads
+`WikiUser.last_used_ip`, the private `AuthEvent` audit rows and the private
+`UserSession` projection, keeping the first distinct valid addresses in newest
+order. `derive_autoblocks_for_source()` writes one soft row per address with
+`autoblock_source` pointing at the source block, inheriting its reason, expiry,
+`no_create`, `noemail` and partial restrictions. Lifting the source lifts every
+derived row, and an inactive or expired source creates nothing.
+
+The lookback and count are bounded by `DJANKI_AUTOBLOCK_LOOKBACK_HOURS`
+(default 24) and `DJANKI_AUTOBLOCK_MAX_IPS` (default 5, hard ceiling 50); both
+settings treat `0` as disabled. Only blocks that explicitly set `autoblock=True`
+create IP rows, so a normal block never touches an address even when history is
+available. This is also the shared-address safeguard: a moderator requesting an
+autoblock accepts that other users of that address may be caught by the soft
+row, while an ordinary block never does.
+
+`BlockedIpMiddleware` maintains subsequent-IP autoblocks. It calls
+`WikiUser.record_last_used_ip()` on every authenticated request; only when the
+address actually changes does it call `maintain_autoblocks()`, which reuses
+active rows, creates missing ones for active autoblock sources and considers
+the current address first. A source account is never rejected by its own derived
+row (the user-targeted block already explains its state); other callers from the
+same address still see the soft IP block. Derived rows expire with the source
+and are lifted with it, and no new model or migration is involved.
+
+Restriction-free IP/range blocks continue to reject anonymous traffic on all
+methods. A partial IP block never denies safe methods and denies an unsafe method
+only when it names a write action; anonymous page/namespace enforcement remains a
+middleware limitation documented in ADR 0035. Browser routes render the shared
+permission/block error page for an IP block, while `/api/`, `/internal/` and
+JSON callers keep the `ip_blocked` envelope (ADR 0071).
+
+Autoblock reads are deliberately private. `AuthEvent` already stores IP
+addresses for throttling and device activity, and `UserSession` already stores
+the last observed address for session management; the autoblock feature adds no
+new persistence. Retention follows those existing rows, and the bounded lookback
+and count limit how much history a block placement can expose. Derived `Block`
+rows name the IP address and are visible on the ordinary block surfaces to
+callers with block rights, exactly like a manually placed IP block; they do not
+copy user agents, session keys or other device metadata.
 
 API:
 

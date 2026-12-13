@@ -82,6 +82,42 @@ once. A wrong, missing or expired answer re-renders the form with the posted
 draft intact and a fresh question. The gate adds no model, migration or external
 dependency, and every route behaves exactly as before when the setting is `off`.
 
+## Friendly error pages
+
+Browser action routes share `apps.webui.errors` and
+`webui/templates/webui/error.html` for expected refusals. A reader sees the
+action, the target title, a one-sentence explanation and the next step instead
+of a bare status line. `apps.core.permissions.denial()` mirrors `can()` and
+returns a structured `AccessDenial` reason without changing the API path:
+
+- `anonymous` — with a sign-in link carrying the current path as `next`;
+- `inactive` — a soft-deleted or disabled account;
+- `blocked` — with the active block's stored reason, issuer and expiry, plus a
+  link to the caller's own talk page to request an unblock;
+- `permission` — the account lacks the global right;
+- `interface` — MediaWiki-namespace editing without `core.edit_interface`;
+- `deleted` — the page is soft-deleted and the action cannot touch it;
+- `protection` — a direct `PageProtection` row is stronger than the caller;
+- `cascading` — protection inherited through a transcluded template.
+
+The shared page reports the required protection level, links back to the page,
+and offers sign-in, create and search actions when they apply. Permission,
+block and protection failures return `403`; a missing target on a browser
+action route returns `404` with create and search links. Covered routes include
+`/edit/{title}` (existing and missing titles), `/new/`, `/properties/{title}`,
+`/templatedata/{title}`, `/move/{title}`, `/delete/{title}`,
+`/undelete/{title}`, `/protect/{title}`, `/upload/` and `/watch/{title}`.
+Read-path privacy is unchanged: suppressed and deleted pages still resolve to
+the ordinary `404`/missing-page behaviour before the shared page is considered.
+
+JSON surfaces keep their envelopes. `apps.api.errors` and the MediaWiki adapter
+are untouched, and `BlockedIpMiddleware` returns the same
+`{"error": {"code": "ip_blocked", ...}}` body for `/api/`, `/internal/` and
+`application/json` callers. For a browser route it renders the same shared
+template with the matching block's reason and expiry; an authenticated caller
+who is also the source of a derived autoblock sees the user-block explanation
+rather than the generic IP error.
+
 ## Routes
 
 | Route | View | Purpose |

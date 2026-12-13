@@ -225,6 +225,7 @@ class Block(models.Model):
             .filter(
                 Q(target_ip=str(address)) | ~Q(target_range=""),
             )
+            .select_related("autoblock_source")
             .prefetch_related("restrictions")
         )
         matches: list[Block] = []

@@ -392,6 +392,15 @@ their restrictions are prefetched once per check. `can_view_hidden_users(user)` 
 `can_view_hidden_block(user, block)` gate `hide_user` redaction, with the target always
 seeing its own block. See [ADR 0035](../../arch/decisions/0035-partial-blocks.md).
 
+`permissions.denial(user, action, page, *, title, namespace, title_key)` mirrors
+`can()` and returns an `AccessDenial(reason, required_level, block)` for browser
+error pages: `anonymous`, `inactive`, `blocked`, `permission`, `interface`,
+`deleted`, `protection`, `cascading` or `read`. `can()` keeps its bool contract
+and query shape; the explanatory lookup runs only after a browser view has
+decided to render an error. Direct protection is distinguished from protection
+inherited through `cascading_protection_levels()`, and a blocked denial carries
+the active block row. See [ADR 0071](../../arch/decisions/0071-permission-errors-and-subsequent-ip-autoblocks.md).
+
 ## Structured protection
 
 `PageProtection` has one row per `(page, action)`, a nullable `expires_at`, and a

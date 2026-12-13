@@ -1,0 +1,78 @@
+{% extends base_template|default:"webui/base.html" %}
+{% load i18n %}
+
+{% block title %}{{ error_title }} — Djanki{% endblock %}
+
+{% block content %}
+<div class="page-column page-column--narrow">
+  <header class="doc-head">
+    {% if action_label or target_title %}
+      <p class="doc-kicker">
+        {% if action_label %}{{ action_label }}{% endif %}
+        {% if action_label and target_title %} · {% endif %}
+        {% if target_title %}{{ target_title }}{% endif %}
+      </p>
+    {% endif %}
+    <h1 class="doc-title">{{ error_title }}</h1>
+    <p class="doc-subtitle">{{ error_message }}</p>
+  </header>
+
+  {% if reason == "blocked" %}
+    <div class="empty">
+      <span class="empty__title">{% translate "Block details" %}</span>
+      {% if block_reason %}
+        <p>{% blocktranslate with reason=block_reason %}Reason: {{ reason }}{% endblocktranslate %}</p>
+      {% endif %}
+      {% if blocked_by_name %}
+        <p>{% blocktranslate with name=blocked_by_name %}Blocked by {{ name }}{% endblocktranslate %}</p>
+      {% endif %}
+      {% if block_expires_at %}
+        <p>{% blocktranslate with expiry=block_expires_at|date:"DATETIME_FORMAT" %}Expires {{ expiry }}{% endblocktranslate %}</p>
+      {% else %}
+        <p>{% translate "This block does not have an expiry date." %}</p>
+      {% endif %}
+    </div>
+  {% elif reason == "protection" or reason == "cascading" %}
+    <div class="empty">
+      <span class="empty__title">{% translate "Protection" %}</span>
+      {% if required_level_label %}
+        <p>{% blocktranslate with level=required_level_label %}Required level: {{ level }}{% endblocktranslate %}</p>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <div class="empty">
+    <span class="empty__title">{% translate "What you can do next" %}</span>
+    <div class="empty__actions">
+      {% if sign_in_url %}
+        <a class="button button--primary" href="{{ sign_in_url }}?next={{ request.get_full_path|urlencode }}">
+          {% translate "Sign in" %}
+        </a>
+      {% endif %}
+      {% if unblock_url %}
+        <a class="button button--primary" href="{{ unblock_url }}">
+          {% translate "Request an unblock on your talk page" %}
+        </a>
+      {% endif %}
+      {% if create_url %}
+        <a class="button button--primary" href="{{ create_url }}">
+          {% translate "Create this page" %}
+        </a>
+      {% endif %}
+      {% if search_url %}
+        <a class="button" href="{{ search_url }}">
+          {% translate "Search for this title" %}
+        </a>
+      {% endif %}
+      {% if page_url and reason != "not_found" %}
+        <a class="button" href="{{ page_url }}">
+          {% translate "Return to the page" %}
+        </a>
+      {% endif %}
+      <a class="button button--quiet" href="{% url 'wiki-home' %}">
+        {% translate "Go to the main page" %}
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}

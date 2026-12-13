@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -9,7 +10,10 @@ from django.contrib.auth import logout
 from django.contrib.auth.hashers import check_password
 from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.shortcuts import render
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext
 from rest_framework.exceptions import AuthenticationFailed
 
 from apps.core.exceptions import IpBlocked
@@ -17,7 +21,10 @@ from apps.user.authentication import OAuth2IntrospectionAuthentication
 from apps.user.models import ApiToken, BotCredential
 from apps.user.models.block import WRITE_BLOCK_ACTIONS, Block
 from apps.user.network import client_ip
+from apps.user.services.blocks import maintain_autoblocks
 from apps.user.services.sessions import enforce_session_lifecycle
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "BlockedIpMiddleware",
@@ -135,6 +142,80 @@ def _applies_to_request(block: Block, safe_method: bool) -> bool:
     )
 
 
+def _blocks_for_request_user(blocks: list[Block], request: HttpRequest) -> list[Block]:
+    """Drop derived autoblocks whose source account is the current caller.
+
+    A derived IP block exists to stop the blocked account from continuing from a
+    new address, but the account itself is already denied by its user-targeted
+    block. Applying the derived row to that same caller would replace the
+    specific block explanation with a generic IP error and could surprise the
+    request path; other users sharing the address still see the IP row.
+    """
+    user = getattr(request, "user", None)
+    user_id = getattr(user, "pk", None)
+    if user_id is None:
+        return blocks
+    result: list[Block] = []
+    for block in blocks:
+        source = block.autoblock_source
+        if source is not None and source.target_id == user_id:
+            continue
+        result.append(block)
+    return result
+
+
+def _prefers_html_block_page(request: HttpRequest) -> bool:
+    """Return whether a blocked request should receive the browser error page.
+
+    Machine endpoints under ``/api/`` and ``/internal/`` and callers that ask for
+    JSON keep the existing envelope. Everything else is a browser route, where an
+    HTML explanation with the block reason and a sign-in link is more useful than
+    bare JSON.
+    """
+    path = request.path or ""
+    if path.startswith(("/api/", "/internal/")) or path == "/api.php":
+        return False
+    accept = request.headers.get("Accept", "")
+    if "application/json" in accept and "text/html" not in accept:
+        return False
+    return True
+
+
+def _blocked_ip_response(
+    request: HttpRequest,
+    error: IpBlocked,
+    block: Block | None,
+) -> HttpResponse:
+    """Render a blocked browser request, keeping the JSON envelope elsewhere."""
+    if not _prefers_html_block_page(request):
+        return JsonResponse({"error": error.as_dict()}, status=error.http_status)
+
+    authenticated = bool(getattr(request.user, "is_authenticated", False))
+    context: dict[str, object] = {
+        "error_title": gettext("Your network address is blocked"),
+        "error_message": gettext(
+            "Requests from this address cannot make changes while the block is active."
+        ),
+        "reason": "blocked",
+        "action": "",
+        "action_label": "",
+        "target_title": "",
+        "block_reason": getattr(block, "reason", "") or "",
+        "blocked_by_name": getattr(block, "blocked_by_name", "") or "",
+        "block_expires_at": getattr(block, "expires_at", None),
+        "sign_in_url": "" if authenticated else reverse("wiki-login"),
+        "unblock_url": (
+            reverse("wiki-user-talk", kwargs={"username": request.user.get_username()})
+            if authenticated
+            else ""
+        ),
+        "page_url": "",
+        "search_url": "",
+        "create_url": "",
+    }
+    return render(request, "webui/error.html", context, status=error.http_status)
+
+
 class BlockedIpMiddleware:
     """Enforce hard anonymous IP blocks and soft edit-only IP blocks.
 
@@ -143,6 +224,10 @@ class BlockedIpMiddleware:
     ``apps.core.permissions``. Valid token, bot and OAuth2 bearer requests also skip
     hard IP blocks; arbitrary authorization headers do not. Soft blocks still reject
     unsafe methods for authenticated and anonymous clients while allowing safe reads.
+
+    When an authenticated caller's address changes, the middleware asks the block
+    service to derive any missing subsequent-IP autoblocks. Only active
+    user-targeted blocks that explicitly requested autoblock participate.
     """
 
     def __init__(self, get_response):
@@ -150,26 +235,43 @@ class BlockedIpMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
-        """Record authenticated IPs and enforce hard/soft IP block semantics."""
+        """Record authenticated IPs, derive autoblocks and enforce IP block semantics."""
         ip = client_ip(request)
         if ip:
             user = getattr(request, "user", None)
             if user is not None and getattr(user, "is_authenticated", False):
-                user.record_last_used_ip(ip)
+                if user.record_last_used_ip(ip):
+                    try:
+                        maintain_autoblocks(user, current_ip=ip)
+                    except Exception:  # noqa: BLE001 - autoblock is auxiliary
+                        logger.exception("Could not derive autoblocks for user %s", user.pk)
 
             safe_method = request.method in {"GET", "HEAD", "OPTIONS", "TRACE"}
             has_credentials = self._has_credentials(request)
             if not safe_method or not has_credentials:
-                blocks = Block.active_blocks_for_ip(ip)
-                soft_blocked = not safe_method and any(
-                    block.soft and _applies_to_request(block, safe_method) for block in blocks
+                blocks = _blocks_for_request_user(
+                    Block.active_blocks_for_ip(ip),
+                    request,
                 )
-                hard_blocked = not has_credentials and any(
-                    not block.soft and _applies_to_request(block, safe_method) for block in blocks
-                )
+                soft = [
+                    block
+                    for block in blocks
+                    if block.soft and _applies_to_request(block, safe_method)
+                ]
+                hard = [
+                    block
+                    for block in blocks
+                    if not block.soft and _applies_to_request(block, safe_method)
+                ]
+                soft_blocked = not safe_method and bool(soft)
+                hard_blocked = not has_credentials and bool(hard)
                 if soft_blocked or hard_blocked:
                     error = IpBlocked(details={"ip": ip})
-                    return JsonResponse({"error": error.as_dict()}, status=error.http_status)
+                    return _blocked_ip_response(
+                        request,
+                        error,
+                        (soft or hard)[0] if (soft or hard) else None,
+                    )
         return self.get_response(request)
 
     @staticmethod

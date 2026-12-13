@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 from collections.abc import Mapping, Sequence
+from datetime import timedelta
 from typing import NoReturn
 
 from django.conf import settings
@@ -18,6 +19,7 @@ from apps.core.permissions import require
 from apps.core.services.hooks_helpers import emit_block_before_create, emit_block_before_lift
 from apps.core.titles import normalize_title
 from apps.user.exceptions import BlockNotFound, InvalidBlock
+from apps.user.models import AuthEvent, UserSession
 from apps.user.models.block import (
     BLOCKABLE_ACTIONS,
     Block,
@@ -28,6 +30,12 @@ from common.hooks import HookVeto
 from common.utils import actor_name
 
 _RESTRICTION_KINDS = frozenset({"action", "page", "namespace"})
+
+_AUTOBLOCK_HARD_MAX_IPS = 50
+"""Hard ceiling on derived IP blocks regardless of the configured count."""
+
+_AUTOBLOCK_SCAN_MULTIPLIER = 20
+"""How many recent audit/session rows to scan per wanted distinct address."""
 
 
 def _validate_expiry(expires_at) -> None:
@@ -163,6 +171,181 @@ def _target_info(block: Block) -> tuple[str, object, int | None, str]:
     return "ip_range", block.target_range, None, block.target_range
 
 
+def _normalize_ip(value: object) -> str | None:
+    """Return canonical text for a valid IP address, or ``None``."""
+    if value is None:
+        return None
+    try:
+        return str(ipaddress.ip_address(str(value)))
+    except ValueError:
+        return None
+
+
+def _autoblock_settings() -> tuple[int, int]:
+    """Return ``(lookback_hours, max_ips)`` with a hard ceiling on the count.
+
+    The settings are normalised here so a zero or negative value disables the
+    feature instead of accidentally scanning without a bound.
+    """
+    lookback = max(0, int(getattr(settings, "DJANKI_AUTOBLOCK_LOOKBACK_HOURS", 24)))
+    count = max(0, int(getattr(settings, "DJANKI_AUTOBLOCK_MAX_IPS", 5)))
+    return lookback, min(count, _AUTOBLOCK_HARD_MAX_IPS)
+
+
+def recent_ips_for_user(user, *, now=None) -> list[str]:
+    """Return recently observed distinct IPs for ``user``, most recent first.
+
+    The private ``AuthEvent`` and ``UserSession`` projections are the source of
+    truth, with the denormalized ``WikiUser.last_used_ip`` as the first value.
+    The scan is bounded by ``DJANKI_AUTOBLOCK_LOOKBACK_HOURS`` and
+    ``DJANKI_AUTOBLOCK_MAX_IPS`` (with a hard ceiling), so placing a block cannot
+    walk an account's full history. Invalid, empty and duplicate values are
+    discarded. Rows are private audit data and are never exposed by this helper.
+    """
+    if not getattr(user, "pk", None):
+        return []
+    moment = now or timezone.now()
+    lookback_hours, max_ips = _autoblock_settings()
+    if lookback_hours == 0 or max_ips == 0:
+        return []
+    since = moment - timedelta(hours=lookback_hours)
+    scan_limit = max_ips * _AUTOBLOCK_SCAN_MULTIPLIER
+
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def remember(value: object) -> bool:
+        """Append one normalized address and report whether the list is full."""
+        address = _normalize_ip(value)
+        if address is not None and address not in seen:
+            seen.add(address)
+            found.append(address)
+        return len(found) >= max_ips
+
+    if remember(getattr(user, "last_used_ip", None)):
+        return found[:max_ips]
+
+    event_ips = (
+        AuthEvent.objects.filter(
+            user=user,
+            ip_address__isnull=False,
+            created_at__gte=since,
+        )
+        .order_by("-created_at")
+        .values_list("ip_address", flat=True)[:scan_limit]
+    )
+    for value in event_ips:
+        if remember(value):
+            return found[:max_ips]
+
+    session_ips = (
+        UserSession.objects.filter(
+            user=user,
+            ip_address__isnull=False,
+            last_seen_at__gte=since,
+        )
+        .order_by("-last_seen_at")
+        .values_list("ip_address", flat=True)[:scan_limit]
+    )
+    for value in session_ips:
+        if remember(value):
+            break
+    return found[:max_ips]
+
+
+def _has_active_autoblock(*, source: Block, ip: str, now) -> bool:
+    """Return whether ``source`` already has an active derived block for ``ip``."""
+    return (
+        Block.objects.filter(
+            autoblock_source=source,
+            target_ip=ip,
+            is_deleted=False,
+            unblocked_at__isnull=True,
+            start_at__lte=now,
+        )
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+        .exists()
+    )
+
+
+def _create_autoblock(*, source: Block, ip: str) -> Block:
+    """Insert one soft IP block derived from an active autoblock source."""
+    restrictions = [(row.kind, row.value) for row in source.restrictions.all()]
+    return _place_block(
+        target_ip=ip,
+        blocked_by=source.blocked_by,
+        reason=source.reason,
+        expires_at=source.expires_at,
+        autoblock=True,
+        soft=True,
+        no_create=source.no_create,
+        noemail=source.noemail,
+        autoblock_source=source,
+        restrictions=restrictions,
+    )
+
+
+def derive_autoblocks_for_source(
+    source: Block,
+    *,
+    ips: Sequence[str] | None = None,
+    now=None,
+) -> list[Block]:
+    """Create missing soft IP blocks for a user block that requested autoblock.
+
+    ``source`` must be an active user-targeted block with ``autoblock=True``;
+    otherwise nothing is written. With ``ips=None`` the bounded recent-IP helper
+    supplies the addresses. Every derived row inherits the source reason, expiry,
+    flags and restrictions, is soft (reads stay allowed) and points at ``source``
+    so lifting the source lifts it too. An existing active derived row for the
+    same source and address is reused instead of duplicated; this also makes a
+    later call from the request middleware idempotent.
+    """
+    moment = now or timezone.now()
+    if source.target_id is None or not source.autoblock or not source.is_active:
+        return []
+    if ips is None:
+        ips = recent_ips_for_user(source.target, now=moment)
+    normalized = list(
+        dict.fromkeys(address for address in (_normalize_ip(ip) for ip in ips) if address)
+    )[:_AUTOBLOCK_HARD_MAX_IPS]
+    created: list[Block] = []
+    with transaction.atomic():
+        for ip in normalized:
+            if _has_active_autoblock(source=source, ip=ip, now=moment):
+                continue
+            created.append(_create_autoblock(source=source, ip=ip))
+    return created
+
+
+def maintain_autoblocks(user, *, current_ip: str | None = None, now=None) -> list[Block]:
+    """Derive subsequent-IP autoblocks after an authenticated address change.
+
+    Request middleware calls this only when ``WikiUser.record_last_used_ip``
+    reports a change. Active user-targeted blocks with ``autoblock=True`` are the
+    only sources, so shared or institutional addresses are blocked only when a
+    moderator explicitly requested an autoblock on that block. The current
+    request address is considered first, then the bounded recent history. Returns
+    the rows created by this call.
+    """
+    if not getattr(user, "pk", None):
+        return []
+    moment = now or timezone.now()
+    sources = [block for block in Block.active_for(user) if block.autoblock]
+    if not sources:
+        return []
+    ips = recent_ips_for_user(user, now=moment)
+    address = _normalize_ip(current_ip)
+    if address is not None:
+        ips = list(dict.fromkeys([address, *ips]))
+        _lookback, max_ips = _autoblock_settings()
+        ips = ips[:max_ips] if max_ips else []
+    created: list[Block] = []
+    for source in sources:
+        created.extend(derive_autoblocks_for_source(source, ips=ips, now=moment))
+    return created
+
+
 def block_user(
     *,
     target,
@@ -219,20 +402,11 @@ def block_user(
             hide_user=hide_user,
             restrictions=normalized_restrictions,
         )
-        if autoblock and target.last_used_ip:
-            ip = str(ipaddress.ip_address(target.last_used_ip))
-            _place_block(
-                target_ip=ip,
-                blocked_by=blocked_by,
-                reason=reason,
-                expires_at=expires_at,
-                autoblock=True,
-                no_create=no_create,
-                soft=True,
-                noemail=noemail,
-                restrictions=normalized_restrictions,
-                autoblock_source=block,
-            )
+        if autoblock:
+            # Cover every recently observed address, not just last_used_ip. The
+            # helper enforces the lookback/count bounds and creates no rows when
+            # the source block did not request autoblock.
+            derive_autoblocks_for_source(block)
         should_revoke = (
             settings.DJANKI_REVOKE_SESSIONS_ON_BLOCK if revoke_sessions is None else revoke_sessions
         )

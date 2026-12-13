@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from apps.core.constants import ProtectionLevel
 from apps.core.exceptions import InvalidTitle, PermissionDenied
 from apps.core.namespaces import MEDIAWIKI, USER_TALK
@@ -382,14 +384,111 @@ def can(
     if page.is_deleted and action not in ("delete", "restore"):
         return False
 
-    levels = (page.protection_level(action), *cascading_protection_levels(page, action))
-    priority = {
-        ProtectionLevel.OPEN: 0,
-        ProtectionLevel.AUTOCONFIRMED: 1,
-        ProtectionLevel.SYSOP: 2,
-    }
-    required_level = max(levels, key=priority.__getitem__)
+    required_level, _direct = _required_protection_level(page, action)
     return _meets_level(user, required_level)
+
+
+@dataclass(frozen=True)
+class AccessDenial:
+    """A structured explanation for a failed :func:`can` check.
+
+    Browser surfaces use this to choose a friendly page and the right links;
+    API callers keep the plain ``PermissionDenied`` envelope. ``block`` is the
+    active :class:`~apps.user.models.block.Block` that denied the action when one
+    applies, so the page can show its reason without another lookup.
+    """
+
+    reason: str
+    """One of ``anonymous``, ``inactive``, ``blocked``, ``permission``,
+    ``interface``, ``deleted``, ``protection``, ``cascading`` or ``read``."""
+    required_level: str | None = None
+    """The protection level that was not met, for ``protection``/``cascading``."""
+    block: object | None = None
+    """The active block row behind a ``blocked`` denial, when available."""
+
+
+_PROTECTION_PRIORITY = {
+    ProtectionLevel.OPEN: 0,
+    ProtectionLevel.AUTOCONFIRMED: 1,
+    ProtectionLevel.SYSOP: 2,
+}
+
+
+def _required_protection_level(page, action: str) -> tuple[str, bool]:
+    """Return ``(level, direct)`` for the strongest protection on ``page``.
+
+    ``direct`` is false when the strongest requirement comes only from
+    protection inherited through a transcluded template, which lets the browser
+    page explain cascading protection separately from a direct row.
+    """
+    direct = page.protection_level(action)
+    inherited = cascading_protection_levels(page, action)
+    levels = (direct, *inherited)
+    required = max(levels, key=_PROTECTION_PRIORITY.__getitem__)
+    return required, _PROTECTION_PRIORITY[direct] >= _PROTECTION_PRIORITY[required]
+
+
+def denial(
+    user,
+    action: str,
+    page=None,
+    *,
+    title: str | None = None,
+    namespace: int | None = None,
+    title_key: str | None = None,
+) -> AccessDenial | None:
+    """Return why ``user`` may not perform ``action``, or ``None`` when allowed.
+
+    This mirrors :func:`can` branch for branch so browser views can explain a
+    denial without guessing. It is only called on the failure path, after a view
+    has already decided to show an error, because the blocked branch fetches the
+    active rows again to attach a human-readable reason. ``title``,
+    ``namespace`` and ``title_key`` describe a page that does not exist yet.
+    """
+    if action not in PERMISSION_MAP:
+        raise ValueError(f"Unknown action: {action}")
+
+    if action == "read":
+        return None if _can_read(user, page) else AccessDenial("read")
+
+    if not _is_authenticated(user):
+        return AccessDenial("anonymous")
+    if getattr(user, "is_deleted", False) or not getattr(user, "is_active", True):
+        return AccessDenial("inactive")
+
+    if block_restriction(
+        user,
+        action,
+        page,
+        title=title,
+        namespace=namespace,
+        title_key=title_key,
+    ):
+        blocks = _active_blocks_for(user)
+        sitewide = next(
+            (block for block in blocks if not block.restrictions.all()),
+            blocks[0] if blocks else None,
+        )
+        return AccessDenial("blocked", block=sitewide)
+
+    if not (getattr(user, "is_superuser", False) or _has_perm(user, PERMISSION_MAP[action])):
+        return AccessDenial("interface" if action == "edit_interface" else "permission")
+
+    if page is None:
+        return None
+
+    if page.namespace == MEDIAWIKI and not (
+        _is_superuser(user) or _has_perm(user, "core.edit_interface")
+    ):
+        return AccessDenial("interface")
+
+    if page.is_deleted and action not in ("delete", "restore"):
+        return AccessDenial("deleted")
+
+    required, direct = _required_protection_level(page, action)
+    if _meets_level(user, required):
+        return None
+    return AccessDenial("protection" if direct else "cascading", required_level=required)
 
 
 def can_reuse_current_content(user, page) -> bool:
