@@ -243,8 +243,9 @@ the small follow-ups that remain unscheduled. Development guides are in
   block, protection, tag, email, rollback, parser and render boundaries; argument/
   return validation; `manage.py plugins --check` diagnostics for unknown specs,
   bad signatures, kind mismatches, duplicate replacements and missing providers; and
-  `apps/core/services/hooks_helpers.py`. Service-boundary emission wiring is the
-  remaining phase. See
+  `apps/core/services/hooks_helpers.py`. Emission wiring covers revisions, page
+  delete/restore, protection, tags, email, blocks and rollback; parser/render
+  filters remain. See
   [ADR 0030](arch/decisions/0030-typed-hook-completion.md).
 - Dedicated operation-log pages (2026-12-13): `/special/log/<type>/` for delete,
   block, rights, upload, move and patrol, with target/performer/day filters, a shared
@@ -297,7 +298,10 @@ block the feature-complete status above:
   granting exactly at their expiry rather than at the next login/rights change.
 - Change tags are implemented (ADR 0026); remaining work is log-row interleaving,
   grouped recent changes, saved filter bookmarks and live updates.
-- Watchlist email notifications (needs a notification subsystem).
+- Watchlist change notifications (2026-12-13): the opt-in `notify_watchlist`
+  command emails confirmed, opted-in watchers for `revision.created` events with a
+  `WatchlistNotice` dedupe table, excluding the author and hidden content. See
+  [ADR 0036](arch/decisions/0036-watchlist-notifications.md).
 
 ## Historical note
 

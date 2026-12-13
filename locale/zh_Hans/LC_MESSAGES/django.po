@@ -3467,3 +3467,11 @@ msgstr "解除用户、IP 地址或段的全部生效封禁，或按 ID 解除�
 #: apps/webui/templates/webui/special/unblock.html
 msgid "Unblock this block"
 msgstr "解除此封禁"
+
+#: apps/interface/contracts/messages.json
+msgid "Email me when a watched page changes"
+msgstr "监视的页面发生变化时给我发邮件"
+
+#: apps/interface/contracts/messages.json
+msgid "Sent only when your address is confirmed and email is enabled on this wiki."
+msgstr "仅当你的地址已确认且本站启用了邮件时才会发送。"
