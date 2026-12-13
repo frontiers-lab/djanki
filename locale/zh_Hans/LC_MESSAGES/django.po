@@ -4066,3 +4066,103 @@ msgstr "查看图片"
 #: apps/webui (coordinator mirror)
 msgid "groups"
 msgstr "分组"
+
+#: apps/webui (coordinator mirror)
+msgid "A registered prefix turns [[prefix:Page]] into an external link to another wiki. Matching is case-insensitive; the target is URL-quoted into $1."
+msgstr "已注册的前缀会把 [[prefix:Page]] 变成指向其他 wiki 的外部链接。匹配不区分大小写；目标会被 URL 引用到 $1。"
+
+#: apps/webui (coordinator mirror)
+msgid "Add or update a prefix"
+msgstr "添加或更新前缀"
+
+#: apps/webui (coordinator mirror)
+msgid "An absolute http(s) URL containing $1, for example https://example.org/wiki/$1."
+msgstr "包含 $1 的绝对 http(s) URL，例如 https://example.org/wiki/$1。"
+
+#: apps/webui (coordinator mirror)
+msgid "Citation snippets for one page and revision."
+msgstr "一个页面和修订的引用片段。"
+
+#: apps/webui (coordinator mirror)
+msgid "Citation snippets, wiki markup and a revision permalink for one page."
+msgstr "一个页面的引用片段、wiki 标记和修订永久链接。"
+
+#: apps/webui (coordinator mirror)
+msgid "Cite this page"
+msgstr "引用此页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Interwiki"
+msgstr "跨 wiki"
+
+#: apps/webui (coordinator mirror)
+msgid "Language (optional)"
+msgstr "语言（可选）"
+
+#: apps/webui (coordinator mirror)
+msgid "Letters, digits, underscores and hyphens; matching is case-insensitive."
+msgstr "字母、数字、下划线和连字符；匹配不区分大小写。"
+
+#: apps/webui (coordinator mirror)
+msgid "Local"
+msgstr "本地"
+
+#: apps/webui (coordinator mirror)
+msgid "No"
+msgstr "否"
+
+#: apps/webui (coordinator mirror)
+msgid "No interwiki prefixes are registered."
+msgstr "尚未注册跨 wiki 前缀。"
+
+#: apps/webui (coordinator mirror)
+msgid "Permalink"
+msgstr "永久链接"
+
+#: apps/webui (coordinator mirror)
+msgid "Points at this wiki"
+msgstr "指向本站"
+
+#: apps/webui (coordinator mirror)
+msgid "Prefixes that turn [[prefix:Page]] into an external link."
+msgstr "把 [[prefix:Page]] 变成外部链接的前缀。"
+
+#: apps/webui (coordinator mirror)
+msgid "Registry metadata only; interwiki links still render as external links."
+msgstr "仅注册表元数据；跨 wiki 链接仍渲染为外部链接。"
+
+#: apps/webui (coordinator mirror)
+msgid "Retrieved"
+msgstr "检索于"
+
+#: apps/webui (coordinator mirror)
+msgid "Save prefix"
+msgstr "保存前缀"
+
+#: apps/webui (coordinator mirror)
+msgid "Site"
+msgstr "站点"
+
+#: apps/webui (coordinator mirror)
+msgid "The interwiki prefix was deleted."
+msgstr "跨 wiki 前缀已删除。"
+
+#: apps/webui (coordinator mirror)
+msgid "The interwiki prefix was saved."
+msgstr "跨 wiki 前缀已保存。"
+
+#: apps/webui (coordinator mirror)
+msgid "URL template"
+msgstr "URL 模板"
+
+#: apps/webui (coordinator mirror)
+msgid "Updated"
+msgstr "已更新"
+
+#: apps/webui (coordinator mirror)
+msgid "Yes"
+msgstr "是"
+
+#: apps/webui (coordinator mirror)
+msgid "You may not edit interface configuration."
+msgstr "你无权编辑界面配置。"
