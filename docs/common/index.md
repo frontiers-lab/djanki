@@ -2,6 +2,10 @@
 
 `common/` holds cross-package helpers that have no `apps.*` imports:
 
+- `hooks` — the language-neutral typed hook registry, contracts (`HookSpec`,
+  `HookKind`, `ErrorPolicy`, `HookVeto`) and the process-wide
+  `hook_registry`. Domain apps and plugins register implementations through
+  `apps.extension`; the registry itself imports no Django model.
 - `utils.actor_name` — the display name or IP used for revision and operation authors.
 - `admin` — read-only admin base classes shared by app admin registrations.
 
@@ -11,6 +15,12 @@ Domain-specific helpers stay with their owning app:
 - Permissions: `apps/core/permissions.py`
 - Read selectors: `apps/core/selectors.py`
 - Content canonicalization: `apps/core/services/content.py`
+- Hook emission payloads: `apps/core/services/hooks_helpers.py`
+
+`common/hooks.py` is the contract layer, not an event bus: hooks run
+synchronously in the caller's transaction, and durable cross-process delivery
+belongs to the outbox (`docs/contracts/events-v1.md`). The versioned contract is
+`docs/contracts/hooks-v1.md`; the plugin host lives in `apps/extension`.
 
 `infrastructure/` at the repository root is still an empty placeholder for
 deployment and extraction work (for example the Go read/gateway tier). Move a helper

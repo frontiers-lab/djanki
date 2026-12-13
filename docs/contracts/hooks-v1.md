@@ -1,9 +1,11 @@
 # Hooks v1
 
 - **Status:** Stable
-- **Version:** 1
+- **Version:** 1.1 (v1 contracts remain unchanged; v1.1 adds typed
+  service-boundary contracts and diagnostics)
 - **Owner:** `common/hooks.py` (registry), `apps/extension` (plugin host)
-- **Conformance:** `apps/extension/tests.py`
+- **Conformance:** `apps/extension/tests.py`,
+  `apps/extension/test_hooks_completion.py`
 
 Hooks v1 is the in-process extension contract between the domain, the web UI and
 plugins. It is deliberately not an HTTP contract and not a durable event bus:
@@ -18,13 +20,19 @@ A contract is a `HookSpec`:
 | --- | --- |
 | `name` | Stable dotted identifier, e.g. `page.edited` |
 | `kind` | `action`, `filter` or `first` |
-| `parameters` | Keyword names every action handler must accept |
+| `parameters` | Keyword names every handler must accept (filters also receive the first name positionally) |
+| `parameter_docs` | Human-readable description of each parameter |
+| `return_type` | Runtime-enforced type for non-`None` filter/first results |
+| `return_description` | Human-readable return contract |
 | `error_policy` | `propagate` (default) or `isolate` |
+| `requires_provider` | `plugins --check` fails when no listener is registered |
+| `since` | Contract version that introduced the spec |
 | `description` | Human-readable purpose shown by `manage.py plugins --hooks` |
 
-Applications may add specs at import time. The built-in action specs are
-`operation`, `page.*`, `user.*`, `file.*` and `interface.message_saved`; the
-built-in filters are `interface.text`, `render.html` and `search.query`.
+Applications may add specs at import time. The v1 action specs are
+`operation`, `page.*`, `user.*`, `file.*` and `interface.message_saved`; the v1
+filters are `interface.text`, `render.html` and `search.query`. The v1.1
+service-boundary contracts are listed below.
 
 ## Call semantics
 
@@ -37,7 +45,9 @@ hook_registry.emit("page.edited", event="page.edited", ...)
 Handlers receive the declared keywords and return nothing. They run in ascending
 priority order; equal priorities keep registration order. A handler that raises
 propagates by default, which rolls back the surrounding domain transaction. An
-`isolate` spec logs the failure and continues.
+`isolate` spec logs the failure and continues. A before-action listener raises
+`HookVeto` to abort the operation deliberately; services translate it into their
+own domain error.
 
 ### Filter
 
@@ -47,25 +57,62 @@ new_value = hook_registry.apply_filters(
 )
 ```
 
-The first positional argument is the current value; handlers return a replacement
-or `None` to leave the value unchanged. The final value is returned to the caller.
+The first documented parameter is the current value and is passed positionally;
+handlers return a replacement or `None` to leave the value unchanged. A
+non-`None` result must match `return_type`; `HookResultError` is raised under
+`propagate` and the listener is logged and skipped under `isolate`. The final
+value is returned to the caller.
 
 ### First result
 
 ```python
-answer = hook_registry.first_result("extension.lookup", **context)
+answer = hook_registry.first_result("extension.lookup", key="x", context={})
 ```
 
 Handlers return a value or `None`; the first non-`None` result wins and later
-handlers are skipped.
+handlers are skipped. The result type is checked like a filter result.
+
+## Service-boundary contracts
+
+v1.1 adds per-event payloads where a feature needs to transform or veto one
+operation. Names are consistent with the existing lifecycle registry, and the
+old after-the-fact actions remain for compatibility.
+
+| Hook | Kind | Parameters | Return |
+| --- | --- | --- | --- |
+| `revision.before_create` | filter | `value`, `page_id`, `actor`, `base_revid`, `content_model` | draft mapping |
+| `revision.after_create` | action | `page_id`, `revision_id`, `revision_number`, `actor`, `summary`, `content_model`, `slots` | none |
+| `page.delete` | action | `page_id`, `actor`, `reason`, `base_revid`, `revision_id` | none; raise `HookVeto` to abort |
+| `page.restore` | action | `page_id`, `actor`, `reason`, `base_revid`, `revision_id` | none; raise `HookVeto` to abort |
+| `block.create` | action | `actor`, `target`, `target_type`, `reason`, `expires_at`, `autoblock` | none; raise `HookVeto` to abort |
+| `block.lift` | action | `actor`, `target`, `target_type`, `reason` | none; raise `HookVeto` to abort |
+| `protection.change` | action | `page_id`, `actor`, `action`, `level`, `expires_at`, `cascade`, `reason` | none; raise `HookVeto` to abort |
+| `tag.apply` | action | `revision_id`, `tags`, `actor`, `reason` | none |
+| `tag.remove` | action | `revision_id`, `tags`, `actor`, `reason` | none |
+| `email.send` | filter | `value`, `actor`, `kind` | envelope mapping; raise `HookVeto` to block |
+| `rollback.perform` | action | `page_id`, `actor`, `target_user`, `revision_id`, `reverted_revision_ids`, `summary` | none |
+| `parser.before_parse` | filter | `value`, `content_model`, `page`, `context_title`, `user` | source string |
+| `renderer.before_render` | filter | `value`, `content_model`, `page`, `context_title`, `user` | source string |
+| `extension.lookup` | first | `key`, `context` | first non-`None` value |
+
+`apps/core/services/hooks_helpers.py` is the canonical emitter for these
+payloads.
 
 ## Registration rules
 
-- A registration name is stable and unique per spec. Replacing it keeps its
-  position among equal priorities.
+- A registration name is stable and unique per spec. Replacing the same callable,
+  plugin, priority and kind is idempotent and keeps its position among equal
+  priorities; replacing it with a different callable, plugin or priority records a
+  `duplicate` diagnostic.
 - Registration validates the callable's signature against the spec's
-  `parameters`; a handler must accept every keyword or declare `**kwargs`.
+  `parameters`; a handler must accept every keyword (or declare `**kwargs`), and
+  a filter/first handler must accept the first parameter positionally.
+- A registration may declare a `kind`; a declaration that disagrees with the spec
+  is rejected.
 - Unknown spec names raise `UnknownHookError`.
+- Failed registrations and contracts marked `requires_provider` without a
+  listener appear as `HookDiagnostic` entries, which `manage.py plugins --check`
+  reports with a non-zero exit.
 - The registry is process-local and populated at startup. It is not persisted and
   not shared between workers.
 
@@ -82,9 +129,10 @@ class Plugin:
     def setup(self, api: PluginAPI) -> None: ...
 ```
 
-`PluginAPI.register(spec, callback, name=None, priority=0)` is the only required
-registration surface; `PluginAPI.implementing(obj)` registers `@hookimpl`-marked
-methods. `requires` is a list of plugin names and setup is topologically ordered.
+`PluginAPI.register(spec, callback, name=None, priority=0, kind=None)` is the
+only required registration surface; `PluginAPI.implementing(obj)` registers
+`@hookimpl`-marked methods (which may also declare `kind`). `requires` is a list
+of plugin names and setup is topologically ordered.
 
 ## Loading paths
 
@@ -101,6 +149,8 @@ or setup failures fatal.
 `apps.core.hooks.register_hook`, `dispatch_hook`, `registered_hooks`,
 `unregister_hook` and `emit_operation` are version-1 compatibility APIs. They
 delegate to the same registry with the `legacy` plugin label and default priority.
+v1.1 only adds specs, fields and diagnostics; existing v1 registrations and
+emissions are unchanged.
 
 ## Conformance
 
@@ -111,6 +161,17 @@ delegate to the same registry with the `legacy` plugin label and default priorit
 - signature validation and isolated failures;
 - filter `None` semantics, search-query rewriting and HTML post-processing;
 - entry-point discovery, the `plugins` command and JSON diagnostics.
+
+`apps/extension/test_hooks_completion.py` covers:
+
+- the v1.1 contract table (kind, arguments, return types);
+- argument/return documentation in `--hooks` and `--json`;
+- unknown names, bad signatures, wrong kinds, duplicate identities and
+  `requires_provider` diagnostics with `--check` exit codes;
+- filter and first-result return-type enforcement under both error policies;
+- the reference plugin's filter/action ordering, first-result short-circuit and
+  `HookVeto` abort path;
+- legacy `register_hook`/`dispatch_hook` delegation.
 
 The generated interface message registry is checked separately by
 `apps/interface/tests/test_messages.py` and `extract_interface_messages --check`.

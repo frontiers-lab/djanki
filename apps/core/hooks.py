@@ -13,10 +13,19 @@ from collections.abc import Callable
 
 from common.hooks import (
     BUILTIN_SPECS,
+    ErrorPolicy,
+    HookDiagnostic,
+    HookError,
     HookKind,
+    HookRegistrationError,
     HookRegistry,
+    HookResultError,
+    HookSpec,
+    HookVeto,
+    UnknownHookError,
     apply_filters,
     emit,
+    first_result,
     hook_registry,
 )
 
@@ -92,13 +101,22 @@ def emit_operation(
 
 __all__ = [
     "HOOK_NAMES",
+    "ErrorPolicy",
     "Hook",
+    "HookDiagnostic",
+    "HookError",
     "HookKind",
+    "HookRegistrationError",
     "HookRegistry",
+    "HookResultError",
+    "HookSpec",
+    "HookVeto",
+    "UnknownHookError",
     "apply_filters",
     "dispatch_hook",
     "emit",
     "emit_operation",
+    "first_result",
     "hook_registry",
     "register_hook",
     "registered_hooks",

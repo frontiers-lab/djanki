@@ -24,7 +24,7 @@ from typing import Any
 from django.conf import settings
 from django.utils.module_loading import import_string
 
-from common.hooks import HookRegistry, HookSpec, hook_registry
+from common.hooks import HookKind, HookRegistry, HookSpec, hook_registry
 
 logger = logging.getLogger("djanki.plugins")
 
@@ -55,6 +55,7 @@ class HookImplMarker:
     spec: str
     name: str | None = None
     priority: int = 0
+    kind: HookKind | str | None = None
 
 
 def hookimpl(
@@ -62,15 +63,19 @@ def hookimpl(
     *,
     name: str | None = None,
     priority: int = 0,
+    kind: HookKind | str | None = None,
 ) -> Callable[[Callable[..., object]], Callable[..., object]]:
     """Mark a function or method as an implementation of ``spec``.
 
     The marker is inert until a plugin calls :meth:`PluginAPI.implementing`.
+    ``kind`` optionally declares that the listener is an action, filter or
+    first-result handler; the registry rejects a declaration that disagrees with
+    the spec.
     """
 
     def decorate(callback: Callable[..., object]) -> Callable[..., object]:
         """Attach the marker to ``callback`` and return it unchanged."""
-        setattr(callback, "__djanki_hookimpl__", HookImplMarker(spec, name, priority))
+        setattr(callback, "__djanki_hookimpl__", HookImplMarker(spec, name, priority, kind))
         return callback
 
     return decorate
@@ -151,8 +156,14 @@ class PluginAPI:
         *,
         name: str | None = None,
         priority: int = 0,
+        kind: HookKind | str | None = None,
     ) -> None:
-        """Register one implementation, named after the plugin by default."""
+        """Register one implementation, named after the plugin by default.
+
+        ``kind`` is optional; when supplied it must match the spec's kind. The
+        registry validates the callback signature and records rejected
+        registrations for ``manage.py plugins --check``.
+        """
         implementation_name = name or f"{self.plugin.name}.{callback.__name__}"
         self.registry.register(
             spec,
@@ -160,6 +171,7 @@ class PluginAPI:
             callback,
             plugin=self.plugin.name,
             priority=priority,
+            kind=kind,
         )
         self._registered.append((spec, implementation_name))
 
@@ -181,6 +193,7 @@ class PluginAPI:
                 attribute,
                 name=marker.name,
                 priority=marker.priority,
+                kind=marker.kind,
             )
 
     def require_spec(self, name: str) -> HookSpec:
@@ -405,7 +418,10 @@ def plugin_summary() -> list[dict[str, Any]]:
             "enabled": entry.enabled,
             "error": entry.error,
             "implementations": [
-                {"spec": spec, "name": implementation_name}
+                {
+                    "spec": spec,
+                    "name": implementation_name,
+                }
                 for spec, implementation_name in entry.implementations
             ],
         }
