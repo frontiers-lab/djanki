@@ -39,7 +39,8 @@ read paths.
 - Anonymous abuse can now be sanctioned without accounts; `no_create` also applies to
   account creation from blocked addresses once registration exists.
 - The middleware is coarse by design: hard blocks stop anonymous reads too. Soft
-  (edit-only) IP blocks are a follow-up if needed.
+  (edit-only) IP blocks are implemented: `soft=True` rows allow safe reads and reject
+  unsafe methods for anonymous and authenticated clients.
 - `WikiUser.is_currently_blocked` still reflects user blocks only — IP blocks are not
   attributed to accounts; derived autoblocks are placed only on explicit
   `autoblock=True`.
@@ -59,5 +60,8 @@ read paths.
 
 - Autoblock triggers (implemented): on a user block with `autoblock=True`, the
   last-used IP is captured and a derived block is placed and lifted with its source.
-- Rate-limit style soft (edit-only) blocks. The `/special/blocks/` list is implemented
-  and requires `user.block_user`.
+- Soft (edit-only) blocks (implemented): `block_ip(soft=True)` writes the flag and
+  `BlockedIpMiddleware` distinguishes safe reads from unsafe methods.
+- `noemail`, `allow_usertalk`, `hide_user`, block-id lift and the typed
+  `block.create`/`block.lift` hooks are covered by
+  [ADR 0029](0029-block-parity.md).

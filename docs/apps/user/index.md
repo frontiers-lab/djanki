@@ -132,8 +132,8 @@ deduplication.
 | `GET/POST /user/<name>/email` | Wiki-mediated email (`user.send_email`) |
 | `GET/POST /special/user-rights/` | Load an account and change groups (`user.change_user_rights`) |
 | `GET /special/group-rights/` | Group × permission matrix |
-| `GET/POST /special/block/` | Place a block (`user.block_user`) |
-| `GET/POST /special/unblock/` | Lift blocks (`user.unblock_user`) |
+| `GET/POST /special/block/` | Place a block (`user.block_user`) with email/talk/hide options |
+| `GET/POST /special/unblock/` | Lift blocks by target or `#123` block id (`user.unblock_user`) |
 | `GET/POST /special/bot-passwords/` | Owner-scoped bot-password management; creation needs `user.bot`, listing/revocation do not |
 
 ## API
@@ -162,12 +162,29 @@ accepts `augroup`/`auprefix`/`auprop`, and `list=recentchanges` accepts
 - `start_at`, `expires_at` (`None` = indefinite)
 - lift fields: `unblocked_at`, `unblocked_by` / name, `unblock_reason`
 - `autoblock`, `autoblock_source`, `soft`, `no_create`, `is_deleted`, `created_at`
+- `noemail` (default `True`), `allow_usertalk` (default `False`),
+  `hide_user` (default `False`)
 
 A block is active when it is not lifted/deleted, has started and has not expired.
 `block_user()` creates a new history row; `unblock_user()` lifts every active block and
-returns the count. Both require the corresponding `user.block_user` /
-`user.unblock_user` permission. Blocking yourself, blocking a deleted user, or setting
-a past expiry raises `InvalidBlock`.
+returns the count. `unblock_block(block_id=...)` lifts exactly one row plus its derived
+autoblocks. All three require `user.block_user` / `user.unblock_user`. Blocking
+yourself, blocking a deleted user, or setting a past expiry raises `InvalidBlock`; a
+missing block id raises `BlockNotFound`.
+
+Evaluation is action-aware (`apps.core.permissions.block_restriction`): reads stay
+allowed; `send_email` is denied only when an active block has `noemail`; every other
+action stays blocked except editing the target's own `User talk:` page when **every**
+active block sets `allow_usertalk`. The exception never grants creation/move/delete of
+other pages or edits to another user's talk page. The talk-page match uses the page's
+canonical binding key (namespace `3` plus normalized title), not a re-parsed display
+title.
+
+`hide_user=True` requires `user.hide_user` (seeded to `suppress`) and redacts the
+username from operation-log rows and every block read path through
+`Block.display_target_for(user)`. The target itself and holders of `user.hide_user`
+still see the username. `allow_usertalk` and `hide_user` are account-only; IP/range
+blocks record `noemail` for parity but reject the account-only flags.
 
 Authenticated session and token requests update `WikiUser.last_used_ip` from
 `REMOTE_ADDR`. A user block with `autoblock=True` creates a linked, soft IP block for
@@ -180,8 +197,15 @@ API:
 - `POST /api/v1/users/{id}/block`
 - `POST /api/v1/users/{id}/unblock`
 - `GET /api/v1/users/{id}/blocks/`
+- `POST /api/v1/blocks/{id}/lift/`
 - `POST /api/v1/bot-credentials/` issues one generated secret to a bot-enabled user
 - `DELETE /api/v1/bot-credentials/{credential_uuid}/` revokes a secret
+
+Block create/list responses expose `noemail`, `allow_usertalk` and `hide_user`.
+Hidden targets are returned as `(hidden)`/`null` unless the caller is the target or
+holds `user.hide_user`. `POST /blocks/{id}/lift/` returns
+`{"unblocked": N, "block_id": id}`; a missing id is `404 block_not_found`, an inactive
+row is `400 invalid_block`, and the caller needs `user.unblock_user`.
 
 Bot passwords are sent as `Authorization: Bot <credential-uuid>:<secret>`. The
 secret is generated server-side, displayed only in the creation response, and stored
@@ -209,7 +233,7 @@ The old inline fields (`is_blocked`, `block_page`, `block_date_start`,
 | `core.SiteConfig` | `read`, `edit_interface`, `edit_content_model`, `import_data`, `export_data` |
 | `core.Page` | `edit_page`, `move_page`, `protect_page`, `suppress_page` |
 | `file.File` | `upload_file`, plus Django's built-in `delete_file`; `move_file` is declared for compatibility but deprecated — renames use `core.move_page` + `core.edit_page` |
-| `user.WikiUser` | `block_user`, `unblock_user`, `change_user_rights`, `send_email`, `bot` |
+| `user.WikiUser` | `block_user`, `unblock_user`, `hide_user`, `change_user_rights`, `send_email`, `bot` |
 | `core.ChangeTag` | `manage_change_tags`, `apply_change_tags` |
 
 Django also creates the standard `add_*`, `change_*`, `delete_*`, `view_*`
@@ -226,10 +250,10 @@ hold only the apply right.
 | --- | --- |
 | `user` | read, edit, move, apply_change_tags |
 | `autoconfirmed` | user + send_email, upload_file |
-| `sysop` | read, edit, move, delete, protect, patrol, autopatrol, import, export, block, unblock, change_user_rights, manage_change_tags, apply_change_tags |
+| `sysop` | read, edit, move, delete, protect, patrol, autopatrol, import, export, block, unblock, change_user_rights, rollback, manage_change_tags, apply_change_tags |
 | `interface-admin` | read, edit, move, edit_interface, edit_content_model |
 | `bot` | read, edit, autopatrol, apply_change_tags, bot |
-| `suppress` | read, suppress_page |
+| `suppress` | read, suppress_page, hide_user |
 | `bureaucrat` | read, change_user_rights |
 
 Groups are seeded by a `post_migrate` receiver and can be rerun with:

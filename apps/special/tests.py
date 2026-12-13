@@ -74,7 +74,7 @@ def _sample_listing() -> Listing:
         section="pages",
         columns=(Column("title", "Title", "text"),),
         source=lambda request, params: [],
-        row=lambda obj: [text_cell(str(obj))],
+        row=lambda obj, user: [text_cell(str(obj))],
         params=(Param("prefix", "Prefix"),),
     )
 

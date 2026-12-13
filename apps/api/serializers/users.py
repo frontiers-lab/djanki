@@ -2,6 +2,7 @@
 
 from rest_framework import serializers
 
+from apps.core.permissions import can_view_hidden_block
 from apps.user.models import Block
 
 
@@ -36,9 +37,25 @@ class BlockSerializer(serializers.ModelSerializer):
             "autoblock_source",
             "soft",
             "no_create",
+            "noemail",
+            "allow_usertalk",
+            "hide_user",
             "is_active",
             "created_at",
         ]
+
+    def to_representation(self, instance):
+        """Redact a hidden target unless the caller may see hidden users."""
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not can_view_hidden_block(user, instance):
+            data["target"] = None
+            data["target_username"] = None
+            data["target_ip"] = None
+            data["target_range"] = ""
+            data["target_label"] = "(hidden)"
+        return data
 
 
 class BlockUserSerializer(serializers.Serializer):
@@ -48,6 +65,9 @@ class BlockUserSerializer(serializers.Serializer):
     expires_at = serializers.DateTimeField(required=False, allow_null=True, default=None)
     autoblock = serializers.BooleanField(required=False, default=False)
     no_create = serializers.BooleanField(required=False, default=False)
+    noemail = serializers.BooleanField(required=False, default=True)
+    allow_usertalk = serializers.BooleanField(required=False, default=False)
+    hide_user = serializers.BooleanField(required=False, default=False)
 
 
 class PlaceBlockSerializer(serializers.Serializer):
@@ -64,6 +84,9 @@ class PlaceBlockSerializer(serializers.Serializer):
     autoblock = serializers.BooleanField(required=False, default=False)
     soft = serializers.BooleanField(required=False, default=False)
     no_create = serializers.BooleanField(required=False, default=False)
+    noemail = serializers.BooleanField(required=False, default=True)
+    allow_usertalk = serializers.BooleanField(required=False, default=False)
+    hide_user = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs):
         """Require exactly one target field with a non-empty value."""
@@ -80,6 +103,15 @@ class PlaceBlockSerializer(serializers.Serializer):
         attrs["target_kind"] = present.pop()
         if attrs["target_kind"] == "user" and attrs.get("soft", False):
             raise serializers.ValidationError({"soft": "Soft blocks apply only to IP targets"})
+        if attrs["target_kind"] != "user":
+            if attrs.get("allow_usertalk", False):
+                raise serializers.ValidationError(
+                    {"allow_usertalk": "Only user blocks can allow talk-page edits"}
+                )
+            if attrs.get("hide_user", False):
+                raise serializers.ValidationError(
+                    {"hide_user": "Only user blocks can hide a username"}
+                )
         return attrs
 
 

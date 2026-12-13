@@ -72,6 +72,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | POST | `/api/v1/revisions/{lookup}/patrol` | Mark a revision patrolled/unpatrolled |
 | POST | `/api/v1/blocks/` | Block a user, IP or CIDR range (exactly one `target_*` field) |
 | POST | `/api/v1/blocks/lift` | Lift blocks for any target kind |
+| POST | `/api/v1/blocks/{id}/lift/` | Lift exactly one block and its derived autoblocks |
 | GET | `/api/v1/blocks/ip/?ip=...` | Active blocks covering an IP |
 | GET | `/api/v1/revisions/{lookup}/diff/?against=...` | Slot-level comparison (default: parent) |
 | GET | `/api/v1/namespaces/` | Namespace registry: ids, names, case rules |
@@ -165,7 +166,9 @@ transaction. Callers should not write category rows or title bindings directly.
 ```
 
 Domain errors map to: 400 validation/title/content/block errors, 403 permission, 404
-page/revision/user not found, 409 edit/title conflict or redirect loop.
+page/revision/user/block not found, 409 edit/title conflict or redirect loop.
+`BlockNotFound` uses `block_not_found`; an inactive block-id lift returns
+`400 invalid_block`.
 
 ## Block request
 
@@ -174,12 +177,23 @@ page/revision/user not found, 409 edit/title conflict or redirect loop.
   "reason": "vandalism",
   "expires_at": "2026-12-01T00:00:00Z",
   "autoblock": false,
-  "no_create": false
+  "no_create": false,
+  "noemail": true,
+  "allow_usertalk": false,
+  "hide_user": false
 }
 ```
 
-`expires_at` may be `null` for an indefinite block. Past expiries, self-blocks and
-blocks against deleted users return `400 invalid_block`.
+`expires_at` may be `null` for an indefinite block. `noemail` defaults to `true` so a
+new block keeps the historical "blocked users cannot email" rule; pass `false` to
+allow email. `allow_usertalk` and `hide_user` are accepted only for user targets.
+`hide_user` requires `user.hide_user` and returns `400 invalid_block` otherwise.
+Past expiries, self-blocks and blocks against deleted users return `400 invalid_block`.
+
+Block create/list responses expose the three flags. Hidden targets are serialized as
+`target: null`, `target_username: null` and `target_label: "(hidden)"` unless the
+caller is the target or holds `user.hide_user`. `POST /blocks/{id}/lift/` returns
+`{"unblocked": N, "block_id": id}` and lifts the row plus its derived autoblocks.
 
 ## Protection request
 
@@ -276,9 +290,14 @@ right).
 (`language`, `timezone`, `signature`, `rc_days`, `rc_limit`, `hideminor`, `hidebots`,
 `hideanons`, `hidepatrolled`, `hidemyself`). `action=userrights` (POST) takes `user`
 plus pipe-separated `add`/`remove`, an optional `expiry` and `reason`, and calls the
-audited rights service. `action=block`/`action=unblock` take `user` (username, IP or
-CIDR range) with `expiry`, `reason`, `autoblock`, `nocreate` and `softblock` where
-applicable. `action=patrol` takes `revid` and marks it patrolled.
+audited rights service. `action=block` takes `user` (username, IP or CIDR range) with
+`expiry`, `reason`, `autoblock`, `nocreate`, `softblock`, `noemail`, `allowusertalk`
+and `hideuser` where applicable; the account-only flags are rejected for IP targets,
+and `hideuser` needs `user.hide_user`. `action=unblock` takes either `user` or `id`
+(a single block row) with an optional `reason`. `action=patrol` takes `revid` and
+marks it patrolled. `list=blocks` reports `noemail`/`allowusertalk`/`hideuser` and
+renders hidden usernames as `(hidden)`; `list=logevents` redacts hidden block targets
+for callers without `hideuser`.
 
 `action=parse` (GET or POST) takes `page` (or `title`) plus the namespace and
 returns `parse: {title, pageid, revid, text: {"*": html}}`, where the HTML is

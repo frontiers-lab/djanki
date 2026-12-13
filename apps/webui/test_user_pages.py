@@ -272,3 +272,52 @@ def test_recent_changes_filters_and_links(user):
     assert f"/r/{minor_revision.pk}".encode() not in filtered.content
     assert feed.status_code == 200
     assert b"<item>" in feed.content
+
+
+def test_unblock_page_accepts_numeric_block_id(user, plain_user):
+    """Special:Unblock resolves ``#123`` to exactly one block row."""
+    from apps.user.services.blocks import block_user
+
+    block = block_user(target=plain_user, blocked_by=user)
+    client = Client()
+    client.force_login(user)
+
+    response = client.post(
+        "/special/unblock/",
+        {"target": f"#{block.pk}", "reason": "row id"},
+    )
+
+    assert response.status_code == 302
+    block.refresh_from_db()
+    assert block.unblocked_at is not None
+
+
+def test_hidden_block_usernames_are_redacted_in_browser_views(user):
+    """Block, unblock and listing pages hide targets from callers without the right."""
+    from tests.factories import make_user
+    from apps.user.services.blocks import block_user
+
+    target = make_user(username="browser-secret-target")
+    block = block_user(target=target, blocked_by=user, hide_user=True)
+    sysop = make_user(username="browser-block-viewer")
+    sysop.groups.add(Group.objects.get(name="sysop"))
+
+    client = Client()
+    client.force_login(sysop)
+    listing = client.get("/special/blocks/")
+    block_page = client.get("/special/block/", {"target": target.username})
+    unblock_page = client.get("/special/unblock/", {"id": block.pk})
+
+    for response in (listing, unblock_page):
+        assert response.status_code == 200
+        assert b"browser-secret-target" not in response.content
+    assert b"(hidden)" in listing.content
+    assert b"(hidden)" in unblock_page.content
+    assert f"#{block.pk}".encode() in unblock_page.content
+    # The block form echoes the operator-supplied query value in its input, but
+    # the active-row table must render the redacted target instead.
+    # The block form echoes the operator-supplied query value in its input and
+    # language-switch return URL, but the active-row table renders "(hidden)".
+    assert block_page.status_code == 200
+    assert b"(hidden)" in block_page.content
+    assert b"(hidden)" in block_page.content

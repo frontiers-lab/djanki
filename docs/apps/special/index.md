@@ -87,12 +87,18 @@ generic listing renderer supplies pagination and the filter form.
 | --- | --- | --- |
 | `/special/user-rights/` | `user.change_user_rights` | Load an account, add/remove groups with a reason and optional expiry, and show grant history |
 | `/special/group-rights/` | `core.read` | Group × permission matrix with labels, descriptions and member counts |
-| `/special/block/` | `user.block_user` | Block a username, IP or CIDR range with reason, expiry, autoblock, no-create and soft options |
-| `/special/unblock/` | `user.unblock_user` | Lift active blocks for a username, IP or CIDR range |
+| `/special/block/` | `user.block_user` | Block a username, IP or CIDR range with reason, expiry, autoblock, no-create, no-email, talk-page and hide-user options |
+| `/special/unblock/` | `user.unblock_user` | Lift active blocks for a username, IP or CIDR range, or one row by `#123` block id |
 
 These pages call `apps.user.services.rights` and `apps.user.services.blocks`; they add
 no new write path. The `users` listing accepts `prefix` and `group` parameters, and
 `active-users`/`users` rows link to `/contributions/<name>`.
+
+The `blocks` listing adds a `Restrictions` column (`hidden`, `no email`,
+`talk allowed`, `soft`) and an id-based `Unblock` link. Its row renderer receives the
+requesting user and calls `Block.display_target_for(user)`, so a `hide_user` target is
+shown as `(hidden)` to callers without `user.hide_user` (including callers who hold
+`user.block_user` but not the hide right).
 
 ## Maintenance actions
 

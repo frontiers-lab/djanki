@@ -24,6 +24,7 @@ class WikiUser(AbstractUser):
             ("unblock_user", "Can unblock users"),
             ("change_user_rights", "Can change user rights"),
             ("send_email", "Can send email"),
+            ("hide_user", "Can hide users from block logs and listings"),
             ("bot", "Is a bot"),
         ]
 

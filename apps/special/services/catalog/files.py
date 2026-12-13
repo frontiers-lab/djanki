@@ -64,7 +64,7 @@ UNUSED_FILES = Listing(
     section="files",
     columns=(Column("title", "File", "file"), Column("size", "Bytes", "number")),
     source=_unused_files,
-    row=lambda file: [_file_cell(file), number_cell(file.size)],
+    row=lambda file, user: [_file_cell(file), number_cell(file.size)],
     empty_message="Every file is in use.",
 )
 
@@ -79,7 +79,11 @@ FILES = Listing(
         Column("size", "Bytes", "number"),
     ),
     source=lambda request, params: File.objects.filter(is_deleted=False).order_by("title", "pk"),
-    row=lambda file: [_file_cell(file), text_cell(file.mime_type or "—"), number_cell(file.size)],
+    row=lambda file, user: [
+        _file_cell(file),
+        text_cell(file.mime_type or "—"),
+        number_cell(file.size),
+    ],
 )
 
 NEW_FILES = Listing(
@@ -91,7 +95,7 @@ NEW_FILES = Listing(
     source=lambda request, params: File.objects.filter(is_deleted=False).order_by(
         "-created_at", "-pk"
     ),
-    row=lambda file: [_file_cell(file), datetime_cell(file.created_at)],
+    row=lambda file, user: [_file_cell(file), datetime_cell(file.created_at)],
 )
 
 
@@ -122,7 +126,7 @@ UNCATEGORIZED_FILES = Listing(
     section="files",
     columns=(Column("title", "File", "file"),),
     source=_uncategorized_files,
-    row=lambda file: [_file_cell(file)],
+    row=lambda file, user: [_file_cell(file)],
     empty_message="Every file has a category.",
 )
 
@@ -154,7 +158,7 @@ DUPLICATE_FILES = Listing(
         Column("names", "Names", "text"),
     ),
     source=_duplicate_groups,
-    row=lambda group: [
+    row=lambda group, user: [
         text_cell(group["sha1"]),
         number_cell(group["total"]),
         text_cell(", ".join(file.title for file in group["files"])),
@@ -178,7 +182,7 @@ MEDIA_STATISTICS = Listing(
         .annotate(total=Count("id"), bytes=Sum("size"))
         .order_by("-total", "mime_type")
     ),
-    row=lambda group: [
+    row=lambda group, user: [
         text_cell(group["mime_type"] or "unknown"),
         number_cell(group["total"]),
         number_cell(group["bytes"] or 0),
@@ -199,7 +203,7 @@ MIME_SEARCH = Listing(
         if params.get("mime")
         else File.objects.none()
     ),
-    row=lambda file: [_file_cell(file), text_cell(file.mime_type or "—")],
+    row=lambda file, user: [_file_cell(file), text_cell(file.mime_type or "—")],
     params=(Param("mime", "MIME type"),),
 )
 
@@ -210,7 +214,7 @@ MOST_LINKED_FILES = Listing(
     section="files",
     columns=(Column("title", "File", "file"), Column("uses", "Uses", "number")),
     source=lambda request, params: _most_linked_files(request.user),
-    row=lambda row: [
+    row=lambda row, user: [
         _file_cell(row["file"]) if row["file"] else text_cell(row["key"]),
         number_cell(row["uses"]),
     ],
@@ -259,7 +263,7 @@ UNUSED_TEMPLATES = Listing(
         .prefetch_related(active_primary_bindings_prefetch())
         .order_by("pk")
     ),
-    row=lambda page: [title_cell(TEMPLATE, page.primary_title or f"Page {page.pk}")],
+    row=lambda page, user: [title_cell(TEMPLATE, page.primary_title or f"Page {page.pk}")],
 )
 
 MOST_TRANSCLUSIONS = Listing(
@@ -283,7 +287,7 @@ MOST_TRANSCLUSIONS = Listing(
         .prefetch_related(active_primary_bindings_prefetch())
         .order_by("-uses", "pk")
     ),
-    row=lambda page: [
+    row=lambda page, user: [
         title_cell(TEMPLATE, page.primary_title or f"Page {page.pk}"),
         number_cell(page.uses),
     ],
@@ -296,7 +300,7 @@ UNUSED_CATEGORIES = Listing(
     section="files",
     columns=(Column("title", "Category", "page"),),
     source=lambda request, params: _unused_categories(request.user),
-    row=lambda page: [title_cell(CATEGORY, page.primary_title or f"Page {page.pk}")],
+    row=lambda page, user: [title_cell(CATEGORY, page.primary_title or f"Page {page.pk}")],
 )
 
 

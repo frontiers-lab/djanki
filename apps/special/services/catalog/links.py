@@ -71,7 +71,7 @@ def _wanted_links(user, kind: str, namespace: int):
     )
 
 
-def _wanted_row(row) -> list[dict[str, str]]:
+def _wanted_row(row, user) -> list[dict[str, str]]:
     """Return title and count cells for a wanted report row."""
     return [
         title_cell(row["namespace"], row["display"]),
@@ -134,7 +134,7 @@ WANTED_CATEGORIES = Listing(
         .annotate(total=Count("id"), display=Min("display_title"))
         .order_by("-total", "normalized_title")
     ),
-    row=lambda row: [
+    row=lambda row, user: [
         title_cell(row["namespace"], row["display"]),
         number_cell(row["total"]),
     ],
@@ -167,7 +167,7 @@ WANTED_FILES = Listing(
         Column("pages", "Pages", "number"),
     ),
     source=_wanted_files,
-    row=lambda row: [title_cell(FILE, row["display"]), number_cell(row["total"])],
+    row=lambda row, user: [title_cell(FILE, row["display"]), number_cell(row["total"])],
 )
 
 
@@ -210,7 +210,7 @@ WHAT_LINKS_HERE = Listing(
     section="links",
     columns=(Column("source", "Page", "page"),),
     source=_what_links_here,
-    row=lambda binding: [page_cell(binding.source_page)],
+    row=lambda binding, user: [page_cell(binding.source_page)],
     params=(Param("title", "Title"),),
     empty_message="No pages link here.",
 )
@@ -239,7 +239,7 @@ MOST_LINKED_PAGES = Listing(
         .annotate(total=Count("id"), display=Min("display_title"))
         .order_by("-total", "normalized_title")
     ),
-    row=lambda row: [title_cell(row["namespace"], row["display"]), number_cell(row["total"])],
+    row=lambda row, user: [title_cell(row["namespace"], row["display"]), number_cell(row["total"])],
 )
 
 
@@ -299,7 +299,7 @@ RELATED_CHANGES = Listing(
         Column("when", "When", "datetime"),
     ),
     source=_related_changes,
-    row=lambda revision: [
+    row=lambda revision, user: [
         revision_cell(revision.pk),
         page_cell(revision.page),
         datetime_cell(revision.created_at),
@@ -336,7 +336,7 @@ EXTERNAL_LINK_SEARCH = Listing(
         Column("source", "Page", "page"),
     ),
     source=_external_links,
-    row=lambda binding: [
+    row=lambda binding, user: [
         url_cell(binding.url, binding.url),
         page_cell(binding.source_page),
     ],
@@ -354,7 +354,7 @@ LONELY_TALK_PAGES = Listing(
         Column("created", "Created", "datetime"),
     ),
     source=lambda request, params: lonely_page_queryset(request.user, TALK_NAMESPACES),
-    row=lambda page: [page_cell(page), datetime_cell(page.created_at)],
+    row=lambda page, user: [page_cell(page), datetime_cell(page.created_at)],
 )
 
 CATALOG: dict[str, Listing] = {

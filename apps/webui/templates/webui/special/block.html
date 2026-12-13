@@ -22,6 +22,11 @@
     <div class="field">{{ form.expires.label_tag }}{{ form.expires }}{{ form.expires.errors }}<p class="field__hint">{% ui "Leave blank for an indefinite block." %}</p></div>
     <div class="field field--checkbox">{{ form.autoblock }} {{ form.autoblock.label_tag }}</div>
     <div class="field field--checkbox">{{ form.no_create }} {{ form.no_create.label_tag }}</div>
+    <div class="field field--checkbox">{{ form.noemail }} {{ form.noemail.label_tag }}<p class="field__hint">{{ form.noemail.help_text }}</p></div>
+    <div class="field field--checkbox">{{ form.allow_usertalk }} {{ form.allow_usertalk.label_tag }}<p class="field__hint">{{ form.allow_usertalk.help_text }}</p></div>
+    {% if can_hide_user %}
+      <div class="field field--checkbox">{{ form.hide_user }} {{ form.hide_user.label_tag }}<p class="field__hint">{{ form.hide_user.help_text }}</p></div>
+    {% endif %}
     <div class="field field--checkbox">{{ form.soft }} {{ form.soft.label_tag }}<p class="field__hint">{{ form.soft.help_text }}</p></div>
     <div class="form-actions">
       <button class="button button--danger" type="submit">{% icon "shield" %}{% ui "Place block" %}</button>
@@ -35,15 +40,22 @@
       <div class="card__header"><h2 class="card__title">{% ui "Active blocks for this target" %}</h2></div>
       <div class="table-wrap">
         <table class="table table--responsive">
-          <thead><tr><th scope="col">{% ui "Target" %}</th><th scope="col">{% ui "Reason" %}</th><th scope="col">{% ui "By" %}</th><th scope="col">{% ui "Expiry" %}</th><th scope="col">{% ui "Remove" %}</th></tr></thead>
+          <thead><tr><th scope="col">{% ui "Target" %}</th><th scope="col">{% ui "Restrictions" %}</th><th scope="col">{% ui "Reason" %}</th><th scope="col">{% ui "By" %}</th><th scope="col">{% ui "Expiry" %}</th><th scope="col">{% ui "Remove" %}</th></tr></thead>
           <tbody>
             {% for block in active %}
               <tr>
-                <td data-label="{% ui 'Target' %}">{{ block.display_target }}</td>
+                <td data-label="{% ui 'Target' %}">{% block_target block request.user %}</td>
+                <td data-label="{% ui 'Restrictions' %}">
+                  {% if block.hide_user %}<span class="badge">{% ui "hidden" %}</span>{% endif %}
+                  {% if block.noemail %}<span class="badge">{% ui "no email" %}</span>{% endif %}
+                  {% if block.allow_usertalk %}<span class="badge">{% ui "talk allowed" %}</span>{% endif %}
+                  {% if block.soft %}<span class="badge">{% ui "soft" %}</span>{% endif %}
+                  {% if not block.noemail and not block.allow_usertalk and not block.hide_user and not block.soft %}—{% endif %}
+                </td>
                 <td data-label="{% ui 'Reason' %}">{{ block.reason|default:"—" }}</td>
                 <td data-label="{% ui 'By' %}">{{ block.blocked_by_name|default:"—" }}</td>
                 <td class="is-nowrap" data-label="{% ui 'Expiry' %}">{% if block.expires_at %}{{ block.expires_at|date:"Y-m-d H:i" }}{% else %}{% ui "indefinite" %}{% endif %}</td>
-                <td data-label="{% ui 'Remove' %}"><a class="button button--link" href="{% url 'wiki-special-unblock' %}?target={{ target_label|urlencode }}">{% ui "Unblock" %}</a></td>
+                <td data-label="{% ui 'Remove' %}"><a class="button button--link" href="{% block_unblock_url block %}">{% ui "Unblock" %}</a></td>
               </tr>
             {% endfor %}
           </tbody>

@@ -613,6 +613,22 @@ class BlockForm(forms.Form):
     )
     autoblock = forms.BooleanField(label=_("Autoblock the last used IP"), required=False)
     no_create = forms.BooleanField(label=_("Prevent account creation"), required=False)
+    noemail = forms.BooleanField(
+        label=_("Prevent email"),
+        required=False,
+        initial=True,
+        help_text=_("The blocked account cannot use wiki-mediated email."),
+    )
+    allow_usertalk = forms.BooleanField(
+        label=_("Allow editing their own talk page"),
+        required=False,
+        help_text=_("Only the target's own User talk: page is exempted."),
+    )
+    hide_user = forms.BooleanField(
+        label=_("Hide username from block logs and listings"),
+        required=False,
+        help_text=_("Requires the hide-user right. The block itself remains visible."),
+    )
     soft = forms.BooleanField(
         label=_("Soft block (reject writes, allow reads)"),
         required=False,
@@ -628,11 +644,12 @@ class BlockForm(forms.Form):
 
 
 class UnblockForm(forms.Form):
-    """Lift every active block for a user, IP address or range."""
+    """Lift every active block for a user, IP address or range, or one block id."""
 
     target = forms.CharField(
-        label=_("User, IP address or range"),
+        label=_("User, IP address, range or #block ID"),
         max_length=150,
+        help_text=_("Use #123 to lift exactly one block from the list."),
         widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
     )
     reason = forms.CharField(

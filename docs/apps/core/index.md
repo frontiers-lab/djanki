@@ -148,6 +148,18 @@ performer holds `user.bot`, and is recorded in the unified operation log as
 transaction. REST `POST /api/v1/pages/{id}/rollback`, MediaWiki
 `action=rollback` and the history/recent-changes forms all call this service.
 
+## Block evaluation
+
+`permissions.py` exposes `block_restriction(user, action, page, *, title, namespace,
+title_key)` and consults it from `can()`/`require()` before the normal global,
+object-level and protection checks. Reads are not restricted by a block.
+`send_email` is denied only when an active block has `noemail`; other actions remain
+blocked except editing the user's own `User talk:` page when every active block sets
+`allow_usertalk`. The page comparison uses the canonical binding key; the creation
+path passes an already-normalized `title_key`. `can_view_hidden_users(user)` and
+`can_view_hidden_block(user, block)` gate `hide_user` redaction, with the target always
+seeing its own block. See [ADR 0029](../../arch/decisions/0029-block-parity.md).
+
 ## Structured protection
 
 `PageProtection` has one row per `(page, action)`, a nullable `expires_at`, and a

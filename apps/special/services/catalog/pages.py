@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 from typing import Any
-from urllib.parse import quote
 
 from django.conf import settings
 from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet, Subquery
@@ -57,7 +56,7 @@ NEW_PAGES = Listing(
         .prefetch_related(active_primary_bindings_prefetch())
         .order_by("-created_at", "-pk")
     ),
-    row=lambda page: [page_cell(page), datetime_cell(page.created_at)],
+    row=lambda page, user: [page_cell(page), datetime_cell(page.created_at)],
 )
 
 
@@ -94,7 +93,7 @@ BROKEN_REDIRECTS = Listing(
         Column("target", "Target", "title"),
     ),
     source=_broken_redirects,
-    row=lambda page: [page_cell(page), text_cell("missing")],
+    row=lambda page, user: [page_cell(page), text_cell("missing")],
 )
 
 
@@ -147,17 +146,8 @@ LONELY_PAGES = Listing(
         Column("created", "Created", "datetime"),
     ),
     source=_lonely_pages,
-    row=lambda page: [page_cell(page), datetime_cell(page.created_at)],
+    row=lambda page, user: [page_cell(page), datetime_cell(page.created_at)],
 )
-
-
-def _block_target(block: Block) -> str:
-    """Return the human-readable block target."""
-    if block.target is not None:
-        return block.target.username
-    if block.target_ip:
-        return block.target_ip
-    return block.target_range
 
 
 def _active_blocks(request, params):
@@ -175,6 +165,20 @@ def _active_blocks(request, params):
     return queryset.select_related("target").order_by("-start_at", "-pk")
 
 
+def _block_flags(block: Block) -> str:
+    """Return compact badges for the block list."""
+    flags = []
+    if block.hide_user:
+        flags.append("hidden")
+    if block.noemail:
+        flags.append("no email")
+    if block.allow_usertalk:
+        flags.append("talk allowed")
+    if block.soft:
+        flags.append("soft")
+    return ", ".join(flags) or "—"
+
+
 BLOCKS = Listing(
     slug="blocks",
     title="Active blocks",
@@ -182,21 +186,25 @@ BLOCKS = Listing(
     section="users",
     columns=(
         Column("target", "Target", "text"),
+        Column("flags", "Restrictions", "text"),
         Column("reason", "Reason", "text"),
         Column("issuer", "Issued by", "text"),
         Column("start", "Start", "datetime"),
         Column("expiry", "Expiry", "datetime"),
+        Column("unblock", "Unblock", "text"),
     ),
     source=_active_blocks,
-    row=lambda block: [
+    row=lambda block, user: [
         url_cell(
-            _block_target(block),
-            f"{reverse('wiki-special-unblock')}?target={quote(_block_target(block))}",
+            block.display_target_for(user),
+            f"{reverse('wiki-special-unblock')}?id={block.pk}",
         ),
+        text_cell(_block_flags(block)),
         text_cell(block.reason or "—"),
         text_cell(block.blocked_by_name or "—"),
         datetime_cell(block.start_at),
         datetime_cell(block.expires_at) if block.expires_at else text_cell("indefinite"),
+        url_cell("Unblock", f"{reverse('wiki-special-unblock')}?id={block.pk}"),
     ],
     params=(
         Param("target", "Target"),
@@ -238,12 +246,12 @@ ALL_PAGES = Listing(
     section="pages",
     columns=(Column("title", "Title", "title"),),
     source=_all_pages,
-    row=lambda binding: [title_cell(binding.namespace, binding.display_title)],
+    row=lambda binding, user: [title_cell(binding.namespace, binding.display_title)],
     params=(Param("prefix", "Prefix"), Param("namespace", "Namespace", max_length=3)),
 )
 
 
-def _redirect_row(page: Page) -> list[dict[str, str]]:
+def _redirect_row(page: Page, user) -> list[dict[str, str]]:
     """Return the source and target cells for one redirect."""
     target = page.redirect_target
     if target is not None and target.primary_title:
@@ -334,7 +342,7 @@ PROTECTED_PAGES = Listing(
         .prefetch_related(active_primary_bindings_prefetch("page__title_bindings"))
         .order_by("page_id", "action")
     ),
-    row=lambda protection: [
+    row=lambda protection, user: [
         page_cell(protection.page),
         text_cell(protection.action),
         text_cell(protection.level),
@@ -371,7 +379,7 @@ PROTECTED_TITLES = Listing(
         .distinct()
         .order_by("namespace", "normalized_title")
     ),
-    row=lambda binding: [
+    row=lambda binding, user: [
         title_cell(binding.namespace, binding.display_title),
         text_cell(_protection_summary(binding.page)),
     ],
@@ -410,7 +418,7 @@ SHORT_PAGES = Listing(
     section="pages",
     columns=(Column("title", "Title", "page"), Column("size", "Bytes", "number")),
     source=lambda request, params: _sized_pages(request.user, False),
-    row=lambda page: [page_cell(page), number_cell(page.size)],
+    row=lambda page, user: [page_cell(page), number_cell(page.size)],
 )
 
 LONG_PAGES = Listing(
@@ -420,7 +428,7 @@ LONG_PAGES = Listing(
     section="pages",
     columns=(Column("title", "Title", "page"), Column("size", "Bytes", "number")),
     source=lambda request, params: _sized_pages(request.user, True),
-    row=lambda page: [page_cell(page), number_cell(page.size)],
+    row=lambda page, user: [page_cell(page), number_cell(page.size)],
 )
 
 MOST_REVISIONS = Listing(
@@ -434,7 +442,7 @@ MOST_REVISIONS = Listing(
         .prefetch_related(active_primary_bindings_prefetch())
         .order_by("-revision_count", "pk")
     ),
-    row=lambda page: [page_cell(page), number_cell(page.revision_count)],
+    row=lambda page, user: [page_cell(page), number_cell(page.revision_count)],
 )
 
 MOST_CATEGORIES = Listing(
@@ -455,7 +463,7 @@ MOST_CATEGORIES = Listing(
         .prefetch_related(active_primary_bindings_prefetch())
         .order_by("-category_count", "pk")
     ),
-    row=lambda page: [page_cell(page), number_cell(page.category_count)],
+    row=lambda page, user: [page_cell(page), number_cell(page.category_count)],
 )
 
 UNCATEGORIZED_PAGES = Listing(
@@ -481,7 +489,7 @@ UNCATEGORIZED_PAGES = Listing(
         .prefetch_related(active_primary_bindings_prefetch())
         .order_by("pk")
     ),
-    row=lambda page: [page_cell(page)],
+    row=lambda page, user: [page_cell(page)],
 )
 
 CATEGORIES = Listing(
@@ -515,7 +523,7 @@ CATEGORIES = Listing(
         )
         .order_by("-members", "normalized_title")
     ),
-    row=lambda binding: [
+    row=lambda binding, user: [
         title_cell(binding.namespace, binding.display_title),
         number_cell(binding.members or 0),
     ],
@@ -642,7 +650,7 @@ PROTECTION_LOG = Listing(
         Column("when", "When", "datetime"),
     ),
     source=_protection_log,
-    row=lambda log: [
+    row=lambda log, user: [
         page_cell(log.page),
         text_cell(log.action),
         text_cell(f"{log.old_level} → {log.new_level}"),

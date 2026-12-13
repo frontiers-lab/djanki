@@ -19,9 +19,13 @@ class Block(models.Model):
 
     Blocks are append-only history. An active block is one that has not been lifted,
     has started, has not expired and has not been deleted. Re-blocking a target
-    creates another row; unblocking lifts every currently active row for that target.
-    Exactly one of ``target`` (user), ``target_ip`` or ``target_range`` is set; the
-    constraint is enforced at the database level.
+    creates another row; ``unblock_user`` lifts every currently active row for that
+    target, while ``unblock_block`` lifts one row by id. Exactly one of ``target``
+    (user), ``target_ip`` or ``target_range`` is set; the constraint is enforced at
+    the database level.
+
+    ``noemail`` (default ``True``), ``allow_usertalk`` and ``hide_user`` are the
+    block-parity flags described in ADR 0029.
     """
 
     target = models.ForeignKey(
@@ -69,6 +73,27 @@ class Block(models.Model):
     autoblock = models.BooleanField(default=False)
     soft = models.BooleanField(default=False)
     no_create = models.BooleanField(default=False)
+    noemail = models.BooleanField(
+        default=True,
+        help_text=(
+            "Prevent the blocked account from using wiki-mediated email. Defaults to "
+            "True so existing sitewide blocks keep their historical behaviour."
+        ),
+    )
+    allow_usertalk = models.BooleanField(
+        default=False,
+        help_text=(
+            "Let a blocked user edit their own User talk: page. Sitewide blocks "
+            "remain the default."
+        ),
+    )
+    hide_user = models.BooleanField(
+        default=False,
+        help_text=(
+            "Redact the blocked username from logs and listings for callers "
+            "without user.hide_user. Only user-targeted blocks may set it."
+        ),
+    )
     is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -109,12 +134,30 @@ class Block(models.Model):
 
     @property
     def display_target(self) -> str:
-        """Return the username, IP address or range shown in listings."""
+        """Return the raw username, IP address or range.
+
+        Read paths that show a target to a person must call
+        :meth:`display_target_for` instead; this property intentionally bypasses
+        ``hide_user`` redaction and is only used to build the redacted value.
+        """
         if self.target_id is not None and self.target is not None:
             return self.target.get_username()
         if self.target_ip:
             return self.target_ip
         return self.target_range
+
+    def display_target_for(self, user) -> str:
+        """Return the target visible to ``user``, redacting hidden usernames.
+
+        Every read path that shows a block target should call this method rather
+        than :attr:`display_target`, so a caller cannot accidentally bypass the
+        ``user.hide_user`` redaction.
+        """
+        from apps.core.permissions import can_view_hidden_block
+
+        if not can_view_hidden_block(user, self):
+            return "(hidden)"
+        return self.display_target
 
     @property
     def is_expired(self) -> bool:

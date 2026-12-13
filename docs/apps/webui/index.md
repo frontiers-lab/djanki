@@ -45,7 +45,7 @@ broader navigation and non-numeric image sizing remain.
 | `/user/{name}` / `/user/{name}/talk` | `users.user_page_view` / `user_talk_view` | Redirect to the `User:`/`User talk:` page |
 | `/special/user-rights/` | `special_users.user_rights_view` | Load an account and change groups |
 | `/special/group-rights/` | `special_users.group_rights_view` | Group × permission matrix |
-| `/special/block/` / `/special/unblock/` | `special_users.block_view` / `unblock_view` | Place or lift a block |
+| `/special/block/` / `/special/unblock/` | `special_users.block_view` / `unblock_view` | Place or lift a block; options include no-email, own-talk and hide-user, and unblock accepts `#123` |
 | `/special/bot-passwords/` | `users.bot_passwords_view` | Owner-scoped bot-password list/create/revoke; the generated secret is shown once with `no-store`; `/wiki/Special:BotPasswords` redirects here |
 | `/special/log/{type}/` | `special.special_log_view` | One dedicated MediaWiki log (`delete`, `block`, `rights`, `upload`, `move`, `patrol`); unknown types 404 |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |

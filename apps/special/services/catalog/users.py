@@ -61,7 +61,7 @@ ACTIVE_USERS = Listing(
         Column("last", "Last edit", "datetime"),
     ),
     source=lambda request, params: _active_users(request, params),
-    row=lambda row: [
+    row=lambda row, user: [
         url_cell(
             row["author_name"],
             reverse("wiki-contributions", kwargs={"username": row["author_name"]}),
@@ -104,7 +104,7 @@ USER_CONTRIBUTIONS = Listing(
         Column("when", "When", "datetime"),
     ),
     source=lambda request, params: _contributions(request, params),
-    row=lambda revision: [
+    row=lambda revision, user: [
         revision_cell(revision.pk),
         page_cell(revision.page),
         text_cell(revision.comment or "—"),
@@ -137,13 +137,13 @@ USERS = Listing(
         Column("active", "Active", "text"),
     ),
     source=_users,
-    row=lambda user: [
+    row=lambda member, user: [
         url_cell(
-            user.username,
-            reverse("wiki-contributions", kwargs={"username": user.username}),
+            member.username,
+            reverse("wiki-contributions", kwargs={"username": member.username}),
         ),
-        text_cell(", ".join(group.name for group in user.groups.all()) or "—"),
-        text_cell("yes" if user.is_active else "no"),
+        text_cell(", ".join(group.name for group in member.groups.all()) or "—"),
+        text_cell("yes" if member.is_active else "no"),
     ],
     params=(Param("prefix", "Username prefix"), Param("group", "Group")),
 )
@@ -157,7 +157,7 @@ GROUPS = Listing(
     source=lambda request, params: Group.objects.annotate(
         permission_count=Count("permissions")
     ).order_by("name"),
-    row=lambda group: [text_cell(group.name), number_cell(group.permission_count)],
+    row=lambda group, user: [text_cell(group.name), number_cell(group.permission_count)],
 )
 
 
@@ -185,7 +185,7 @@ LOG = Listing(
         target_type=params.get("target_type") or None,
         event=params.get("event") or None,
     ),
-    row=lambda entry: [
+    row=lambda entry, user: [
         _event_cell(entry),
         text_cell(entry.target_title or f"{entry.target_type} {entry.target_id or ''}".strip()),
         text_cell(entry.actor_name or "—"),

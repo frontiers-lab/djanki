@@ -142,9 +142,17 @@ def create_page(
     ``additional_slots`` maps role names to ``(content_model, value)`` pairs. Optional
     ``tags`` are applied to the first revision in the same transaction.
     """
-    require(author, "edit")
-
     normalized = normalize_title(title, namespace)
+    # Pass the intended title so a blocked user with an ``allow_usertalk`` block can
+    # create their own User talk: page even though no Page row exists yet.
+    require(
+        author,
+        "edit",
+        title=normalized.display,
+        namespace=normalized.namespace,
+        title_key=normalized.key,
+    )
+
     if normalized.namespace == MEDIAWIKI:
         # New interface pages are code-like content even before a Page row exists,
         # so the object-level check in ``can()`` cannot fire for this path.

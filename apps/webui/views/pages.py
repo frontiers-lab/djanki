@@ -30,7 +30,14 @@ from apps.core.exceptions import (
     TitleConflict,
     UnknownTag,
 )
-from apps.core.namespaces import CATEGORY, FILE, MEDIAWIKI, MODULE, namespace_name
+from apps.core.namespaces import (
+    CATEGORY,
+    FILE,
+    MEDIAWIKI,
+    MODULE,
+    USER_TALK,
+    namespace_name,
+)
 from apps.core.permissions import can, can_review_suppressed
 from apps.core.services.content import copy_properties
 from apps.core.services.diff import diff_revisions
@@ -233,7 +240,15 @@ def create_view(request) -> HttpResponse:
     normalizes the title, sends existing titles to their page, and everything
     else to ``edit_view``.
     """
-    if not can(request.user, "edit"):
+    if not (
+        can(request.user, "edit")
+        or can(
+            request.user,
+            "edit",
+            namespace=USER_TALK,
+            title=request.user.get_username() if request.user.is_authenticated else "",
+        )
+    ):
         return HttpResponseForbidden(ui("You do not have permission to create pages."))
 
     form = CreatePageForm(request.POST or None)
@@ -243,7 +258,15 @@ def create_view(request) -> HttpResponse:
         except InvalidTitle as exc:
             form.add_error("title", getattr(exc, "message", str(exc)))
         else:
-            if normalized.namespace == MEDIAWIKI and not can(request.user, "edit_interface"):
+            if not can(
+                request.user,
+                "edit",
+                title=normalized.display,
+                namespace=normalized.namespace,
+                title_key=normalized.key,
+            ):
+                form.add_error("title", ui("You do not have permission to create pages."))
+            elif normalized.namespace == MEDIAWIKI and not can(request.user, "edit_interface"):
                 form.add_error(
                     "title",
                     gettext("Editing interface messages needs the interface right."),
@@ -995,7 +1018,13 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
         normalized = normalize_title(title)
     except InvalidTitle as exc:
         raise Http404 from exc
-    if not can(request.user, "edit"):
+    if not can(
+        request.user,
+        "edit",
+        title=normalized.display,
+        namespace=normalized.namespace,
+        title_key=normalized.key,
+    ):
         return HttpResponseForbidden(ui("You do not have permission to create pages."))
     if normalized.namespace == MEDIAWIKI and not can(request.user, "edit_interface"):
         return HttpResponseForbidden(ui("You do not have permission to edit the interface."))

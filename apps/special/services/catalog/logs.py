@@ -268,7 +268,7 @@ def _details_text(entry: Any) -> str:
     return "—"
 
 
-def _row(entry: Any) -> list[Cell]:
+def _row(entry: Any, user: Any) -> list[Cell]:
     """Return one formatted row for a dedicated log table."""
     return [
         datetime_cell(entry.created_at),

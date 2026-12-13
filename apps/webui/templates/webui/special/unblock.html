@@ -6,7 +6,7 @@
 {% block special %}
   <header class="doc-head">
     <h1 class="doc-title">{% ui "Unblock" %}</h1>
-    <p class="doc-subtitle">{% ui "Lift every active block for a user, IP address or range." %}</p>
+    <p class="doc-subtitle">{% ui "Lift every active block for a user, IP address or range, or one block by its ID." %}</p>
   </header>
 
   <form class="form card form-card" method="post">
@@ -17,7 +17,7 @@
         <span class="notice__text">{{ form.non_field_errors }}</span>
       </div>
     {% endif %}
-    <div class="field">{{ form.target.label_tag }}{{ form.target }}{{ form.target.errors }}</div>
+    <div class="field">{{ form.target.label_tag }}{{ form.target }}{{ form.target.errors }}<p class="field__hint">{{ form.target.help_text }}</p></div>
     <div class="field">{{ form.reason.label_tag }}{{ form.reason }}{{ form.reason.errors }}</div>
     <div class="form-actions">
       <button class="button button--primary" type="submit">{% ui "Lift block" %}</button>
@@ -32,8 +32,12 @@
         <ul class="list">
           {% for block in active %}
             <li class="list__item">
-              <span class="list__title">{{ block.display_target }}</span>
+              <span class="list__title">#{{ block.pk }} — {% block_target block request.user %}</span>
               <span class="faint">{{ block.reason|default:"—" }}</span>
+              {% if block.hide_user %}<span class="badge">{% ui "hidden" %}</span>{% endif %}
+              {% if block.noemail %}<span class="badge">{% ui "no email" %}</span>{% endif %}
+              {% if block.allow_usertalk %}<span class="badge">{% ui "talk allowed" %}</span>{% endif %}
+              <a class="button button--link" href="{% block_unblock_url block %}">{% ui "Unblock this block" %}</a>
             </li>
           {% endfor %}
         </ul>
