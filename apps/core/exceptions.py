@@ -218,3 +218,11 @@ class HookVetoed(DomainError):
     code = "hook_vetoed"
     http_status = 400
     default_message = "The operation was refused by a plugin"
+
+
+class ImportValidationError(ContentValidationError):
+    """An imported XML document is malformed, unsafe or outside the safe subset."""
+
+    code = "invalid_import"
+    http_status = 400
+    default_message = "Invalid import document"

@@ -58,6 +58,8 @@ properties JSON.
 | `services/tags.py` | `resolve_tags`, `define_change_tag`, `set_change_tag_active`, `apply_revision_tags`, `remove_revision_tags`, `seed_builtin_change_tags` — change tags (ADR 0026) |
 | `services/interwiki.py` | `validate_interwiki_prefix`, `validate_interwiki_url_template`, `add_interwiki_prefix`, `update_interwiki_prefix`, `delete_interwiki_prefix`, `interwiki_render_map`, `resolve_interwiki_url` — interwiki map (ADR 0048) |
 | `services/parser.py` | `parse_wikitext`, `parse_markdown_facts`, `parse_cache`, `render_wikitext`, `WikitextParser` protocol — the parser boundary |
+| `services/xml_export.py` | `select_export_pages`, `stream_export`, `export_xml` — MediaWiki XML export (ADR 0054) |
+| `services/xml_import.py` | `parse_export`, `import_xml` — restricted MediaWiki XML import (ADR 0054) |
 | `services/events.py` | `record_event`, payload builders — transactional outbox recording |
 | `services/outbox.py` | `relay_outbox`, `resolve_sink`, `log_sink` — outbox delivery |
 | `projections.py` | `register_projection_sync`, `register_projection_release`, `sync_projections`, `release_projections` — projection registry |
@@ -225,6 +227,63 @@ successful deletions stay committed. Every page writes its ordinary
 `page.deleted` row, and a successful batch also writes one `page.nuked`
 operation-log summary with counts and the prefix (no titles or ids, so readers
 without the deleted-content right cannot learn what was removed).
+
+## XML export and import
+
+`services/xml_export.py` and `services/xml_import.py` implement a deliberately small,
+MediaWiki-compatible XML interchange subset (ADR 0054). The exporter writes
+`<mediawiki xmlns="http://www.mediawiki.org/xml/export-0.10/" version="0.10">`
+with `<siteinfo>` (`sitename`, `base`, `generator`, `case`) and one `<page>` per
+selected page. Each page carries `<title>`, `<ns>`, `<id>` and one `<revision>` per
+exported revision with `<id>`, optional `<parentid>`, `<timestamp>`,
+`<contributor>` (`<username>`/`<id>` or `<ip>`), `<comment>`, optional `<minor>`,
+`<model>`, `<format>`, `<text bytes="..." xml:space="preserve">` and `<sha1>`.
+
+Selection is by explicit titles (resolved through active `TitleBinding` rows
+without following redirects), by case-insensitive title prefix in one namespace,
+or both, capped at 1–1000 pages (default 100). The current revision is exported
+by default; `history=True` exports every revision oldest first. Suppressed and
+deleted revisions are omitted unless the caller holds `core.suppress_page`, and
+pages the caller cannot read are dropped during selection and re-checked while
+streaming. `stream_export()` is the streaming entry point used by the browser;
+`export_xml()` is a convenience wrapper for small documents and tests.
+
+The importer accepts only that subset: UTF-8/UTF-16 input, a `<mediawiki>` root
+version 0.10 or 0.11, one or more `<page>` elements, and one or more `<revision>`
+elements. For each page it selects the revision with the greatest `<timestamp>`
+(document order breaks ties) and imports only that revision. Models are limited
+to `wikitext`, `markdown` and `text`; `<format>` and `<sha1>` are ignored. A
+missing `<model>` means `wikitext`, matching old MediaWiki exports. Comment,
+timestamp and contributor are preserved where the model supports them: the
+revision is written through the ordinary page service as the importing account
+(so edit permission, protection, blocks, blacklists and hooks apply per page),
+then its header is attributed to the contributor by username when that account
+exists, otherwise kept as an anonymous name or IP.
+
+Conflict policies are `no_overwrite` (the default; also accepted as the
+MediaWiki spelling `createonly`) and `overwrite`. `assign_free_titles=True`
+derives `Title (imported)`, then `Title (imported 2)` and so on when a title is
+taken, instead of skipping the page. Duplicate titles inside one document are
+reported after the first occurrence. A dry run parses and evaluates every page
+without writing.
+
+Safety limits are enforced before and after parsing: 10 MiB per document, 200,000
+elements, depth 64, 1,000 pages, 5,000 revisions per page, and 2 MiB of UTF-8
+per imported text slot. `<!DOCTYPE` and `<!ENTITY` declarations are rejected
+before `xml.etree.ElementTree` sees the document, so external entities and
+internal entity expansion ("billion laughs") cannot be triggered. ElementTree is
+never configured to resolve external entities.
+
+Known limitations:
+
+- Only the latest revision of each page is imported; revision history is not
+  recreated.
+- Files, images, templates outside the main slot, page restrictions and move
+  logs are ignored; the properties slot is rebuilt from the imported text.
+- An existing page's main content model cannot be changed by import. An import
+  whose `<model>` differs from the current page is reported as an error.
+- Import is single-document and synchronous; large wikis should split exports
+  into multiple uploads under the page and byte ceilings.
 
 ## Block evaluation
 
