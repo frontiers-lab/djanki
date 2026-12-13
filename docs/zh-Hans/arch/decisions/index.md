@@ -39,4 +39,6 @@
 - [0032：专用操作日志页面](0032-dedicated-log-pages.md)
 - [0033：中文变体转换](0033-chinese-variant-conversion.md)
 - [0034：标签管理](0034-tag-administration.md)
+- [0035：部分封禁](0035-partial-blocks.md)
 - [0036：监视列表变更通知](0036-watchlist-notifications.md)
+- [0037：最近更改日志行](0037-recent-changes-log-rows.md)

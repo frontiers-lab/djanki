@@ -85,7 +85,9 @@
 `blocks` 列表增加 `Restrictions` 列（`hidden`、`no email`、`talk allowed`、`soft`）
 以及基于 ID 的 `Unblock` 链接。其行渲染器接收请求用户并调用
 `Block.display_target_for(user)`，因此 `hide_user` 目标会对没有 `user.hide_user` 的
-调用者显示为 `(hidden)`（包括持有 `user.block_user` 但没有隐藏权限的调用者）。
+调用者显示为 `(hidden)`（包括持有 `user.block_user` 但没有隐藏权限的调用者）。该列
+还会为部分封禁渲染 `action: …`、`page: …`、`namespace: …` 限制徽章（参见
+[ADR 0035](../../arch/decisions/0035-partial-blocks.md)）。
 
 ## 标签管理
 

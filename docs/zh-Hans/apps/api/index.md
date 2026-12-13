@@ -171,7 +171,12 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
   "no_create": false,
   "noemail": true,
   "allow_usertalk": false,
-  "hide_user": false
+  "hide_user": false,
+  "restrictions": [
+    {"kind": "action", "value": "edit"},
+    {"kind": "page", "value": "Protected Article"},
+    {"kind": "namespace", "value": "1"}
+  ]
 }
 ```
 
@@ -181,9 +186,17 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 `400 invalid_block`。过去的过期时间、自我封禁以及针对已删除用户的封禁会返回
 `400 invalid_block`。
 
-封禁创建/列表响应会暴露这三个标志。隐藏目标序列化为 `target: null`、
-`target_username: null` 和 `target_label: "(hidden)"`，除非调用者是目标或持有
-`user.hide_user`。`POST /blocks/{id}/lift/` 返回 `{"unblocked": N, "block_id": id}`
+`restrictions` 可选。省略或为 `null` 表示站点级封禁。非空的 `{kind, value}` 对象
+列表创建部分封禁：`action` 值在白名单中（`edit`、`create`、`move`、`delete`、
+`upload`、`email`），`page` 值是规范化标题键，`namespace` 值是注册表 id（或命名
+空间名称）。空列表、重复对、未知 kind/action/namespace 或无效标题会返回 `400`，
+既可能是 `invalid_block`，也可能在序列化器先拒绝形状时返回 `validation_error`
+信封。`hide_user` 不能与限制组合。
+
+封禁创建/列表响应会暴露这些标志以及嵌套的 `restrictions` 数组。隐藏目标序列化为
+`target: null`、`target_username: null` 和 `target_label: "(hidden)"`，且除非
+调用者是目标或持有 `user.hide_user`，其限制会被清空。
+`POST /blocks/{id}/lift/` 返回 `{"unblocked": N, "block_id": id}`
 并解除该行及其派生自动封禁。
 
 ## 保护请求
@@ -260,7 +273,7 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 
 `action=parse`（GET 或 POST）接受 `page`（或 `title`）以及命名空间，返回 `parse: {title, pageid, revid, text: {"*": html}}`，其中 HTML 由 `expand_templates` + `render_wikitext` 在调用者的读取权限下生成。
 
-`action=query` 支持 `list=allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist|usercontribs|blocks|tags` 作为 `title` 的替代。`allpages` 返回按命名空间和标题排序的活跃主标题（使用 `aplimit`）；`search` 使用搜索服务，接受 `srsearch`/`srlimit`，返回页面 ID、标题和摘要；`recentchanges` 返回按时间倒序的编辑行（`rclimit`），含 revid、old_revid、用户、时间戳、注释、标志、巡查状态和 `tags`；它接受 `rchide`/`rcshow`（`minor`、`bot`、`anons`、`liu`、`patrolled`、`myself`，以及变更标签名）、`rctag` / `tagfilter`、`rcnamespace` 和 `rcuser`；`prefixsearch` 按规范化前缀匹配活跃标题（`pssearch`/`pslimit`）；`watchlist` 列出已登录调用者监视的页面（`wllimit`）；`allusers` 接受 `augroup`、`auprefix` 和 `auprop=groups|editcount|registration`；`allcategories` 枚举分类标题（`aclimit`/`acfrom`）；`allimages` 列出活跃文件记录，含 `ailimit`/`aifrom` 和下载 URL；`usercontribs` 返回一个账户或 IP 的编辑（`ucuser`、`uclimit`、`ucnamespace`、`ucstart`、`ucend`）；`blocks` 按 `bkusers` 或 `bkip` 列出活跃封禁（`bklimit`）；`logevents` 将操作日志条目映射为 MediaWiki 日志类型/操作（`letype`/`lelimit`），并在没有删除审核权限时隐藏删除日志，同时对没有 `hideuser` 的调用者遮蔽隐藏封禁目标；`tags` 列出变更标签注册表（`tgtag`/`tglimit`/`tgcontinue`/`tgprop`）。没有审核权限时，已删除和已隐藏页面会被隐藏；未知的 list 模块或日志类型会返回 `400`。
+`action=query` 支持 `list=allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist|usercontribs|blocks|tags` 作为 `title` 的替代。`allpages` 返回按命名空间和标题排序的活跃主标题（使用 `aplimit`）；`search` 使用搜索服务，接受 `srsearch`/`srlimit`，返回页面 ID、标题和摘要；`recentchanges` 返回按从新到旧混排的编辑行与操作日志行（`rclimit`）。`rctype=all|revision|log` 默认为 `all`；`revision` 复现历史仅编辑行。编辑行携带 `type=edit`、revid、old_revid、用户、时间戳、注释、标志、巡查状态和 `tags`。日志行携带 `type=log`、`logid`、`logtype`、`logaction`、`details`、`revid: null`，当目标是页面或修订时还携带 `pageid`。`rclogtype` 把日志行收窄到 `delete`、`block`、`rights`、`upload`、`move` 或 `patrol`，未知值是 `400`。该模块接受 `rchide`/`rcshow`（`minor`、`bot`、`anons`、`liu`、`patrolled`、`myself`、`hidelog`，以及变更标签名）、`rctag` / `tagfilter`、`rcnamespace` 和 `rcuser`。删除/恢复行需要已删除内容审核权限，每个封禁行需要 `user.block_user`，隐藏的封禁目标渲染为 `(hidden)`。变更标签筛选应用于修订应用并省略日志行。续页仍基于偏移量：`rccontinue` 是已返回的合并行数。参见 [ADR 0037](../../arch/decisions/0037-recent-changes-log-rows.md)。`prefixsearch` 按规范化前缀匹配活跃标题（`pssearch`/`pslimit`）；`watchlist` 列出已登录调用者监视的页面（`wllimit`）；`allusers` 接受 `augroup`、`auprefix` 和 `auprop=groups|editcount|registration`；`allcategories` 枚举分类标题（`aclimit`/`acfrom`）；`allimages` 列出活跃文件记录，含 `ailimit`/`aifrom` 和下载 URL；`usercontribs` 返回一个账户或 IP 的编辑（`ucuser`、`uclimit`、`ucnamespace`、`ucstart`、`ucend`）；`blocks` 按 `bkusers` 或 `bkip` 列出活跃封禁（`bklimit`）；`logevents` 将操作日志条目映射为 MediaWiki 日志类型/操作（`letype`/`lelimit`），并在没有删除审核权限时隐藏删除日志，同时对没有 `hideuser` 的调用者遮蔽隐藏封禁目标；`tags` 列出变更标签注册表（`tgtag`/`tglimit`/`tgcontinue`/`tgprop`）。没有审核权限时，已删除和已隐藏页面会被隐藏；未知的 list 模块或日志类型会返回 `400`。
 
 `list=tags` 接受 `tgtag`（可重复或用竖线/逗号分隔的名称）、`tglimit`（1–500，默认 10）、`tgcontinue`（偏移量）和 `tgprop`（`name`、`displayname`、`description`、`active`、`defined`、`count`；默认 `name`）。`defined` 发出 ISO-8601 定义时间戳，`definedby` 发出定义操作者快照；`count` 是修订应用次数。未知 `tgprop` 值为 `400`，扫描耗尽时省略 `continue`。该模块要求 `core.read`。
 
