@@ -149,6 +149,15 @@
                       <button class="button button--link" type="submit">{% ui "mark patrolled" %}</button>
                     </form>
                   {% endif %}
+                  {% if row.can_rollback and row.rollback_title %}
+                    <form class="inline-form" method="post" action="{% url 'wiki-rollback' title=row.rollback_title %}">
+                      {% csrf_token %}
+                      <input type="hidden" name="base_revid" value="{{ row.revision.pk }}">
+                      <input type="hidden" name="user" value="{{ row.rollback_user }}">
+                      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                      <button class="button button--link" type="submit">{% ui "rollback" %}</button>
+                    </form>
+                  {% endif %}
                 </td>
               </tr>
             {% endfor %}

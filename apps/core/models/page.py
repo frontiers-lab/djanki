@@ -46,6 +46,7 @@ class Page(models.Model):
             ("suppress_page", "Can suppress pages"),
             ("patrol_revision", "Can patrol revisions"),
             ("autopatrol_revision", "Has edits patrolled automatically"),
+            ("rollback", "Can roll back consecutive edits by one user"),
         ]
         constraints = [
             models.CheckConstraint(

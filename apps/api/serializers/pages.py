@@ -179,3 +179,28 @@ class ProtectPageSerializer(serializers.Serializer):
     expires_at = serializers.DateTimeField(required=False, allow_null=True, default=None)
     cascade = serializers.BooleanField(required=False, default=False)
     tags = TagNameListField()
+
+
+class RollbackPageSerializer(serializers.Serializer):
+    """Input for rolling back one user's most recent consecutive edits.
+
+    Exactly one of ``user_id`` (account id) or ``user`` (username) identifies the
+    target. A blank ``summary`` uses the generated standard rollback summary.
+    """
+
+    base_revid = serializers.IntegerField()
+    user_id = serializers.IntegerField(required=False, min_value=1)
+    user = serializers.CharField(required=False, allow_blank=True, default="")
+    summary = serializers.CharField(required=False, allow_blank=True, default="")
+
+    def validate(self, attrs):
+        """Require exactly one target identifier."""
+        user_id = attrs.get("user_id")
+        username = (attrs.get("user") or "").strip()
+        if user_id is None and not username:
+            raise serializers.ValidationError(
+                {"user": "Provide user_id or user to identify the rollback target"}
+            )
+        if user_id is not None and username:
+            raise serializers.ValidationError({"user": "Provide only one of user_id or user"})
+        return attrs

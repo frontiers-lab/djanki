@@ -52,6 +52,15 @@
                     {% if row.revision.suppressed %}<span class="chip chip--danger">{% ui "suppressed" %}</span>{% endif %}
                     {% for tag in row.tags %}<a class="chip chip--tag" href="{% url 'wiki-recent-changes' %}?tag={{ tag|urlencode }}">{{ tag }}</a>{% endfor %}
                   </span>
+                  {% if row.can_rollback %}
+                    <form class="inline-form" method="post" action="{% url 'wiki-rollback' title=title %}">
+                      {% csrf_token %}
+                      <input type="hidden" name="base_revid" value="{{ row.revision.pk }}">
+                      <input type="hidden" name="user" value="{{ row.rollback_user }}">
+                      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                      <button class="button button--link" type="submit">{% ui "rollback" %}</button>
+                    </form>
+                  {% endif %}
                 </td>
                 <td class="is-numeric is-nowrap" data-label="{% ui 'Revision' %}">
                   <a href="{% url 'wiki-page' title=title %}?diff=prev&amp;oldid={{ row.revision.pk }}">{% ui "compare" %}</a>

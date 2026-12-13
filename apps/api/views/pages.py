@@ -18,6 +18,7 @@ from apps.api.serializers import (
     RestorePageSerializer,
     RevisionBriefSerializer,
     RevisionSerializer,
+    RollbackPageSerializer,
 )
 from apps.core.exceptions import PermissionDenied
 from apps.core.models.page import Page
@@ -36,11 +37,33 @@ from apps.core.services.pages import (
     restore_page,
 )
 from apps.core.services.protection import protect_page
+from apps.core.services.rollback import rollback_page
+from apps.user.models import WikiUser
 from apps.user.services.watchlist import (
     unwatch_page,
     watch_page,
     watchlist_pages,
 )
+
+
+def _resolve_rollback_target(data: dict) -> WikiUser:
+    """Return the rollback target account named by ``user_id`` or ``user``.
+
+    Raises:
+        ValidationError: If the identifier does not match an account.
+    """
+    user_id = data.get("user_id")
+    if user_id is not None:
+        try:
+            return WikiUser.objects.get(pk=user_id)
+        except WikiUser.DoesNotExist as exc:
+            raise ValidationError({"user_id": "No account has that id"}) from exc
+
+    username = (data.get("user") or "").strip()
+    try:
+        return WikiUser.objects.get(username__iexact=username)
+    except WikiUser.DoesNotExist as exc:
+        raise ValidationError({"user": "No account has that username"}) from exc
 
 
 class PageListCreateView(APIView):
@@ -232,6 +255,27 @@ class PageMoveView(APIView):
             ),
         }
         return Response(payload)
+
+
+class PageRollbackView(APIView):
+    """Roll back one user's newest consecutive edits on a page."""
+
+    serializer_class = RollbackPageSerializer
+
+    def post(self, request, page_id: int):
+        """Create the restoring revision and return it."""
+        serializer = RollbackPageSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        target_user = _resolve_rollback_target(data)
+        revision = rollback_page(
+            page_id=page_id,
+            actor=request.user,
+            target_user=target_user,
+            base_revid=data["base_revid"],
+            summary=data.get("summary", ""),
+        ).value
+        return Response(RevisionSerializer(revision).data)
 
 
 class PageProtectView(APIView):

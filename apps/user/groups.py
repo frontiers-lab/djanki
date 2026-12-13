@@ -33,6 +33,7 @@ GROUP_PERMISSIONS = {
         "core.protect_page",
         "core.patrol_revision",
         "core.autopatrol_revision",
+        "core.rollback",
         "core.import_data",
         "core.export_data",
         "user.block_user",

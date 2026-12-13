@@ -182,3 +182,11 @@ class InactiveTag(DomainError):
     code = "inactive_tag"
     http_status = 400
     default_message = "Change tag is not active"
+
+
+class RollbackError(DomainError):
+    """The requested rollback is not possible on the page's current history."""
+
+    code = "rollback_error"
+    http_status = 400
+    default_message = "The edits cannot be rolled back"

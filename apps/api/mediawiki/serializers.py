@@ -28,11 +28,15 @@ class MediaWikiActionSerializer(serializers.Serializer):
             "unblock",
             "patrol",
             "maniptags",
+            "rollback",
         ]
     )
     format = serializers.ChoiceField(choices=["json"], required=False)
     title = serializers.CharField(required=False)
     page = serializers.CharField(required=False)
+    pageid = serializers.IntegerField(required=False, min_value=1)
+    summary = serializers.CharField(required=False, allow_blank=True, default="")
+    token = serializers.CharField(required=False, allow_blank=True, default="")
     namespace = serializers.IntegerField(required=False, default=0)
     text = serializers.CharField(required=False, allow_blank=True)
     baserevid = serializers.IntegerField(required=False, min_value=1)
@@ -271,6 +275,13 @@ class MediaWikiActionSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {"tags": "maniptags requires tags, addtags or removetags."}
             )
+        if attrs["action"] == "rollback":
+            if not attrs["user"].strip():
+                raise serializers.ValidationError(
+                    {"user": "Rollback requires the user whose edits to revert."}
+                )
+            if not attrs.get("title") and attrs.get("pageid") is None:
+                raise serializers.ValidationError({"title": "Rollback requires title or pageid."})
         if attrs["action"] in {"protect", "userrights", "block"}:
             attrs["expiry_at"] = self._parse_expiry(attrs["expiry"])
         required_fields = {
@@ -289,6 +300,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
             "unblock": ("user",),
             "patrol": ("revid",),
             "maniptags": ("revid",),
+            "rollback": (),
         }[attrs["action"]]
         missing = [field for field in required_fields if field not in attrs]
         if missing:

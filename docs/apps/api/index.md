@@ -51,6 +51,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | POST | `/api/v1/pages/{id}/restore` | Restore a soft-deleted page |
 | POST | `/api/v1/pages/{id}/move` | Rename, redirect or swap |
 | POST | `/api/v1/pages/{id}/protect` |
+| POST | `/api/v1/pages/{id}/rollback` | Revert one user's newest consecutive edits (`base_revid`, one of `user_id`/`user`, optional `summary`) |
 | POST/DELETE | `/api/v1/pages/{id}/watch` |
 | GET | `/api/v1/watchlist/` | Set protection |
 | GET | `/api/v1/revisions/{lookup}/` | Revision by revid or `p42-r7`, including main-slot size and SHA-1 |
@@ -117,8 +118,10 @@ accept `?tag=NAME`; an unknown tag simply returns an empty feed.
 
 ## Write contract
 
-Every edit, move, delete, restore and protection mutation requires `base_revid`.
-A mismatch returns `409 edit_conflict` and the database is unchanged.
+Every edit, move, delete, restore, protection and rollback mutation requires
+`base_revid`. A mismatch returns `409 edit_conflict` and the database is unchanged.
+Rollback failures that are not conflicts (top revision by another user, or a run
+reaching the first revision) use the `400 rollback_error` envelope.
 
 ```json
 {
@@ -228,7 +231,7 @@ Domain errors: 409 `paragraph_locked`, 404 `merge_proposal_not_found`, 409
 ## MediaWiki compatibility
 
 `/api.php` supports a deliberately small
-`action=query/parse/edit/move/delete/undelete/protect/upload/watch/options/userrights/block/unblock/patrol/maniptags`
+`action=query/parse/edit/move/delete/undelete/protect/upload/watch/options/userrights/block/unblock/patrol/maniptags/rollback`
 subset. Queries use GET; edits, moves and user-management actions use POST and
 require `baserevid` where applicable. Namespace prefixes from the
 current namespace registry are recognized. Requests are translated to the same core
@@ -242,6 +245,16 @@ unknown/inactive tags fail the action. `action=maniptags` (POST) takes `revid` p
 `tags`/`addtags` and/or `removetags`, calls `apply_revision_tags` /
 `remove_revision_tags`, requires `core.apply_change_tags`, and returns the revision's
 effective tag names.
+
+`action=rollback` is POST-only and takes `title` or `pageid`, the target `user`
+(username), an optional `summary`, and the MediaWiki `token` parameter. It calls
+`rollback_page()`, which requires `core.rollback` (and the ordinary edit checks),
+reverts the target's newest consecutive edits, applies the `rollback` tag and
+returns `rollback: {title, pageid, old_revid, new_revid, summary}` (with the
+historical `oldrevid`/`newrevid` spellings). A top revision by another user, a
+run that reaches the first revision, or a stale base revision fails explicitly;
+`token` is accepted for client compatibility, like the adapter's other write
+actions, because authentication is handled by the session/API credential classes.
 
 `action=delete` and `action=undelete` are POST-only, take `title` plus optional
 `baserevid`/`reason`, and call `delete_page` / `restore_page`; the service enforces

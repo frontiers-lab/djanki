@@ -3383,3 +3383,27 @@ msgstr "字节"
 #: apps/webui/templates/webui/special/index.html
 msgid "Logs"
 msgstr "日志"
+
+#: apps/core/services/rollback.py
+msgid "Reverted edits by %(user)s to last revision by %(author)s"
+msgstr "回退 %(user)s 的编辑至 %(author)s 的最后修订"
+
+#: apps/interface/contracts/messages.json
+msgid "rollback"
+msgstr "回退"
+
+#: apps/webui/views/navigation.py
+msgid "Rolled back edits by %(user)s."
+msgstr "已回退 %(user)s 的编辑。"
+
+#: apps/webui/views/navigation.py
+msgid "A valid base revision is required."
+msgstr "需要一个有效的基础修订版本。"
+
+#: apps/webui/views/navigation.py
+msgid "The editor whose edits should be reverted could not be found."
+msgstr "找不到要回退其编辑的用户。"
+
+#: apps/webui/views/navigation.py
+msgid "You may not roll back edits on this page."
+msgstr "你不能回退此页面上的编辑。"

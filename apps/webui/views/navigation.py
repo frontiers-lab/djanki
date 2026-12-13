@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from datetime import timedelta
 
+from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import (
     Exists,
@@ -20,6 +21,7 @@ from django.db.models.functions import Coalesce
 from django.http import (
     Http404,
     HttpResponse,
+    HttpResponseBadRequest,
     HttpResponseForbidden,
     HttpResponseNotAllowed,
     HttpResponsePermanentRedirect,
@@ -33,6 +35,7 @@ from django.utils.translation import gettext
 
 from apps.core.constants import ContentModel, SlotRole
 from apps.core.exceptions import (
+    DomainError,
     InvalidRevisionSlug,
     InvalidTitle,
     PageNotFound,
@@ -53,11 +56,12 @@ from apps.core.selectors import (
 from apps.core.services.parser import render_markdown_text, render_wikitext
 from apps.core.services.patrol import patrol_revision
 from apps.core.services.revisions import get_revision_state, resolve_revision
+from apps.core.services.rollback import rollback_page
 from apps.core.services.tags import revision_tag_names
 from apps.core.titles import normalize_title
 from apps.core.services.titles import resolve_title
 from apps.file.services.files import image_url_map
-from apps.user.models import Watch
+from apps.user.models import Watch, WikiUser
 from apps.user.services.preferences import (
     recent_changes_defaults,
     touch_recent_changes_visit,
@@ -114,11 +118,18 @@ def history_view(request, title: str) -> HttpResponse:
     if not can_review_suppressed(request.user):
         revisions = revisions.filter(suppressed=False)
     page_obj = Paginator(revisions, 50).get_page(request.GET.get("page"))
+    rollback_allowed = can(request.user, "rollback", page) and can(request.user, "edit", page)
     rows = [
         {
             "revision": revision,
             "revision_url": reverse("wiki-revision", kwargs={"lookup": revision.pk}),
             "tags": revision_tag_names(revision),
+            "can_rollback": (
+                rollback_allowed
+                and revision.pk == page.current_revision_id
+                and revision.author_id is not None
+            ),
+            "rollback_user": revision.author.username if revision.author_id else "",
         }
         for revision in page_obj
     ]
@@ -230,14 +241,20 @@ def _annotate_byte_change(queryset):
     )
 
 
-def _revision_rows(revisions) -> list[dict]:
-    """Build recent-changes rows with page, diff, history and author links."""
+def _revision_rows(revisions, *, can_rollback: bool = False) -> list[dict]:
+    """Build recent-changes rows with page, diff, history and author links.
+
+    ``can_rollback`` reflects the caller's global rollback right; a row offers the
+    action only when that revision is the page's current revision and was made by
+    an account. Page-level protection is enforced by the rollback view itself.
+    """
     rows: list[dict] = []
     for revision in revisions:
         page = revision.page
         title = page.primary_title or ""
         page_url = _page_url(page) if title else None
         author_name = revision.author_name or revision.author_ip or ""
+        author = getattr(revision, "author", None)
         rows.append(
             {
                 "revision": revision,
@@ -248,12 +265,19 @@ def _revision_rows(revisions) -> list[dict]:
                 "history_url": (
                     wiki_history_url(_full_title(page.namespace, title)) if title else None
                 ),
+                "rollback_title": _full_title(page.namespace, title) if title else None,
                 "author_name": author_name,
                 "author_is_ip": bool(revision.author_ip and not revision.author_id),
                 "byte_change": getattr(revision, "byte_change", 0),
                 "is_new": revision.parent_revision_id is None,
                 "watched": bool(getattr(revision, "watched", False)),
                 "tags": revision_tag_names(revision),
+                "can_rollback": (
+                    can_rollback
+                    and revision.pk == page.current_revision_id
+                    and revision.author_id is not None
+                ),
+                "rollback_user": author.username if author is not None else "",
             }
         )
     return rows
@@ -321,7 +345,7 @@ def recent_changes_view(request) -> HttpResponse:
     page_obj = Paginator(queryset.order_by("-created_at", "-pk"), limit).get_page(
         request.GET.get("page")
     )
-    rows = _revision_rows(page_obj)
+    rows = _revision_rows(page_obj, can_rollback=can(request.user, "rollback"))
 
     if request.user.is_authenticated:
         touch_recent_changes_visit(request.user)
@@ -449,7 +473,7 @@ def watchlist_view(request) -> HttpResponse:
     page_obj = Paginator(queryset.order_by("-created_at", "-pk"), limit).get_page(
         request.GET.get("page")
     )
-    rows = _revision_rows(page_obj)
+    rows = _revision_rows(page_obj, can_rollback=can(request.user, "rollback"))
     for row in rows:
         row["watched"] = True
     page_params = request.GET.copy()
@@ -490,6 +514,68 @@ def patrol_revision_view(request, revision_id: int) -> HttpResponse:
     ):
         target = reverse("wiki-recent-changes")
     return HttpResponseRedirect(target)
+
+
+def _rollback_redirect(request, page) -> HttpResponseRedirect:
+    """Return the safe post-rollback destination: ``next`` or the page history."""
+    target = request.POST.get("next")
+    if target and url_has_allowed_host_and_scheme(
+        target,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return HttpResponseRedirect(target)
+    title = page.primary_title or f"Page {page.pk}"
+    return HttpResponseRedirect(wiki_history_url(_full_title(page.namespace, title)))
+
+
+def rollback_view(request, title: str) -> HttpResponse:
+    """POST: revert one editor's newest consecutive edits on a page.
+
+    The form carries the displayed ``base_revid`` and the target account's
+    username. Permission, protection, block and history failures are reported as a
+    flash message and leave the page untouched; the core service performs the
+    actual checks and atomic write.
+    """
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    try:
+        resolution = resolve_title(title)
+    except (InvalidTitle, PageNotFound, RedirectLoop) as exc:
+        raise Http404 from exc
+    page = resolution.page
+    if not (can(request.user, "rollback", page) and can(request.user, "edit", page)):
+        return HttpResponseForbidden(ui("You may not roll back edits on this page."))
+
+    raw_base_revid = request.POST.get("base_revid", "").strip()
+    try:
+        base_revid = int(raw_base_revid)
+    except (TypeError, ValueError):
+        return HttpResponseBadRequest(ui("A valid base revision is required."))
+
+    username = (request.POST.get("user") or "").strip()
+    target = WikiUser.objects.filter(username__iexact=username).first() if username else None
+    if target is None:
+        messages.error(
+            request,
+            ui("The editor whose edits should be reverted could not be found."),
+        )
+        return _rollback_redirect(request, page)
+
+    summary = (request.POST.get("summary") or "").strip()
+    try:
+        rollback_page(
+            page_id=page.pk,
+            actor=request.user,
+            target_user=target,
+            base_revid=base_revid,
+            summary=summary,
+        )
+    except DomainError as exc:
+        messages.error(request, exc.message)
+    else:
+        messages.success(request, ui("Rolled back edits by %(user)s.", user=target.username))
+    return _rollback_redirect(request, page)
 
 
 def watchlist_pages_view(request) -> HttpResponse:

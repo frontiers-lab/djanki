@@ -51,6 +51,7 @@ properties JSON.
 | `services/locks.py` | `claim_paragraph_lock`, `release_paragraph_lock`, `active_paragraph_locks`, `locked_paragraph_conflicts` |
 | `services/proposals.py` | `submit_paragraph_edit`, `decide_merge_proposal`, `apply_merge_proposal`, `withdraw_merge_proposal` |
 | `services/patrol.py` | `patrol_revision`, `author_is_autopatrolled` — revision patrol |
+| `services/rollback.py` | `rollback_page` — revert one user's consecutive edits (ADR 0031) |
 | `services/tags.py` | `resolve_tags`, `define_change_tag`, `set_change_tag_active`, `apply_revision_tags`, `remove_revision_tags`, `seed_builtin_change_tags` — change tags (ADR 0026) |
 | `services/parser.py` | `parse_wikitext`, `parse_markdown_facts`, `parse_cache`, `render_wikitext`, `WikitextParser` protocol — the parser boundary |
 | `services/events.py` | `record_event`, payload builders — transactional outbox recording |
@@ -124,6 +125,28 @@ and the recent-changes "mark patrolled" button.
 `SiteConfig.autoconfirm_age_days` and `autoconfirm_edit_count` set the thresholds used
 by `apps.user.services.autoconfirm`. `SiteConfig.email_enabled` switches confirmation,
 reset and user-to-user email off without touching the mail backend.
+
+## Rollback
+
+`services/rollback.py::rollback_page(page_id, actor, target_user, base_revid,
+summary="")` implements MediaWiki-style rollback (ADR 0031). It requires
+`core.rollback` (Page permission, seeded to `sysop`, mapped to the MediaWiki
+`rollback` right) plus the ordinary `edit` checks, so blocks, deletion,
+interface-namespace rules and edit protection behave exactly like a save.
+
+The current revision must be authored by the target account. The service walks
+back over the target's newest contiguous revisions and creates one new revision
+that reuses the `main`, `properties` and additional slot `Content` rows of the
+revision immediately before the run. If another editor saved after the target's
+run, or the run reaches the first revision, it raises `rollback_error` instead of
+guessing. A stale `base_revid` raises the standard `edit_conflict`.
+
+The new revision carries the `rollback` change tag, is bot-flagged when the
+performer holds `user.bot`, and is recorded in the unified operation log as
+`page.rolled_back` (new revid, target account, reverted revids, tags). The typed
+`rollback.perform` action runs through `emit_rollback_performed()` in the same
+transaction. REST `POST /api/v1/pages/{id}/rollback`, MediaWiki
+`action=rollback` and the history/recent-changes forms all call this service.
 
 ## Structured protection
 
@@ -231,8 +254,9 @@ uv run pytest apps/core/tests -q
 
 Tests cover slot invariants, content deduplication, stale `base_revid` rollback,
 titles/aliases and release history, moves/redirects/swaps, delete/restore, structured
-protection and expiry, blocked editors, rebuild idempotency, and change tags
+protection and expiry, blocked editors, rebuild idempotency, change tags
 (application, permission denial, inactive/unknown rollback and operation-log
-details). Paragraph machinery
+details), and MediaWiki-style rollback (single/contiguous runs, protection, blocks,
+deleted pages, bot flag, tag/log/hook output and query budget). Paragraph machinery
 is covered by `test_paragraph_merge.py` (segmentation + diff3), `test_paragraph_locks.py`
 (lock lifecycle) and `test_merge_edits.py` (submission, review, application).

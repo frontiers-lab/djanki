@@ -8,6 +8,7 @@ from .pages import (
     PageSerializer,
     ProtectPageSerializer,
     RestorePageSerializer,
+    RollbackPageSerializer,
 )
 from .paragraphs import (
     ApplyProposalSerializer,
@@ -46,6 +47,7 @@ __all__ = [
     "ProtectPageSerializer",
     "RestorePageSerializer",
     "RevisionBriefSerializer",
+    "RollbackPageSerializer",
     "RevisionSerializer",
     "TitleBindingSerializer",
     "TitleResolutionSerializer",

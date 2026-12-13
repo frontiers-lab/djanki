@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from apps.api.mediawiki.serializers import MediaWikiActionSerializer
 from apps.core.constants import ContentModel
+from apps.core.models.page import Page
 from apps.core.models.revision import Revision
 from apps.core.models.title_binding import TitleBinding
 from apps.core.namespaces import CATEGORY, MODULE, NAMESPACE_NAMES, namespace_name
@@ -37,6 +38,7 @@ from apps.core.services.parser import (
 )
 from apps.core.services.patrol import patrol_revision
 from apps.core.services.protection import protect_page
+from apps.core.services.rollback import rollback_page
 from apps.file.services.files import upload_file
 from apps.property.constants import is_system_hidden_category
 from apps.core.services.revisions import get_revision_state
@@ -156,6 +158,8 @@ class MediaWikiActionView(APIView):
             return self._patrol(request, values)
         if action == "maniptags":
             return self._maniptags(request, values)
+        if action == "rollback":
+            return self._rollback(request, values)
         return self._move(request, values)
 
     def _query(self, request, values: dict) -> Response:
@@ -1485,6 +1489,56 @@ class MediaWikiActionView(APIView):
                 "maniptags": {
                     "revid": revision.pk,
                     "tags": revision_tag_names(revision),
+                }
+            }
+        )
+
+    def _rollback(self, request, values: dict) -> Response:
+        """Revert one user's newest consecutive edits through the core service.
+
+        ``title`` or ``pageid`` selects the page and ``user`` names the editor whose
+        edits are reverted. The adapter authenticates through the normal session or
+        API credential classes; MediaWiki clients may send their ``token`` parameter
+        for compatibility but it is not consulted here, matching the other write
+        actions.
+        """
+        page_id = values.get("pageid")
+        if page_id is not None:
+            try:
+                page = Page.objects.get(pk=page_id)
+            except Page.DoesNotExist as exc:
+                raise PageNotFound(details={"pageid": page_id}) from exc
+        else:
+            title, namespace = _split_title(values["title"], values["namespace"])
+            page = resolve_title(title, namespace).page
+        require(request.user, "read", page)
+
+        target = WikiUser.objects.filter(username__iexact=values["user"].strip()).first()
+        if target is None:
+            raise serializers.ValidationError({"user": "No account has that username."})
+        old_revid = page.current_revision_id
+        if old_revid is None:
+            raise serializers.ValidationError("The page has no current revision.")
+
+        revision = rollback_page(
+            page_id=page.pk,
+            actor=request.user,
+            target_user=target,
+            base_revid=old_revid,
+            summary=values["summary"],
+        ).value
+        display_title = _full_title(revision.page.primary_title, revision.page.namespace)
+        return Response(
+            {
+                "rollback": {
+                    "title": display_title,
+                    "pageid": revision.page_id,
+                    "old_revid": old_revid,
+                    "new_revid": revision.pk,
+                    "summary": revision.comment,
+                    # MediaWiki's own spelling, kept for client compatibility.
+                    "oldrevid": old_revid,
+                    "newrevid": revision.pk,
                 }
             }
         )

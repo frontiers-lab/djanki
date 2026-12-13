@@ -38,6 +38,7 @@ from apps.api.views import (
     PageProtectView,
     PageRestoreView,
     PageRevisionsView,
+    PageRollbackView,
     PageWatchView,
     WatchlistView,
     PlaceBlockView,
@@ -130,6 +131,11 @@ urlpatterns = [
         "pages/<int:page_id>/protect",
         PageProtectView.as_view(),
         name="api-page-protect",
+    ),
+    path(
+        "pages/<int:page_id>/rollback",
+        PageRollbackView.as_view(),
+        name="api-page-rollback",
     ),
     path(
         "pages/<int:page_id>/paragraphs/",

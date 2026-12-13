@@ -62,6 +62,7 @@ broader navigation and non-numeric image sizing remain.
 | `/recent-changes/` | `navigation.recent_changes_view` | Newest visible revisions with MediaWiki-style filters, byte deltas and patrol state |
 | `/recent-changes/feed/` | `feeds.RecentChangesFeed` | RSS feed of the newest visible revisions |
 | `/patrol/{revision_id}` | `navigation.patrol_revision_view` | POST: mark a revision patrolled |
+| `/rollback/{title}` | `navigation.rollback_view` | POST: revert one editor's newest consecutive edits (ADR 0031) |
 | `/search/` | `navigation.search_view` | Search form and paginated current-revision results |
 | `/watchlist/` | `navigation.watchlist_view` | Recent changes to the signed-in user's watched pages |
 | `/watchlist/pages/` | `navigation.watchlist_pages_view` | Plain list of watched pages |
@@ -89,6 +90,11 @@ suppressed pages follow the same read-permission rules as the REST API.
   and `since=last`. Rows carry diff/history links, byte deltas,
   new/minor/bot/patrolled flags, change-tag chips, user/talk/contributions links
   and watchlist emphasis. History rows also show tag chips.
+- For callers with `core.rollback`, history and recent changes render a
+  CSRF-protected rollback form on a page's current revision. It posts
+  `base_revid`, the target username and a safe `next` target to
+  `/rollback/{title}`; success and domain failures appear as flash messages, and
+  the service re-checks page protection, blocks and history before writing.
 - Edit, create and upload forms accept comma-separated change tags. Unknown or
   inactive tags re-render the form with the domain error and write nothing.
 - Preferences are stored in `apps.user.models.UserPreferences`; the timezone is

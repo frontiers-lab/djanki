@@ -18,6 +18,7 @@ from .pages import (
     PageProtectView,
     PageRestoreView,
     PageRevisionsView,
+    PageRollbackView,
     PageWatchView,
     WatchlistView,
 )
@@ -84,6 +85,7 @@ __all__ = [
     "PageProtectView",
     "PageRestoreView",
     "PageRevisionsView",
+    "PageRollbackView",
     "PageWatchView",
     "WatchlistView",
     "PlaceBlockView",
