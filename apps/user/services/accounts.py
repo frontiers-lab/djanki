@@ -7,7 +7,8 @@ from django.db import transaction
 
 from apps.core.models import SiteConfig
 from apps.core.permissions import require
-from apps.user.exceptions import InvalidRegistration, InvalidUserRights
+from apps.core.services.blacklists import is_username_blacklisted
+from apps.user.exceptions import InvalidRegistration, InvalidUserRights, UsernameBlacklisted
 from apps.user.models import Block, BotCredential, WikiUser
 from apps.user.services import audit
 from apps.user.services.credentials import revoke_bot_credential
@@ -48,6 +49,8 @@ def register_user(
         raise InvalidRegistration("Choose a username.")
     if len(clean_username) > MAX_USERNAME_LENGTH:
         raise InvalidRegistration("That username is too long.")
+    if is_username_blacklisted(clean_username):
+        raise UsernameBlacklisted("That username is not allowed on this wiki.")
     if WikiUser.objects.filter(username__iexact=clean_username).exists():
         raise InvalidRegistration("That username is already taken.")
     if len(password) < MIN_PASSWORD_LENGTH:

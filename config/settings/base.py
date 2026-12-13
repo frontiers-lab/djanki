@@ -183,6 +183,17 @@ DJANKI_PARSER_SERVICE_URL = os.environ.get("DJANKI_PARSER_SERVICE_URL", "")
 DJANKI_SEARCH_SERVICE_URL = os.environ.get("DJANKI_SEARCH_SERVICE_URL", "")
 """Base URL of the Rust search-v1 service; empty keeps database search."""
 
+# Operator-supplied blacklists (ADR 0041). Each value is one case-insensitive
+# regular expression per line; blank lines and lines starting with ``#`` are
+# ignored. Patterns are cached after the first compile, so they are trusted
+# configuration: keep them linear-time and avoid nested quantifiers.
+DJANKI_TITLE_BLACKLIST = os.environ.get("DJANKI_TITLE_BLACKLIST", "")
+"""Case-insensitive regexes matched against normalized full page titles."""
+DJANKI_USERNAME_BLACKLIST = os.environ.get("DJANKI_USERNAME_BLACKLIST", "")
+"""Case-insensitive regexes matched against requested account names."""
+DJANKI_SPAM_BLACKLIST = os.environ.get("DJANKI_SPAM_BLACKLIST", "")
+"""Case-insensitive regexes matched against external URLs in new main-slot text."""
+
 # Session, device and credential lifecycle. Lifetimes are enforced server-side by
 # the session middleware; the cookie settings below are only the transport defaults.
 DJANKI_SESSION_IDLE_HOURS = _env_int("DJANKI_SESSION_IDLE_HOURS", 12)

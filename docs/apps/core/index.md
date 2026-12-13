@@ -39,6 +39,7 @@ properties JSON.
 
 | Module | Public functions |
 | --- | --- |
+| `services/blacklists.py` | `check_title_allowed`, `check_property_titles_allowed`, `check_content_allowed`, `is_username_blacklisted`, `extract_external_urls` — config-driven title/username/spam blacklists (ADR 0041) |
 | `services/content.py` | `canonicalize`, `get_or_create_content`, `validate_properties`, `default_properties` |
 | `services/revisions.py` | `create_revision`, `get_revision_state`, `resolve_revision`, `edit_conflict` |
 | `services/pages.py` | `create_page`, `edit_page`, `delete_page`, `restore_page`, `suppress_revision` |
@@ -242,6 +243,36 @@ DJANKI_NAMESPACES = {
 
 The registry feeds title-prefix parsing, case normalization, namespace validation and
 `GET /api/v1/namespaces/`.
+
+## Title, username and spam blacklists
+
+`services/blacklists.py` implements the MediaWiki TitleBlacklist/SpamBlacklist
+equivalents (ADR 0041). Three settings hold one case-insensitive regular
+expression per line; blank lines and lines starting with `#` are ignored, and
+matching uses `search` semantics (anchor with `^`/`$` for an exact match):
+
+| Setting | Checked value | Where enforced |
+| --- | --- | --- |
+| `DJANKI_TITLE_BLACKLIST` | normalized full title, including namespace prefix | `create_page` (primary and aliases), `edit_page` when properties are submitted, `move_page` |
+| `DJANKI_USERNAME_BLACKLIST` | requested account name | `register_user` |
+| `DJANKI_SPAM_BLACKLIST` | external http(s) URLs in new main-slot text | `create_page`, `edit_page` |
+
+Title and spam checks live in the write services, so the REST API, the
+MediaWiki adapter and the browser all inherit them; views stay thin. A title
+rejection raises `TitleBlacklisted` (`title_blacklisted`), a subclass of
+`InvalidTitle`; a username rejection raises `UsernameBlacklisted`
+(`username_blacklisted`), a subclass of `InvalidRegistration`; a spam rejection
+raises `SpamDetected` (`spam_detected`), a subclass of
+`ContentValidationError`. The existing browser form handlers and the API
+`DomainError` envelope therefore report all three without extra branches.
+
+Spam scanning extracts bare `http(s)://` URLs and the targets of Markdown links
+and Wikitext `[url label]` links from the supplied text only. Internal
+`[[...]]` links carry no scheme, so they are never matched; unchanged slots and
+historical revisions are never rescanned. Each distinct settings value is
+compiled once and cached. Patterns are trusted operator configuration: keep
+them linear-time and avoid nested quantifiers, because Python's regex engine
+has no match timeout.
 
 ## Revision identity
 

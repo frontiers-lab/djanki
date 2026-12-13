@@ -31,6 +31,11 @@ from apps.core.namespaces import MEDIAWIKI
 from apps.core.models.title_binding import TitleBinding
 from apps.core.permissions import can_reuse_current_content, require
 from apps.core.projections import enrich_properties, release_projections, sync_projections
+from apps.core.services.blacklists import (
+    check_content_allowed,
+    check_property_titles_allowed,
+    check_title_allowed,
+)
 from apps.core.services.content import (
     copy_properties,
     default_properties,
@@ -163,6 +168,7 @@ def create_page(
         # New interface pages are code-like content even before a Page row exists,
         # so the object-level check in ``can()`` cannot fire for this path.
         require(author, "edit_interface")
+    check_title_allowed(normalized)
     if properties is None:
         properties = default_properties(normalized.display)
     else:
@@ -176,10 +182,12 @@ def create_page(
     if properties_primary.key != normalized.key:
         raise InvalidTitle("The properties primary title does not match the page title")
     _validate_title_set(properties, normalized.namespace)
+    check_property_titles_allowed(properties, normalized.namespace)
     _raise_if_title_conflict(properties, normalized.namespace)
 
     if content_model not in TEXTUAL_MAIN_MODELS:
         raise ContentValidationError("The main slot must use a textual content model")
+    check_content_allowed(main_content)
 
     with transaction.atomic():
         page = Page.objects.create(namespace=normalized.namespace)
@@ -281,11 +289,13 @@ def edit_page(
                     f"'{current_main.content_model}'; changing main content requires a "
                     "content model change, which is not supported yet"
                 )
+            check_content_allowed(main)
             main_object, _ = get_or_create_content(current_main.content_model, main)
 
         if properties is not None:
             properties = copy_properties(properties)
             validate_properties(properties)
+            check_property_titles_allowed(properties, page.namespace)
         if main is not None:
             # Recompute server-managed properties (tracking categories) whenever the
             # main text changes, even if the editor only submitted the text slot.

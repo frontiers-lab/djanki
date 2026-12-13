@@ -410,8 +410,9 @@ the same event rows either way.
 
 - `SiteConfig.open_registration` is false (registration closed by the site);
 - the request IP carries an active block with `no_create=True`;
-- the username is empty, longer than 150 characters, or already taken
-  (case-insensitive);
+- the username is empty, longer than 150 characters, matches
+  `DJANKI_USERNAME_BLACKLIST` (`UsernameBlacklisted`, code
+  `username_blacklisted`), or is already taken (case-insensitive);
 - the password is shorter than `MIN_PASSWORD_LENGTH` (8).
 
 The service never starts a session. The browser views in
