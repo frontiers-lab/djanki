@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from django.db import transaction
@@ -29,6 +30,7 @@ from apps.core.services.content import (
 )
 from apps.core.services.pages import create_page, edit_page
 from apps.core.services.results import WriteResult
+from apps.core.services.tags import parse_tag_names
 from apps.core.services.revisions import create_revision, edit_conflict, get_revision_state
 from apps.core.titles import normalize_title
 
@@ -68,6 +70,7 @@ def _swap_titles(
     old_norm,
     author,
     reason: str,
+    tags: Sequence[str] | None = None,
 ) -> MoveResult:
     """Exchange the primary titles of two pages without creating redirects."""
     locked = {
@@ -131,6 +134,7 @@ def _swap_titles(
         properties_content=moved_props_content,
         comment=reason,
         base_revid=moved.current_revision_id,
+        tags=tags,
     ).value
     target_revision = create_revision(
         page=target,
@@ -139,6 +143,7 @@ def _swap_titles(
         properties_content=target_props_content,
         comment=reason,
         base_revid=target.current_revision_id,
+        tags=tags,
     ).value
     moved.refresh_from_db()
     target.refresh_from_db()
@@ -166,7 +171,12 @@ def _swap_titles(
         actor=author,
         target_title=new_norm.display,
         reason=reason,
-        details={"old_title": old_norm.display, "new_title": new_norm.display, "swap": True},
+        details={
+            "old_title": old_norm.display,
+            "new_title": new_norm.display,
+            "swap": True,
+            "tags": parse_tag_names(tags),
+        },
     )
     emit_operation(
         "page.moved",
@@ -175,7 +185,12 @@ def _swap_titles(
         actor=author,
         target_title=old_norm.display,
         reason=reason,
-        details={"old_title": target_primary.display, "new_title": old_norm.display, "swap": True},
+        details={
+            "old_title": target_primary.display,
+            "new_title": old_norm.display,
+            "swap": True,
+            "tags": parse_tag_names(tags),
+        },
     )
     return MoveResult(
         page=moved,
@@ -196,11 +211,13 @@ def move_page(
     reason: str = "",
     create_redirect: bool = True,
     conflict_policy: str = "fail",
+    tags: Sequence[str] | None = None,
 ) -> WriteResult[MoveResult]:
     """Move a page to a new primary title.
 
     ``conflict_policy="fail"`` rejects an occupied title. ``"swap"`` exchanges the
-    primary titles of two pages when the conflict is primary-vs-primary.
+    primary titles of two pages when the conflict is primary-vs-primary. Optional
+    ``tags`` are applied to the revision(s) the move writes.
     """
     if base_revid is None:
         raise ContentValidationError("base_revid is required")
@@ -247,6 +264,7 @@ def move_page(
                         old_norm=old_norm,
                         author=author,
                         reason=reason or f"Swap titles with {conflict.page.primary_title}",
+                        tags=tags,
                     )
                 )
             raise TitleConflict(
@@ -265,6 +283,7 @@ def move_page(
             base_revid=base_revid,
             properties=new_properties,
             comment=reason or f"Moved page to {new_norm.display}",
+            tags=tags,
         ).value
         page = revision.page
         page.refresh_from_db()
@@ -296,6 +315,7 @@ def move_page(
                 properties=redirect_properties,
                 namespace=page.namespace,
                 comment=reason or f"Redirect from {old_norm.display}",
+                tags=tags,
             ).value
 
         emit_operation(
@@ -305,7 +325,11 @@ def move_page(
             actor=author,
             target_title=new_norm.display,
             reason=reason,
-            details={"old_title": old_norm.display, "new_title": new_norm.display},
+            details={
+                "old_title": old_norm.display,
+                "new_title": new_norm.display,
+                "tags": parse_tag_names(tags),
+            },
         )
 
         return WriteResult(

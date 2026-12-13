@@ -6,6 +6,8 @@ import hashlib
 import mimetypes
 import uuid
 
+from collections.abc import Sequence
+
 from django.conf import settings
 from django.core.files.storage import default_storage
 from django.urls import reverse
@@ -30,6 +32,7 @@ from apps.core.services.content import default_properties
 from apps.core.services.moves import move_page
 from apps.core.services.pages import create_page
 from apps.core.services.results import WriteResult
+from apps.core.services.tags import validated_tag_names
 from apps.core.titles import normalize_title
 from apps.file.exceptions import FileConflict, FileNotFound
 from apps.file.models import File, FileRevision
@@ -70,6 +73,7 @@ def upload_file(
     author_text: str = "",
     source: str = "",
     categories: list[str] | None = None,
+    tags: Sequence[str] | None = None,
 ) -> WriteResult[File]:
     """Create or version a file, optionally creating its description page.
 
@@ -77,9 +81,11 @@ def upload_file(
     the description page's properties; ``main`` becomes its Markdown body. A new
     file gets an empty description page when the uploader may edit, and a version
     upload creates one only when metadata is supplied. An existing description
-    page is never overwritten.
+    page is never overwritten. Uploads write no revision, so ``tags`` are validated
+    and recorded on the operation-log details.
     """
     require(author, "upload")
+    tag_names = validated_tag_names(tags, actor=author)
     sha1, original_name, size = _file_metadata(uploaded_file)
     normalized = normalize_title(title or original_name, FILE_NAMESPACE)
     if normalized.namespace != FILE_NAMESPACE:
@@ -207,6 +213,7 @@ def upload_file(
                     "revision_number": revision_number,
                     "size": size,
                     "sha1": sha1,
+                    "tags": tag_names,
                 },
             )
             return WriteResult(file_record)

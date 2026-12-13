@@ -6,6 +6,8 @@ for backwards compatibility.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from django.db import transaction
 from django.utils import timezone
 
@@ -52,6 +54,7 @@ from apps.core.services.revisions import (
     get_revision_state,
     validate_additional_slot_roles,
 )
+from apps.core.services.tags import parse_tag_names, validated_tag_names
 from apps.core.services.titles import sync_title_bindings
 from apps.core.titles import normalize_title
 
@@ -130,12 +133,14 @@ def create_page(
     comment: str = "",
     ip: str | None = None,
     additional_slots: dict[str, tuple[str, object]] | None = None,
+    tags: Sequence[str] | None = None,
 ) -> WriteResult[Page]:
     """Create a page and its first revision atomically.
 
     ``properties`` defaults to a standard object containing ``title`` as the primary
     title. If supplied, its primary title must normalize to the same key as ``title``.
-    ``additional_slots`` maps role names to ``(content_model, value)`` pairs.
+    ``additional_slots`` maps role names to ``(content_model, value)`` pairs. Optional
+    ``tags`` are applied to the first revision in the same transaction.
     """
     require(author, "edit")
 
@@ -177,6 +182,7 @@ def create_page(
             comment=comment,
             ip=ip,
             additional_slots=additional_content,
+            tags=tags,
         )
         _apply_redirect_target(page, properties)
         page.refresh_from_db()
@@ -187,7 +193,7 @@ def create_page(
             actor=author,
             target_title=page.primary_title or title,
             reason=comment,
-            details={"revision_id": page.current_revision_id},
+            details={"revision_id": page.current_revision_id, "tags": parse_tag_names(tags)},
         )
         return WriteResult(page)
 
@@ -204,11 +210,13 @@ def edit_page(
     bot: bool = False,
     ip: str | None = None,
     additional_slots: dict[str, tuple[str, object]] | None = None,
+    tags: Sequence[str] | None = None,
 ) -> WriteResult[Revision]:
     """Create a new revision for an existing page.
 
     ``base_revid`` is mandatory. At least one slot must be supplied; unchanged slots,
-    including additional slots, reuse their current content.
+    including additional slots, reuse their current content. Optional ``tags`` are
+    applied in the same transaction and abort the edit when invalid.
     """
     if base_revid is None:
         raise ContentValidationError("base_revid is required")
@@ -273,6 +281,7 @@ def edit_page(
             base_revid=base_revid,
             ip=ip,
             additional_slots=extra_content,
+            tags=tags,
         ).value
         effective_properties = (
             properties if properties is not None else current_properties.as_json()
@@ -285,7 +294,11 @@ def edit_page(
             actor=author,
             target_title=page.primary_title or "",
             reason=comment,
-            details={"revision_id": revision.pk, "revision_number": revision.page_rev_number},
+            details={
+                "revision_id": revision.pk,
+                "revision_number": revision.page_rev_number,
+                "tags": parse_tag_names(tags),
+            },
         )
         return WriteResult(revision)
 
@@ -337,8 +350,19 @@ def _release_active_projections(page: Page, revision) -> None:
     release_projections(page=page, revision=revision)
 
 
-def delete_page(*, page_id: int, author, base_revid: int, reason: str = "") -> WriteResult[None]:
-    """Soft-delete a page and release its titles."""
+def delete_page(
+    *,
+    page_id: int,
+    author,
+    base_revid: int,
+    reason: str = "",
+    tags: Sequence[str] | None = None,
+) -> WriteResult[None]:
+    """Soft-delete a page and release its titles.
+
+    The operation writes no revision, so ``tags`` are recorded on the operation-log
+    details for parity with the MediaWiki delete log.
+    """
     if base_revid is None:
         raise ContentValidationError("base_revid is required")
     with transaction.atomic():
@@ -349,6 +373,7 @@ def delete_page(*, page_id: int, author, base_revid: int, reason: str = "") -> W
         require(author, "delete", page)
         if page.current_revision_id != base_revid:
             raise edit_conflict(base_revid=base_revid, page=page)
+        tag_names = validated_tag_names(tags, actor=author)
         if not page.is_deleted:
             target_title = page.primary_title or ""
             _release_active_projections(page, page.current_revision)
@@ -361,7 +386,10 @@ def delete_page(*, page_id: int, author, base_revid: int, reason: str = "") -> W
                 actor=author,
                 target_title=target_title,
                 reason=reason,
-                details={"revision_id": page.current_revision_id},
+                details={
+                    "revision_id": page.current_revision_id,
+                    "tags": tag_names,
+                },
             )
             record_event(
                 event_type=PAGE_DELETED,
@@ -372,8 +400,19 @@ def delete_page(*, page_id: int, author, base_revid: int, reason: str = "") -> W
     return WriteResult(None)
 
 
-def restore_page(*, page_id: int, author, base_revid: int, reason: str = "") -> WriteResult[Page]:
-    """Restore a soft-deleted page and rebuild its projections."""
+def restore_page(
+    *,
+    page_id: int,
+    author,
+    base_revid: int,
+    reason: str = "",
+    tags: Sequence[str] | None = None,
+) -> WriteResult[Page]:
+    """Restore a soft-deleted page and rebuild its projections.
+
+    The operation writes no revision, so ``tags`` are recorded on the operation-log
+    details for parity with the MediaWiki undelete log.
+    """
     if base_revid is None:
         raise ContentValidationError("base_revid is required")
     with transaction.atomic():
@@ -384,6 +423,7 @@ def restore_page(*, page_id: int, author, base_revid: int, reason: str = "") -> 
         require(author, "restore", page)
         if page.current_revision_id != base_revid:
             raise edit_conflict(base_revid=base_revid, page=page)
+        tag_names = validated_tag_names(tags, actor=author)
         current_revision = page.current_revision
         if current_revision is None:
             raise RevisionStateError("The page has no current revision")
@@ -414,7 +454,7 @@ def restore_page(*, page_id: int, author, base_revid: int, reason: str = "") -> 
             actor=author,
             target_title=page.primary_title or "",
             reason=reason,
-            details={"revision_id": current_revision.pk},
+            details={"revision_id": current_revision.pk, "tags": tag_names},
         )
         return WriteResult(page)
 

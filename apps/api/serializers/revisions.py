@@ -29,6 +29,7 @@ class RevisionBriefSerializer(serializers.ModelSerializer):
         source="parent_revision_id", read_only=True, allow_null=True
     )
     author = serializers.CharField(source="author_name", read_only=True)
+    tags = serializers.SerializerMethodField()
 
     class Meta:
         model = Revision
@@ -46,7 +47,12 @@ class RevisionBriefSerializer(serializers.ModelSerializer):
             "deleted",
             "suppressed",
             "patrolled",
+            "tags",
         ]
+
+    def get_tags(self, obj) -> list[str]:
+        """Return applied tag names; prefetch ``revision_tags__tag`` in list views."""
+        return [revision_tag.tag.name for revision_tag in obj.revision_tags.all()]
 
 
 class RevisionSerializer(RevisionBriefSerializer):

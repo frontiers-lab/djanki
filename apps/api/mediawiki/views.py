@@ -21,10 +21,14 @@ from apps.core.permissions import (
     can_view_deleted,
     require,
 )
-from apps.core.selectors import title_binding_history, visible_pages
+from apps.core.selectors import (
+    revision_tags_prefetch,
+    title_binding_history,
+    visible_pages,
+)
 from apps.core.titles import normalize_title
 from apps.core.services.moves import move_page
-from apps.core.exceptions import PageNotFound
+from apps.core.exceptions import PageNotFound, RevisionNotFound
 from apps.core.services.pages import create_page, delete_page, edit_page, restore_page
 from apps.core.services.parser import (
     parse_wikitext,
@@ -35,6 +39,12 @@ from apps.core.services.patrol import patrol_revision
 from apps.core.services.protection import protect_page
 from apps.file.services.files import upload_file
 from apps.core.services.revisions import get_revision_state
+from apps.core.services.tags import (
+    apply_revision_tags,
+    parse_tag_names,
+    remove_revision_tags,
+    revision_tag_names,
+)
 from apps.core.services.titles import resolve_title
 from apps.search.services.index import search_documents, search_snippet
 from apps.special.models import OperationLog
@@ -143,6 +153,8 @@ class MediaWikiActionView(APIView):
             return self._unblock(request, values)
         if action == "patrol":
             return self._patrol(request, values)
+        if action == "maniptags":
+            return self._maniptags(request, values)
         return self._move(request, values)
 
     def _query(self, request, values: dict) -> Response:
@@ -667,6 +679,7 @@ class MediaWikiActionView(APIView):
                 show=values["rcshow"],
                 namespace=values["rcnamespace"],
                 user=values["rcuser"],
+                tag=values["rctag"] or values["tagfilter"],
             )
             payload["recentchanges"] = rows
             if next_offset is not None:
@@ -847,6 +860,8 @@ class MediaWikiActionView(APIView):
         """Parse a MediaWiki namespace list."""
         return [int(item) for item in self._split_flags(raw) if item.isdigit()]
 
+    RC_FLAGS = frozenset({"minor", "bot", "anons", "anon", "liu", "patrolled", "myself"})
+
     def _recent_changes(
         self,
         request,
@@ -857,12 +872,23 @@ class MediaWikiActionView(APIView):
         show: str = "",
         namespace: str = "",
         user: str = "",
+        tag: str = "",
     ) -> tuple[list[dict], int | None]:
-        """Return newest visible revisions in the MediaWiki recentchanges shape."""
-        revisions = Revision.objects.filter(
-            page_id__in=visible_pages(request.user).values("pk"),
-            deleted=False,
-        ).select_related("page", "author")
+        """Return newest visible revisions in the MediaWiki recentchanges shape.
+
+        ``rcshow``/``rchide`` accept the standard flags plus change-tag names.
+        A shown tag limits rows to revisions carrying one of those tags; a hidden
+        tag drops matching rows. ``rctag``/``tagfilter`` is an additional required
+        tag name. ``tags`` is always emitted on each row.
+        """
+        revisions = (
+            Revision.objects.filter(
+                page_id__in=visible_pages(request.user).values("pk"),
+                deleted=False,
+            )
+            .select_related("page", "author")
+            .prefetch_related(revision_tags_prefetch())
+        )
         if not can_review_suppressed(request.user):
             revisions = revisions.exclude(suppressed=True)
 
@@ -887,6 +913,17 @@ class MediaWikiActionView(APIView):
             revisions = revisions.filter(
                 Q(author__username__iexact=user) | Q(author_name__iexact=user) | Q(author_ip=user)
             )
+        required_tags = set(parse_tag_names(tag))
+        shown_tags = shown - self.RC_FLAGS
+        hidden_tags = hidden - self.RC_FLAGS
+        if required_tags:
+            revisions = revisions.filter(revision_tags__tag__name__in=required_tags)
+        if shown_tags:
+            revisions = revisions.filter(revision_tags__tag__name__in=shown_tags)
+        if hidden_tags:
+            revisions = revisions.exclude(revision_tags__tag__name__in=hidden_tags)
+        if required_tags or shown_tags or hidden_tags:
+            revisions = revisions.distinct()
 
         found = list(revisions.order_by("-created_at", "-pk")[offset : offset + limit + 1])
         has_more = len(found) > limit
@@ -912,6 +949,7 @@ class MediaWikiActionView(APIView):
                     "bot": revision.bot,
                     "new": revision.parent_revision_id is None,
                     "patrolled": revision.patrolled,
+                    "tags": revision_tag_names(revision),
                 }
             )
         return rows, offset + limit if has_more else None
@@ -1077,9 +1115,9 @@ class MediaWikiActionView(APIView):
         revisions = page.revisions.filter(deleted=False).select_related("author")
         if not can_review_suppressed(request.user):
             revisions = revisions.exclude(suppressed=True)
-        revisions = revisions.prefetch_related("slots__content").order_by("-page_rev_number")[
-            : values["rvlimit"]
-        ]
+        revisions = revisions.prefetch_related("slots__content", revision_tags_prefetch()).order_by(
+            "-page_rev_number"
+        )[: values["rvlimit"]]
         rows: list[dict] = []
         for revision in revisions:
             main = next((slot for slot in revision.slots.all() if slot.role == "main"), None)
@@ -1102,6 +1140,8 @@ class MediaWikiActionView(APIView):
                     row["bot"] = ""
             if "content" in rvprops:
                 row["*"] = main.content.data if main is not None else ""
+            if "tags" in rvprops:
+                row["tags"] = revision_tag_names(revision)
             rows.append(row)
         return rows
 
@@ -1122,6 +1162,7 @@ class MediaWikiActionView(APIView):
                 author=request.user,
                 content_model=ContentModel.WIKITEXT,
                 comment=values["comment"],
+                tags=parse_tag_names(values["tags"]),
             ).value
             revision = page.current_revision
             if revision is None:
@@ -1158,6 +1199,7 @@ class MediaWikiActionView(APIView):
             comment=values["comment"],
             minor=values["minor"],
             bot=values["bot"],
+            tags=parse_tag_names(values["tags"]),
         ).value
         return Response(
             {
@@ -1188,6 +1230,7 @@ class MediaWikiActionView(APIView):
             author=request.user,
             base_revid=base_revid,
             reason=values["reason"],
+            tags=parse_tag_names(values["tags"]),
         )
         return Response({"delete": {"title": display_title, "reason": values["reason"]}})
 
@@ -1212,6 +1255,7 @@ class MediaWikiActionView(APIView):
             author=request.user,
             base_revid=base_revid,
             reason=values["reason"],
+            tags=parse_tag_names(values["tags"]),
         )
         return Response({"undelete": {"title": display_title, "reason": values["reason"]}})
 
@@ -1231,6 +1275,7 @@ class MediaWikiActionView(APIView):
             base_revid=base_revid,
             reason=values["reason"],
             expires_at=values["expiry_at"],
+            tags=parse_tag_names(values["tags"]),
         )
         return Response(
             {
@@ -1254,6 +1299,7 @@ class MediaWikiActionView(APIView):
             author=request.user,
             title=values.get("filename"),
             comment=values["comment"],
+            tags=parse_tag_names(values["tags"]),
         ).value
         return Response(
             {
@@ -1366,6 +1412,33 @@ class MediaWikiActionView(APIView):
         )
         return Response({"patrol": {"revid": revision.pk, "patrolled": revision.patrolled}})
 
+    def _maniptags(self, request, values: dict) -> Response:
+        """Add or remove change tags on one revision through the tag service.
+
+        ``tags`` and ``addtags`` add applications; ``removetags`` removes them.
+        The service requires ``core.apply_change_tags`` and rejects unknown tags.
+        """
+        try:
+            revision = Revision.objects.select_related("page").get(pk=values["revid"])
+        except Revision.DoesNotExist as exc:
+            raise RevisionNotFound(details={"revid": values["revid"]}) from exc
+        require(request.user, "read", revision.page)
+        add = parse_tag_names(f"{values['tags']},{values['addtags']}")
+        remove = parse_tag_names(values["removetags"])
+        if add:
+            apply_revision_tags(revision, add, request.user)
+        if remove:
+            remove_revision_tags(revision, remove, request.user)
+        revision.refresh_from_db()
+        return Response(
+            {
+                "maniptags": {
+                    "revid": revision.pk,
+                    "tags": revision_tag_names(revision),
+                }
+            }
+        )
+
     def _move(self, request, values: dict) -> Response:
         """Move a page using the core move service."""
         source_title, namespace = _split_title(values["from_title"], values["namespace"])
@@ -1380,6 +1453,7 @@ class MediaWikiActionView(APIView):
             base_revid=values["baserevid"],
             reason=values["comment"],
             create_redirect=not values["noredirect"],
+            tags=parse_tag_names(values["tags"]),
         ).value
         return Response(
             {

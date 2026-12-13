@@ -15,11 +15,13 @@ GROUP_PERMISSIONS = {
         "core.read",
         "core.edit_page",
         "core.move_page",
+        "core.apply_change_tags",
     ],
     "autoconfirmed": [
         "core.read",
         "core.edit_page",
         "core.move_page",
+        "core.apply_change_tags",
         "user.send_email",
         "file.upload_file",
     ],
@@ -36,6 +38,8 @@ GROUP_PERMISSIONS = {
         "user.block_user",
         "user.unblock_user",
         "user.change_user_rights",
+        "core.manage_change_tags",
+        "core.apply_change_tags",
     ],
     "interface-admin": [
         "core.read",
@@ -48,6 +52,7 @@ GROUP_PERMISSIONS = {
         "core.read",
         "core.edit_page",
         "core.autopatrol_revision",
+        "core.apply_change_tags",
         "user.bot",
     ],
     "suppress": [

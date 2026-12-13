@@ -22,7 +22,12 @@ from apps.api.serializers import (
 from apps.core.exceptions import PermissionDenied
 from apps.core.models.page import Page
 from apps.core.permissions import can_review_suppressed, can_view_deleted, require
-from apps.core.selectors import get_page_for_read, page_history, visible_pages
+from apps.core.selectors import (
+    get_page_for_read,
+    page_history,
+    revision_tags_prefetch,
+    visible_pages,
+)
 from apps.core.services.moves import move_page
 from apps.core.services.pages import (
     create_page,
@@ -62,9 +67,13 @@ class PageListCreateView(APIView):
             except (TypeError, ValueError) as exc:
                 raise ValidationError({"namespace": "This must be an integer"}) from exc
 
-        # PageSerializer reads protections and category bindings per page; prefetch
-        # once so listing stays O(1) queries instead of 2N + N.
-        queryset = queryset.prefetch_related("protections", "category_bindings")
+        # PageSerializer reads protections, category bindings and the current
+        # revision's tags per page; prefetch once so listing stays O(1) queries.
+        queryset = queryset.prefetch_related(
+            "protections",
+            "category_bindings",
+            revision_tags_prefetch("current_revision__revision_tags"),
+        )
 
         paginator = PageNumberPagination()
         page: list[Page] = list(paginator.paginate_queryset(queryset, request, view=self) or [])
@@ -88,6 +97,7 @@ class PageListCreateView(APIView):
                 role: (slot["content_model"], slot["content"])
                 for role, slot in data.get("additional_slots", {}).items()
             },
+            tags=data.get("tags"),
         ).value
         return Response(PageSerializer(page).data, status=status.HTTP_201_CREATED)
 
@@ -114,6 +124,7 @@ class PageDetailView(APIView):
             author=request.user,
             base_revid=serializer.validated_data["base_revid"],
             reason=serializer.validated_data.get("reason", ""),
+            tags=serializer.validated_data.get("tags"),
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -142,6 +153,7 @@ class PageEditView(APIView):
                 role: (slot["content_model"], slot["content"])
                 for role, slot in data.get("additional_slots", {}).items()
             },
+            tags=data.get("tags"),
         ).value
         return Response(RevisionSerializer(revision).data)
 
@@ -178,6 +190,7 @@ class PageRestoreView(APIView):
             author=request.user,
             base_revid=serializer.validated_data["base_revid"],
             reason=serializer.validated_data.get("reason", ""),
+            tags=serializer.validated_data.get("tags"),
         ).value
         return Response(PageSerializer(page).data)
 
@@ -201,6 +214,7 @@ class PageMoveView(APIView):
             reason=data.get("reason", ""),
             create_redirect=data.get("create_redirect", True),
             conflict_policy=data.get("conflict_policy", "fail"),
+            tags=data.get("tags"),
         ).value
         payload = {
             "page": PageSerializer(result.page).data,
@@ -237,6 +251,7 @@ class PageProtectView(APIView):
             reason=serializer.validated_data.get("reason", ""),
             expires_at=serializer.validated_data.get("expires_at"),
             cascade=serializer.validated_data.get("cascade", False),
+            tags=serializer.validated_data.get("tags"),
         ).value
         return Response(PageSerializer(page).data)
 

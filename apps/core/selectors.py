@@ -8,6 +8,7 @@ from django.db.models import Prefetch, Q, QuerySet
 
 from apps.core.exceptions import PageNotFound
 from apps.core.models.page import Page
+from apps.core.models.tag import RevisionTag
 from apps.core.models.title_binding import TitleBinding
 from apps.core.permissions import can, can_review_suppressed
 
@@ -26,6 +27,17 @@ def active_primary_bindings_prefetch(lookup: str = "title_bindings") -> Prefetch
         queryset=TitleBinding.objects.filter(is_primary=True, released_at__isnull=True),
         to_attr="active_primary_bindings",
     )
+
+
+def revision_tags_prefetch(lookup: str = "revision_tags") -> Prefetch:
+    """Return a one-query Prefetch for revision tags with their registry rows.
+
+    ``prefetch_related("revision_tags__tag")`` costs two queries; selecting the
+    registry row in the same query halves it while keeping ``.all()`` backed by the
+    prefetch cache. ``lookup`` accepts a nested path such as
+    ``"current_revision__revision_tags"``.
+    """
+    return Prefetch(lookup, queryset=RevisionTag.objects.select_related("tag"))
 
 
 def get_page_for_read(page_id: int) -> Page:
@@ -59,9 +71,13 @@ def page_history(page: Page) -> QuerySet[Any]:
     """Return a page's revision history queryset, newest first (brief rows).
 
     Callers paginate as they need; the queryset carries only the relations the
-    brief serializer renders.
+    brief serializer renders, including change tags via one prefetch.
     """
-    return page.revisions.select_related("author").order_by("-page_rev_number")
+    return (
+        page.revisions.select_related("author")
+        .prefetch_related(revision_tags_prefetch())
+        .order_by("-page_rev_number")
+    )
 
 
 def get_active_binding(namespace: int, normalized_title: str) -> TitleBinding | None:

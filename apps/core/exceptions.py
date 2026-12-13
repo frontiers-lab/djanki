@@ -166,3 +166,19 @@ class InvalidMergeProposalState(DomainError):
     code = "invalid_merge_proposal_state"
     http_status = 409
     default_message = "The merge proposal is not in a valid state for this operation"
+
+
+class UnknownTag(DomainError):
+    """A change tag name does not resolve to a registered tag."""
+
+    code = "unknown_tag"
+    http_status = 400
+    default_message = "Unknown change tag"
+
+
+class InactiveTag(DomainError):
+    """A change tag exists but is not active for new applications."""
+
+    code = "inactive_tag"
+    http_status = 400
+    default_message = "Change tag is not active"

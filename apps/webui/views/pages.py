@@ -20,6 +20,7 @@ from apps.core.constants import ContentModel, SlotRole
 from apps.core.exceptions import (
     ContentValidationError,
     EditConflict,
+    InactiveTag,
     InvalidRevisionSlug,
     InvalidTitle,
     PageNotFound,
@@ -27,6 +28,7 @@ from apps.core.exceptions import (
     RedirectLoop,
     RevisionNotFound,
     TitleConflict,
+    UnknownTag,
 )
 from apps.core.namespaces import CATEGORY, FILE, MEDIAWIKI, MODULE, namespace_name
 from apps.core.permissions import can, can_review_suppressed
@@ -36,6 +38,7 @@ from apps.core.services.moves import move_page
 from apps.core.services.pages import create_page, edit_page
 from apps.core.services.parser import render_markdown_text, render_wikitext
 from apps.core.services.revisions import get_revision_state, resolve_revision
+from apps.core.services.tags import parse_tag_names
 from apps.core.services.titles import resolve_title
 from apps.core.titles import normalize_title
 from apps.file.exceptions import FileConflict
@@ -301,6 +304,7 @@ def edit_view(request, title: str) -> HttpResponse:
             main=form.cleaned_data["main"],
             comment=form.cleaned_data["comment"],
             minor=form.cleaned_data["minor"],
+            tags=parse_tag_names(form.cleaned_data.get("tags", "")),
         )
     except EditConflict:
         form.add_error(
@@ -308,7 +312,7 @@ def edit_view(request, title: str) -> HttpResponse:
             "This page changed while you were editing. Copy your text, reload, and compare.",
         )
         return _render_edit_form(request, canonical_title, form, status=409)
-    except (ContentValidationError, InvalidTitle, TitleConflict) as exc:
+    except (ContentValidationError, InvalidTitle, TitleConflict, UnknownTag, InactiveTag) as exc:
         form.add_error(None, getattr(exc, "message", str(exc)))
         return _render_edit_form(request, canonical_title, form, status=400)
     except PermissionDenied:
@@ -1010,8 +1014,9 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
             author=request.user,
             comment=form.cleaned_data["comment"],
             content_model=ContentModel.MARKDOWN,
+            tags=parse_tag_names(form.cleaned_data.get("tags", "")),
         )
-    except (ContentValidationError, InvalidTitle, TitleConflict) as exc:
+    except (ContentValidationError, InvalidTitle, TitleConflict, UnknownTag, InactiveTag) as exc:
         form.add_error(None, exc.message if hasattr(exc, "message") else str(exc))
         return _render_edit_form(
             request,
@@ -1067,8 +1072,16 @@ def upload_view(request) -> HttpResponse:
             author_text=form.cleaned_data["author"],
             source=form.cleaned_data["source"],
             categories=categories,
+            tags=parse_tag_names(form.cleaned_data.get("tags", "")),
         ).value
-    except (FileConflict, ContentValidationError, InvalidTitle, TitleConflict) as exc:
+    except (
+        FileConflict,
+        ContentValidationError,
+        InvalidTitle,
+        TitleConflict,
+        UnknownTag,
+        InactiveTag,
+    ) as exc:
         form.add_error(None, exc.message if hasattr(exc, "message") else str(exc))
         return render(
             request,
