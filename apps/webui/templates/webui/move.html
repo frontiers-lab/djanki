@@ -10,6 +10,8 @@
     <h1 class="doc-title">{% ui "Moving %(title)s" title=title %}</h1>
   </header>
 
+  <p class="muted"><a href="{% url 'wiki-special-log' 'move' %}">{% ui "Move log" %}</a></p>
+
   {% if form.non_field_errors %}
     <div class="notice notice--danger" role="alert">
       <span class="notice__icon" aria-hidden="true">{% icon "x-circle" %}</span>

@@ -27,9 +27,11 @@ supplies a `source(request, params)` returning a `QuerySet` or a sequence and a
 applies the same deleted/suppressed filters as `visible_pages` (callers still filter
 `is_deleted`). The delete/restore log rows require `can_view_deleted`. Migration 0009
 backfills the link projections for existing wikis; `manage.py rebuild_link_bindings`
-remains the repair command. The generic web view
-paginates at 50, requires `core.read`, and honours a listing's `required_action`
-(the block list needs `user.block_user`).
+remains the repair command. A listing may also supply an optional `decorate`
+hook; the renderer calls it once with the page's objects so related values can be
+bulk-resolved without an N+1 query (the dedicated logs use it for page namespaces).
+The generic web view paginates at 50, requires `core.read`, and honours a listing's
+`required_action` (the block list needs `user.block_user`).
 
 The catalogue covers new pages, broken/double redirects, lonely pages, redirects,
 all pages, protected pages/titles, the protection log, short/long pages, most
@@ -43,6 +45,29 @@ talk pages. `/special/page-info/`, `/special/category-tree/`,
 `/special/statistics/`, `/special/version/` and `/special/namespaces/` are bespoke
 views built from the same projections; `/special/random/` redirects to a random
 visible page.
+
+### Dedicated logs
+
+`/special/log/<log_type>/` renders one MediaWiki-style log type from the unified
+`OperationLog`: `delete`, `block`, `rights`, `upload`, `move` and `patrol`. Unknown
+types return 404, and the unified `/special/log/` listing is unchanged. The catalogue
+lives in `services/catalog/logs.py`; `get_log_listing()` selects a declarative
+`Listing` and the shared web renderer supplies filters and 50-row pagination. Each
+page shows timestamp, action, target, performer, reason and type-specific details
+(block expiry/flags, added/removed groups, upload size, old → new title, patrol
+state). Targets link to the page, file, revision or contributions view, and the
+page namespace is resolved through the listing's `decorate` hook in one query.
+
+Filters are `target` (partial title), `performer` and `days` (1–3650, blank means
+all time). `services/operations.py` exposes `LOG_TYPE_EVENTS` / `EVENT_LOG_TYPES`
+and `visible_log_history()`: delete/restore rows require `core.delete_page` or
+`core.suppress_page`; deleted targets require `can_view_deleted`; suppressed pages
+and revisions require `core.suppress_page`; IP-shaped block rows require
+`user.block_user`. The block log page itself requires `user.block_user`, while the
+rights, upload, move and patrol pages require only `core.read`. The unified log's
+event cells link to the matching dedicated page, every log page carries a tab strip,
+and the block, rights, upload and move screens link to their logs. The special index
+gains a Logs section. See ADR 0032.
 
 ### Protection log
 

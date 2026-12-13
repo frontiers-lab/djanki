@@ -29,6 +29,18 @@
   {% endfor %}
 
   <section class="special-section">
+    <h2 class="section__title">{% ui "Logs" %}</h2>
+    <ul class="special-grid">
+      {% for log in logs %}
+        <li class="special-item">
+          <a class="special-item__link" href="{{ log.url }}">{{ log.label }}</a>
+          <span class="special-item__description">{{ log.description }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="special-section">
     <h2 class="section__title">{% ui "Tools" %}</h2>
     <ul class="special-grid">
       <li class="special-item">

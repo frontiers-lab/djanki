@@ -21,7 +21,7 @@ from apps.special.services.cells import (
     url_cell,
 )
 from apps.special.services.listings import Column, Listing, Param
-from apps.special.services.operations import visible_operation_history
+from apps.special.services.operations import EVENT_LOG_TYPES, visible_operation_history
 from apps.user.models import WikiUser
 
 
@@ -160,6 +160,15 @@ GROUPS = Listing(
     row=lambda group: [text_cell(group.name), number_cell(group.permission_count)],
 )
 
+
+def _event_cell(entry):
+    """Return the event cell, linked to its dedicated log page when one exists."""
+    log_type = EVENT_LOG_TYPES.get(entry.event)
+    if log_type:
+        return url_cell(entry.event, reverse("wiki-special-log", kwargs={"log_type": log_type}))
+    return text_cell(entry.event)
+
+
 LOG = Listing(
     slug="log",
     title="Operation log",
@@ -177,7 +186,7 @@ LOG = Listing(
         event=params.get("event") or None,
     ),
     row=lambda entry: [
-        text_cell(entry.event),
+        _event_cell(entry),
         text_cell(entry.target_title or f"{entry.target_type} {entry.target_id or ''}".strip()),
         text_cell(entry.actor_name or "—"),
         datetime_cell(entry.created_at),

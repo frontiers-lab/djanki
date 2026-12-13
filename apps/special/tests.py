@@ -948,3 +948,325 @@ def test_category_page_lists_file_pages(user, settings, tmp_path):
     body = client.get("/wiki/Category:Manuals").content.decode()
 
     assert "Manuals File.txt" in body
+
+
+def test_dedicated_delete_log_visibility_and_unknown_type(user):
+    """Delete rows stay hidden from readers, and unknown log types are 404."""
+    from apps.core.models.page import Page
+
+    page = make_page(title="Dedicated Delete Page", author=user)
+    delete_page(page_id=page.pk, author=user, base_revid=_base(page), reason="cleanup")
+
+    reader = _reader()
+    reader_client = Client()
+    reader_client.force_login(reader)
+    admin_client = Client()
+    admin_client.force_login(user)
+
+    assert reader_client.get("/special/log/delete/").status_code == 200
+    reader_body = reader_client.get("/special/log/delete/").content.decode()
+    assert "Dedicated Delete Page" not in reader_body
+
+    admin_body = admin_client.get("/special/log/delete/").content.decode()
+    assert "Dedicated Delete Page" in admin_body
+    assert "cleanup" in admin_body
+    assert "delete" in admin_body
+
+    assert Page.objects.filter(pk=page.pk, is_deleted=True).exists()
+    assert reader_client.get("/special/log/nonsense/").status_code == 404
+    assert admin_client.get("/special/log/nonsense/").status_code == 404
+
+
+def test_dedicated_move_log_links_filters_and_tabs(user):
+    """Move rows link the page target and honour target/performer/day filters."""
+    from apps.core.services.moves import move_page
+
+    page = make_page(title="Move Origin", author=user)
+    move_page(
+        page_id=page.pk,
+        new_title="Move Destination",
+        author=user,
+        base_revid=_base(page),
+        reason="rename reason",
+        create_redirect=False,
+    )
+    client = Client()
+    client.force_login(user)
+
+    body = client.get("/special/log/move/").content.decode()
+    assert "Move Destination" in body
+    assert "Move Origin → Move Destination" in body
+    assert 'href="/wiki/Move_Destination"' in body
+    assert "rename reason" in body
+    assert 'href="/special/log/delete/"' in body
+    assert 'href="/special/log/"' in body
+
+    def listing_body(**params) -> str:
+        return client.get("/special/log/move/", params).content.decode()
+
+    assert "Move Destination" in listing_body(target="Dest")
+    assert "Move Destination" not in listing_body(target="Other")
+    assert "Move Destination" in listing_body(performer="alice")
+    assert "Move Destination" not in listing_body(performer="nobody")
+    assert "Move Destination" in listing_body(days="1")
+
+    OperationLog.objects.filter(event="page.moved").update(
+        created_at=timezone.now() - timedelta(days=10)
+    )
+    assert "Move Destination" not in listing_body(days="1")
+
+
+def test_dedicated_block_log_requires_block_right(user):
+    """Block history is only shown to callers holding the block right."""
+    blocked = make_user(username="blocked-log-user")
+    block_user(
+        target=blocked,
+        blocked_by=user,
+        reason="spam",
+        expires_at=timezone.now() + timedelta(days=7),
+    )
+
+    reader = _reader()
+    reader_client = Client()
+    reader_client.force_login(reader)
+    assert reader_client.get("/special/log/block/").status_code == 403
+
+    admin_client = Client()
+    admin_client.force_login(user)
+    body = admin_client.get("/special/log/block/").content.decode()
+    assert "blocked-log-user" in body
+    assert "spam" in body
+    assert "expires" in body
+    assert "blocked-log-user" not in (
+        admin_client.get("/special/log/block/", {"performer": "nobody"}).content.decode()
+    )
+
+
+def test_dedicated_rights_log_lists_changes(user):
+    """Rights rows show the target, group delta and reason."""
+    from apps.user.services.rights import change_user_groups
+
+    target = make_user(username="rights-target")
+    target.groups.add(Group.objects.get(name="user"))
+    change_user_groups(target=target, actor=user, add={"sysop"}, reason="promotion")
+
+    reader = _reader()
+    reader_client = Client()
+    reader_client.force_login(reader)
+    reader_body = reader_client.get("/special/log/rights/").content.decode()
+    assert "rights-target" in reader_body
+    assert "+ sysop" in reader_body
+
+    admin_client = Client()
+    admin_client.force_login(user)
+    body = admin_client.get("/special/log/rights/").content.decode()
+    assert "rights-target" in body
+    assert "+ sysop" in body
+    assert "promotion" in body
+    assert 'href="/contributions/rights-target"' in body
+
+
+def test_dedicated_upload_log_lists_size_and_link(user, settings, tmp_path):
+    """Upload rows link the file target and show its size."""
+    settings.MEDIA_ROOT = str(tmp_path)
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.file.services.files import upload_file
+
+    upload_file(
+        uploaded_file=SimpleUploadedFile("Log Upload.txt", b"abc"),
+        author=user,
+        comment="uploaded",
+    )
+    client = Client()
+    client.force_login(user)
+
+    body = client.get("/special/log/upload/").content.decode()
+
+    assert "Log Upload.txt" in body
+    assert "3 bytes" in body
+    assert "uploaded" in body
+    assert 'href="/wiki/File:Log_Upload.txt"' in body
+
+
+def test_dedicated_patrol_log_hides_suppressed_revisions(user):
+    """Suppressed revision patrol rows stay hidden from callers without review rights."""
+    from apps.core.services.pages import suppress_revision
+    from apps.core.services.patrol import patrol_revision
+
+    reader = _reader()
+    page = make_page(title="Patrol Log Page", author=user)
+    revision = make_revision(page, main="second version", author=reader)
+    patrol_revision(revision_id=revision.pk, actor=user)
+
+    reader_client = Client()
+    reader_client.force_login(reader)
+    admin_client = Client()
+    admin_client.force_login(user)
+
+    assert "Patrol Log Page" in admin_client.get("/special/log/patrol/").content.decode()
+    assert "Patrol Log Page" in reader_client.get("/special/log/patrol/").content.decode()
+
+    suppress_revision(revision_id=revision.pk, author=user)
+
+    assert "Patrol Log Page" not in reader_client.get("/special/log/patrol/").content.decode()
+    assert "Patrol Log Page" in admin_client.get("/special/log/patrol/").content.decode()
+
+
+def test_dedicated_log_paginates_fifty_per_page(user):
+    """Dedicated logs paginate at fifty rows."""
+    for index in range(55):
+        OperationLog.objects.create(
+            event="page.patrolled",
+            target_type="revision",
+            target_id=None,
+            actor=user,
+            actor_name=user.username,
+            target_title=f"Patrol Page {index}",
+            details={"revision_id": index + 1, "patrolled": True},
+        )
+    client = Client()
+    client.force_login(user)
+
+    first = client.get("/special/log/patrol/").content.decode()
+    second = client.get("/special/log/patrol/", {"page": 2}).content.decode()
+
+    assert first.count("Patrol Page ") == 50
+    assert second.count("Patrol Page ") == 5
+
+
+def test_dedicated_log_query_count_is_constant(user):
+    """Bulk page decoration keeps dedicated log queries flat as rows grow."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from apps.core.services.moves import move_page
+
+    def add_move(index: int) -> None:
+        page = make_page(title=f"Perf Move Origin {index}", author=user)
+        move_page(
+            page_id=page.pk,
+            new_title=f"Perf Move Target {index}",
+            author=user,
+            base_revid=_base(page),
+            reason="perf",
+        )
+
+    for index in range(2):
+        add_move(index)
+    client = Client()
+    client.force_login(user)
+    client.get("/special/log/move/")
+
+    with CaptureQueriesContext(connection) as first:
+        assert client.get("/special/log/move/").status_code == 200
+    for index in range(2, 5):
+        add_move(index)
+    with CaptureQueriesContext(connection) as second:
+        assert client.get("/special/log/move/").status_code == 200
+
+    assert len(second) == len(first)
+
+
+def test_unified_log_links_events_to_dedicated_logs(user):
+    """The unified log's event cells point at the matching dedicated log."""
+    page = make_page(title="Linked Delete Page", author=user)
+    delete_page(page_id=page.pk, author=user, base_revid=_base(page))
+    client = Client()
+    client.force_login(user)
+
+    body = client.get("/special/log/").content.decode()
+
+    assert 'href="/special/log/delete/">page.deleted</a>' in body
+
+
+def test_special_index_lists_dedicated_logs(user):
+    """The special index exposes the unified and dedicated log pages."""
+    client = Client()
+    client.force_login(user)
+
+    body = client.get("/special/").content.decode()
+
+    assert "Deletion log" in body
+    assert 'href="/special/log/move/"' in body
+
+
+def test_dedicated_logs_render_only_their_events(user, settings, tmp_path):
+    """Each dedicated log page contains its own events and no other type's rows."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.core.services.moves import move_page
+    from apps.core.services.patrol import patrol_revision
+    from apps.file.services.files import upload_file
+    from apps.user.services.rights import change_user_groups
+
+    settings.MEDIA_ROOT = str(tmp_path)
+    reader = _reader()
+    deleted = make_page(title="Event Delete Page", author=user)
+    delete_page(page_id=deleted.pk, author=user, base_revid=_base(deleted))
+    moved = make_page(title="Event Move Origin", author=user)
+    move_page(
+        page_id=moved.pk,
+        new_title="Event Move Target",
+        author=user,
+        base_revid=_base(moved),
+        create_redirect=False,
+    )
+    patrol_page = make_page(title="Event Patrol Page", author=user)
+    patrol_revision(
+        revision_id=make_revision(patrol_page, main="patrol me", author=reader).pk,
+        actor=user,
+    )
+    upload_file(
+        uploaded_file=SimpleUploadedFile("Event Upload.txt", b"x"),
+        author=user,
+    )
+    blocked = make_user(username="event-block-user")
+    block_user(target=blocked, blocked_by=user)
+    rights_target = make_user(username="event-rights-user")
+    rights_target.groups.add(Group.objects.get(name="user"))
+    change_user_groups(target=rights_target, actor=user, add={"sysop"})
+
+    client = Client()
+    client.force_login(user)
+
+    markers = {
+        "delete": "Event Delete Page",
+        "move": "Event Move Target",
+        "patrol": "Event Patrol Page",
+        "upload": "Event Upload.txt",
+        "block": "event-block-user",
+        "rights": "event-rights-user",
+    }
+    bodies = {
+        log_type: client.get(f"/special/log/{log_type}/").content.decode() for log_type in markers
+    }
+    for log_type, marker in markers.items():
+        assert marker in bodies[log_type]
+        for other_type, other_marker in markers.items():
+            if other_type != log_type:
+                assert other_marker not in bodies[log_type]
+
+
+def test_dedicated_logs_anonymous_visibility(user):
+    """Anonymous readers see public logs and cannot open the block log."""
+    from apps.core.services.moves import move_page
+
+    page = make_page(title="Anon Move Origin", author=user)
+    move_page(
+        page_id=page.pk,
+        new_title="Anon Move Target",
+        author=user,
+        base_revid=_base(page),
+        create_redirect=False,
+    )
+    deleted = make_page(title="Anon Delete Page", author=user)
+    delete_page(page_id=deleted.pk, author=user, base_revid=_base(deleted))
+
+    client = Client()
+
+    assert client.get("/special/log/move/").status_code == 200
+    assert "Anon Move Target" in client.get("/special/log/move/").content.decode()
+    assert client.get("/special/log/delete/").status_code == 200
+    assert "Anon Delete Page" not in client.get("/special/log/delete/").content.decode()
+    assert client.get("/special/log/block/").status_code == 403

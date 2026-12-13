@@ -12,6 +12,8 @@
     </p>
   </header>
 
+  <p class="muted"><a href="{% url 'wiki-special-log' 'upload' %}">{% ui "Upload log" %}</a></p>
+
   {% if form.non_field_errors %}
     <div class="notice notice--danger" role="alert">
       <span class="notice__icon" aria-hidden="true">{% icon "x-circle" %}</span>

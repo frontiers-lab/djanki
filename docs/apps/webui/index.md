@@ -47,6 +47,7 @@ broader navigation and non-numeric image sizing remain.
 | `/special/group-rights/` | `special_users.group_rights_view` | Group × permission matrix |
 | `/special/block/` / `/special/unblock/` | `special_users.block_view` / `unblock_view` | Place or lift a block |
 | `/special/bot-passwords/` | `users.bot_passwords_view` | Owner-scoped bot-password list/create/revoke; the generated secret is shown once with `no-store`; `/wiki/Special:BotPasswords` redirects here |
+| `/special/log/{type}/` | `special.special_log_view` | One dedicated MediaWiki log (`delete`, `block`, `rights`, `upload`, `move`, `patrol`); unknown types 404 |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
 | `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, license/description metadata, rendered body, categories and download link; a file with no page keeps the facts view |
 | `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks |
@@ -78,6 +79,11 @@ suppressed pages follow the same read-permission rules as the REST API.
 - History and search paginate at 50 rows; recent changes and the watchlist use the
   signed-in reader's preference limit (bounded to 1–500) and fall back to 50 for
   anonymous readers.
+- The special operation log is available at `/special/log/`; dedicated
+  `/special/log/{type}/` pages filter the same `OperationLog` history with
+  `target`, `performer` and `days`, 50 rows per page, a shared tab strip and
+  event-cell links from the unified log. Visibility follows the shared
+  `visible_log_history()` rules; the block log requires `user.block_user`.
 - Recent changes understands `days`, `limit`, `namespace`, `user`, `hideminor`,
   `hidebots`, `hideanons`, `hideliu`, `hidemyself`, `hidepatrolled` and `since=last`.
   Rows carry diff/history links, byte deltas, new/minor/bot/patrolled flags,

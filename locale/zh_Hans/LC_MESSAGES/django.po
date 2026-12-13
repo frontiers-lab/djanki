@@ -3220,3 +3220,135 @@ msgstr "你不能创建机器人密码。"
 #: apps/webui/views/users.py
 msgid "Unknown action."
 msgstr "未知操作。"
+
+#: apps/special/services/catalog/logs.py
+msgid "Deletion log"
+msgstr "删除日志"
+
+#: apps/special/services/catalog/logs.py
+msgid "Page deletions and restorations, newest first."
+msgstr "页面删除与恢复，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "Block log"
+msgstr "封禁日志"
+
+#: apps/special/services/catalog/logs.py
+msgid "Blocks and unblocks, newest first."
+msgstr "封禁与解除封禁，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "User rights log"
+msgstr "用户权限日志"
+
+#: apps/special/services/catalog/logs.py
+msgid "Group membership changes, newest first."
+msgstr "用户组变更，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "Upload log"
+msgstr "上传日志"
+
+#: apps/special/services/catalog/logs.py
+msgid "Uploaded files, newest first."
+msgstr "已上传文件，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "Move log"
+msgstr "移动日志"
+
+#: apps/special/services/catalog/logs.py
+msgid "Page and file renames, newest first."
+msgstr "页面与文件重命名，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "Patrol log"
+msgstr "巡查日志"
+
+#: apps/special/services/catalog/logs.py
+msgid "Revision patrol changes, newest first."
+msgstr "版本巡查变更，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "All logs"
+msgstr "所有日志"
+
+#: apps/special/services/catalog/logs.py
+msgid "Every recorded operation, newest first."
+msgstr "所有已记录操作，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "Timestamp"
+msgstr "时间戳"
+
+#: apps/special/services/catalog/logs.py
+msgid "No log entries match these filters."
+msgstr "没有符合这些筛选条件的日志条目。"
+
+#: apps/special/services/catalog/logs.py
+msgid "delete"
+msgstr "删除"
+
+#: apps/special/services/catalog/logs.py
+msgid "restore"
+msgstr "恢复"
+
+#: apps/special/services/catalog/logs.py
+msgid "block"
+msgstr "封禁"
+
+#: apps/special/services/catalog/logs.py
+msgid "unblock"
+msgstr "解除封禁"
+
+#: apps/special/services/catalog/logs.py
+msgid "rights"
+msgstr "权限"
+
+#: apps/special/services/catalog/logs.py
+msgid "upload"
+msgstr "上传"
+
+#: apps/special/services/catalog/logs.py
+msgid "move"
+msgstr "移动"
+
+#: apps/special/services/catalog/logs.py
+msgid "patrol"
+msgstr "巡查"
+
+#: apps/special/services/catalog/logs.py
+msgid "unpatrol"
+msgstr "取消巡查"
+
+#: apps/special/services/catalog/logs.py
+msgid "revision"
+msgstr "版本"
+
+#: apps/special/services/catalog/logs.py
+msgid "expires"
+msgstr "到期"
+
+#: apps/special/services/catalog/logs.py
+msgid "autoblock"
+msgstr "自动封禁"
+
+#: apps/special/services/catalog/logs.py
+msgid "soft"
+msgstr "软封禁"
+
+#: apps/special/services/catalog/logs.py
+msgid "no-create"
+msgstr "禁止创建账户"
+
+#: apps/special/services/catalog/logs.py
+msgid "blocks lifted"
+msgstr "个封禁已解除"
+
+#: apps/special/services/catalog/logs.py
+msgid "bytes"
+msgstr "字节"
+
+#: apps/webui/templates/webui/special/index.html
+msgid "Logs"
+msgstr "日志"
