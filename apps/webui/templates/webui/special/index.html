@@ -92,6 +92,10 @@
           <a class="special-item__link" href="{% url 'wiki-special-user-rights' %}">{% ui "User rights" %}</a>
           <span class="special-item__description">{% ui "Add or remove groups for an account." %}</span>
         </li>
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-rename-user' %}">{% ui "Rename user" %}</a>
+          <span class="special-item__description">{% ui "Rename an account and move its user pages." %}</span>
+        </li>
       {% endif %}
       {% if perms.user.block_user %}
         <li class="special-item">

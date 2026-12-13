@@ -1,0 +1,100 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Rename user" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "Rename user" %}</h1>
+    <p class="doc-subtitle">{% ui "Rename an account and optionally move its user pages." %}</p>
+  </header>
+
+  {% if result %}
+    <div class="notice notice--success" role="status">
+      <span class="notice__icon" aria-hidden="true">{% icon "check-circle" %}</span>
+      <span class="notice__text">
+        {% blocktranslate with old=result.old_username new=result.new_username %}Renamed {{ old }} to {{ new }}.{% endblocktranslate %}
+      </span>
+    </div>
+    {% if result.moved_pages %}
+      <section class="card">
+        <div class="card__header"><h2 class="card__title">{% ui "Moved pages" %}</h2></div>
+        <div class="card__body">
+          <ul>
+            {% for title in result.moved_pages %}<li>{{ title }}</li>{% endfor %}
+          </ul>
+        </div>
+      </section>
+    {% endif %}
+    {% if result.skipped_pages %}
+      <section class="card">
+        <div class="card__header"><h2 class="card__title">{% ui "Pages left in place" %}</h2></div>
+        <div class="card__body">
+          <p class="muted">{% ui "These pages were missing, already occupied, deleted or not movable by you." %}</p>
+          <ul>
+            {% for title in result.skipped_pages %}<li>{{ title }}</li>{% endfor %}
+          </ul>
+        </div>
+      </section>
+    {% endif %}
+  {% endif %}
+
+  {% if form.non_field_errors or form.user.errors %}
+    <div class="notice notice--danger" role="alert">
+      <span class="notice__icon" aria-hidden="true">{% icon "x-circle" %}</span>
+      <span class="notice__text">
+        {{ form.non_field_errors }}
+        {{ form.user.errors }}
+      </span>
+    </div>
+  {% endif %}
+
+  {% if target %}
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">{{ target.username }}</h2>
+        <a class="button button--small" href="{% url 'wiki-contributions' username=target.username %}">{% ui "Contributions" %}</a>
+      </div>
+      <div class="card__body">
+        <p class="muted">{% ui "This is the account that will be renamed." %}</p>
+      </div>
+    </section>
+  {% elif username %}
+    <div class="notice notice--attention" role="status">
+      <span class="notice__icon" aria-hidden="true">{% icon "alert" %}</span>
+      <span class="notice__text">{% ui "No account by that name." %}</span>
+    </div>
+  {% endif %}
+
+  <form class="form card form-card" method="post">
+    {% csrf_token %}
+    <div class="form-grid">
+      <div class="field">
+        {{ form.user.label_tag }}
+        {{ form.user }}
+        {{ form.user.errors }}
+      </div>
+      <div class="field">
+        {{ form.new_username.label_tag }}
+        {{ form.new_username }}
+        {{ form.new_username.errors }}
+      </div>
+    </div>
+    <div class="field">
+      {{ form.reason.label_tag }}
+      {{ form.reason }}
+      {{ form.reason.errors }}
+    </div>
+    <div class="field">
+      <label class="choice">
+        {{ form.move_pages }}
+        <span class="choice__title">{{ form.move_pages.label }}</span>
+        <span class="choice__description">{{ form.move_pages.help_text }}</span>
+      </label>
+      {{ form.move_pages.errors }}
+    </div>
+    <div class="form-actions">
+      <button class="button button--primary" type="submit">{% ui "Rename user" %}</button>
+    </div>
+  </form>
+{% endblock %}

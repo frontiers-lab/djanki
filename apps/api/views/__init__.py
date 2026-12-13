@@ -53,6 +53,7 @@ from .users import (
     PlaceBlockView,
     UserBlockView,
     UserBlocksView,
+    UserRenameView,
     UserUnblockView,
 )
 
@@ -110,6 +111,7 @@ __all__ = [
     "UserBlocksView",
     "UserContributionsView",
     "UserDetailView",
+    "UserRenameView",
     "UserRightsView",
     "UserUnblockView",
 ]

@@ -236,6 +236,12 @@ BUILTIN_SPECS: tuple[HookSpec, ...] = (
         parameters=_OPERATION_PARAMETERS,
     ),
     HookSpec(
+        name="user.renamed",
+        kind=HookKind.ACTION,
+        description="A user account was renamed.",
+        parameters=_OPERATION_PARAMETERS,
+    ),
+    HookSpec(
         name="file.uploaded",
         kind=HookKind.ACTION,
         description="A file revision was uploaded.",

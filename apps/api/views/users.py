@@ -11,6 +11,7 @@ from apps.api.serializers.users import (
     BlockUserSerializer,
     LiftBlockSerializer,
     PlaceBlockSerializer,
+    RenameUserSerializer,
     UnblockUserSerializer,
 )
 from apps.core.permissions import require
@@ -23,6 +24,7 @@ from apps.user.services.blocks import (
     unblock_ip,
     unblock_user,
 )
+from apps.user.services.rename import rename_user
 
 User = get_user_model()
 
@@ -78,6 +80,36 @@ class UserUnblockView(APIView):
             reason=serializer.validated_data.get("reason", ""),
         )
         return Response({"unblocked": count})
+
+
+class UserRenameView(APIView):
+    """Rename one account and optionally move its user pages (ADR 0042)."""
+
+    serializer_class = RenameUserSerializer
+
+    def post(self, request, user_id: int):
+        """Apply the rename after the shared permission check."""
+        require(request.user, "change_user_rights")
+        target = get_user_or_404(user_id)
+        serializer = RenameUserSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        result = rename_user(
+            user=target,
+            new_username=data["username"],
+            performer=request.user,
+            reason=data["reason"],
+            move_pages=data["move_pages"],
+        )
+        return Response(
+            {
+                "id": result.user.pk,
+                "old_username": result.old_username,
+                "new_username": result.new_username,
+                "moved_pages": result.moved_pages,
+                "skipped_pages": result.skipped_pages,
+            }
+        )
 
 
 class UserBlocksView(APIView):
