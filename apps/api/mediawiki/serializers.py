@@ -149,6 +149,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
     )
     inprop = serializers.CharField(required=False, allow_blank=True, default="")
     clshow = serializers.CharField(required=False, allow_blank=True, default="")
+    piprop = serializers.CharField(required=False, allow_blank=True, default="")
     meta = serializers.CharField(required=False, allow_blank=True, default="")
     list = serializers.CharField(required=False, default="")
     aplimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
@@ -197,12 +198,14 @@ class MediaWikiActionSerializer(serializers.Serializer):
             "images",
             "imageinfo",
             "fileusage",
+            "pageimages",
         }
     )
     SUPPORTED_RVPROPS = frozenset(
         {"ids", "timestamp", "user", "comment", "size", "flags", "content", "tags"}
     )
     SUPPORTED_INPROPS = frozenset({"url", "protection"})
+    SUPPORTED_PIPROPS = frozenset({"name", "original", "thumbnail"})
     SUPPORTED_METAS = frozenset({"siteinfo", "userinfo"})
     SUPPORTED_LISTS = frozenset(
         {
@@ -327,6 +330,12 @@ class MediaWikiActionSerializer(serializers.Serializer):
             unknown_inprops = inprops - self.SUPPORTED_INPROPS
             if unknown_inprops:
                 raise serializers.ValidationError({"inprop": sorted(unknown_inprops)})
+            # MediaWiki defaults ``piprop`` to ``thumbnail|original``. Djanki has
+            # no server-side scaling, so thumbnail URLs point at the original.
+            piprops = self._csv_set(attrs["piprop"]) or {"thumbnail", "original"}
+            unknown_piprops = piprops - self.SUPPORTED_PIPROPS
+            if unknown_piprops:
+                raise serializers.ValidationError({"piprop": sorted(unknown_piprops)})
             metas = self._csv_set(attrs["meta"])
             unknown_metas = metas - self.SUPPORTED_METAS
             if unknown_metas:
@@ -334,6 +343,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
             attrs["prop_set"] = props
             attrs["rvprop_set"] = rvprops
             attrs["inprop_set"] = inprops
+            attrs["piprop_set"] = piprops
             attrs["meta_set"] = metas
             attrs["list_set"] = list_modules
             attrs["srnamespace_set"] = self._parse_search_namespaces(attrs["srnamespace"])

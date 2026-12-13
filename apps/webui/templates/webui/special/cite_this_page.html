@@ -1,0 +1,43 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Cite this page" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "Cite this page" %}</h1>
+    <p class="doc-subtitle">{% ui "Citation snippets for one page and revision." %}</p>
+  </header>
+
+  <form class="filter" method="get">
+    <div class="field">
+      <label class="field__label" for="cite-page-title">{% ui "Page title" %}</label>
+      <input class="input" id="cite-page-title" name="title" value="{{ title }}">
+    </div>
+    <button class="button button--primary" type="submit">{% icon "search" %}{% ui "Show" %}</button>
+  </form>
+
+  {% if error %}
+    <div class="empty">
+      <span class="empty__title">{{ error }}</span>
+    </div>
+  {% elif page %}
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">{{ page_title }}</h2>
+        <a class="button button--small" href="{{ permalink }}">{% ui "Permalink" %}</a>
+      </div>
+      <div class="card__body">
+        <dl class="facts">
+          <dt>{% ui "Revision" %}</dt><dd>{{ revision_id }}</dd>
+          <dt>{% ui "Site" %}</dt><dd>{{ site_name }}</dd>
+          <dt>{% ui "Retrieved" %}</dt><dd>{{ retrieved }}</dd>
+        </dl>
+        {% for snippet in snippets %}
+          <h3 class="section__title">{{ snippet.label }}</h3>
+          <pre><code>{{ snippet.text }}</code></pre>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.core.models.page import Page
 from apps.core.models.protection import PageProtection
+from apps.file.services.page_images import representative_image
 
 from .revisions import RevisionBriefSerializer
 
@@ -40,6 +41,7 @@ class PageSerializer(serializers.ModelSerializer):
     protection = serializers.SerializerMethodField()
     protections = serializers.SerializerMethodField()
     categories = serializers.SerializerMethodField()
+    page_image = serializers.SerializerMethodField()
 
     class Meta:
         model = Page
@@ -53,6 +55,7 @@ class PageSerializer(serializers.ModelSerializer):
             "protection",
             "protections",
             "categories",
+            "page_image",
             "is_deleted",
             "is_suppressed",
             "current_revision",
@@ -88,6 +91,29 @@ class PageSerializer(serializers.ModelSerializer):
             for binding in obj.category_bindings.all()
             if binding.is_active and not binding.is_tracking
         ]
+
+    def get_page_image(self, obj) -> dict | None:
+        """Return the page's representative image, or ``None``.
+
+        The field is computed only when the view opts in with
+        ``include_page_image`` in the serializer context. List responses skip it
+        so the page list keeps its constant query budget; detail responses set the
+        flag and pay for one parse plus a constant number of lookups.
+        """
+        if not self.context.get("include_page_image"):
+            return None
+        request = self.context.get("request")
+        if request is None:
+            return None
+        image = representative_image(obj, request.user)
+        if image is None:
+            return None
+        payload: dict[str, object] = {"title": image.title, "url": image.url}
+        if image.width is not None:
+            payload["width"] = image.width
+        if image.height is not None:
+            payload["height"] = image.height
+        return payload
 
 
 class AdditionalSlotSerializer(serializers.Serializer):

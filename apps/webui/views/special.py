@@ -16,22 +16,28 @@ from django.http import (
 )
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.translation import gettext
 
 from apps.interface.services.messages import ui
 from apps.core.constants import SlotRole
 from apps.core.exceptions import (
     ContentValidationError,
+    InvalidRevisionSlug,
     InvalidTitle,
     PageNotFound,
     PermissionDenied,
     RedirectLoop,
+    RevisionNotFound,
 )
 from apps.core.models.link_binding import LinkBinding
-from apps.core.namespaces import namespaces_info
-from apps.core.permissions import can
+from apps.core.models.page import Page
+from apps.core.models.site import SiteConfig
+from apps.core.namespaces import namespace_name, namespaces_info
+from apps.core.permissions import can, can_review_suppressed
 from apps.core.selectors import visible_pages
 from apps.core.services.nuke import nuke_delete, nuke_preview
-from apps.core.services.revisions import get_revision_state
+from apps.core.services.revisions import get_revision_state, resolve_revision
 from apps.core.services.titles import resolve_title
 from apps.file.models.usage import FileUsageBinding
 from apps.property.models.category import CategoryBinding
@@ -214,6 +220,108 @@ def special_page_info_view(request) -> HttpResponse:
             }
         )
     return render(request, "webui/special/page_info.html", context)
+
+
+def special_cite_this_page_view(request) -> HttpResponse:
+    """Render citation snippets for one page (MediaWiki ``Special:CiteThisPage``).
+
+    ``page`` or ``title`` selects the page and the optional ``id`` is an oldid
+    (a global revid or a ``p{page_id}-r{number}`` slug) used for the permalink and
+    the cited revision. Read permission is required; a missing, deleted,
+    suppressed or hidden page renders the form with a clear 404 message instead
+    of leaking its content. Every snippet is plain text escaped by the template.
+    """
+    if not can(request.user, "read"):
+        return HttpResponseForbidden(ui("You may not read this wiki."))
+
+    requested = (request.GET.get("page") or request.GET.get("title") or "").strip()
+    oldid = (request.GET.get("id") or "").strip()
+    site_name = SiteConfig.get_solo().site_name
+    context: dict[str, object] = {
+        "title": requested,
+        "page": None,
+        "snippets": [],
+        "site_name": site_name,
+    }
+
+    page = None
+    revision = None
+    if oldid:
+        try:
+            revision = resolve_revision(oldid)
+        except (InvalidRevisionSlug, RevisionNotFound):
+            revision = None
+        if revision is not None:
+            page = revision.page
+    elif requested:
+        try:
+            page = resolve_title(requested).page
+        except (InvalidTitle, PageNotFound, RedirectLoop):
+            page = None
+
+    if page is None:
+        context["error"] = gettext("No page has that title.")
+        return render(request, "webui/special/cite_this_page.html", context, status=404)
+
+    if page.is_deleted or not can(request.user, "read", page):
+        context["error"] = gettext("No page has that title.")
+        return render(request, "webui/special/cite_this_page.html", context, status=404)
+
+    if revision is None:
+        revision = page.current_revision
+    if (
+        revision is None
+        or revision.page_id != page.pk
+        or revision.deleted
+        or (revision.suppressed and not can_review_suppressed(request.user))
+    ):
+        context["error"] = gettext("No revision is available for this page.")
+        return render(request, "webui/special/cite_this_page.html", context, status=404)
+
+    display_title = _cite_display_title(page)
+    retrieved = timezone.localdate().isoformat()
+    permalink = request.build_absolute_uri(reverse("wiki-revision", kwargs={"lookup": revision.pk}))
+    context.update(
+        {
+            "page": page,
+            "page_title": display_title,
+            "revision_id": revision.pk,
+            "permalink": permalink,
+            "retrieved": retrieved,
+            "snippets": [
+                {
+                    "label": gettext("Plain text"),
+                    "text": (
+                        f"{display_title}. {site_name}. Retrieved {retrieved}, from {permalink}"
+                    ),
+                },
+                {
+                    "label": gettext("Wiki markup"),
+                    "text": (
+                        f"''[[{display_title}]]''. Retrieved {retrieved}, "
+                        f"from {site_name}. {permalink}"
+                    ),
+                },
+                {
+                    "label": gettext("Permalink"),
+                    "text": (
+                        f"{display_title} (revision {revision.pk}). {site_name}. "
+                        f"Retrieved {retrieved}, from {permalink}"
+                    ),
+                },
+            ],
+        }
+    )
+    return render(request, "webui/special/cite_this_page.html", context)
+
+
+def _cite_display_title(page: Page) -> str:
+    """Return ``page``'s namespace-prefixed primary title for citations."""
+    title = page.primary_title
+    if not title:
+        return f"Page {page.pk}"
+    prefix = namespace_name(page.namespace)
+    return f"{prefix}:{title}" if prefix else title
 
 
 def special_category_tree_view(request) -> HttpResponse:
