@@ -37,6 +37,7 @@
       <a class="settings-nav__link" {% if section == 'watchlist' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=watchlist">{% icon "eye" %}{% ui "Watchlist" %}</a>
       <a class="settings-nav__link" {% if section == 'email' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=email">{% icon "message" %}{% ui "Email" %}</a>
       <a class="settings-nav__link" {% if section == 'password' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=password">{% icon "shield" %}{% ui "Password" %}</a>
+      <a class="settings-nav__link" {% if section == 'security' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=security">{% icon "shield" %}Security</a>
       <a class="settings-nav__link" {% if section == 'sessions' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=sessions">{% icon "monitor" %}{% ui "Sessions" %}</a>
       <a class="settings-nav__link" {% if section == 'tokens' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=tokens">{% icon "shield" %}{% ui "Tokens" %}</a>
     </nav>
@@ -146,6 +147,8 @@
           </div>
           <div class="card__footer form-actions"><button class="button button--primary" type="submit">{% ui "Save email options" %}</button></div>
         </form>
+      {% elif section == 'security' %}
+        {% include "webui/_preferences_security.html" %}
       {% elif section == 'sessions' %}
         {% include "webui/_preferences_sessions.html" %}
       {% elif section == 'tokens' %}

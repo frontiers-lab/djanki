@@ -13,43 +13,65 @@
       <span>Djanki</span>
     </a>
     <h1 class="auth-card__title">{% ui "Sign in" %}</h1>
-    <p class="auth-card__lede">{% ui "Sign in to edit pages, follow changes and keep your preferences." %}</p>
+    {% if totp_required %}
+      <p class="auth-card__lede">Enter the six-digit code from your authenticator app. You can use one of your recovery codes instead if you no longer have the app.</p>
+    {% else %}
+      <p class="auth-card__lede">{% ui "Sign in to edit pages, follow changes and keep your preferences." %}</p>
+    {% endif %}
 
-    {% if form.non_field_errors %}
+    {% if form.non_field_errors or login_error %}
       <div class="notice notice--danger" role="alert">
         <span class="notice__icon" aria-hidden="true">{% icon "x-circle" %}</span>
         <span class="notice__text">
           <span class="notice__title">{% ui "Could not sign you in" %}</span>
+          {{ login_error }}
           {{ form.non_field_errors }}
         </span>
       </div>
     {% endif %}
 
-    <form class="form" method="post">
-      {% csrf_token %}
-      <input type="hidden" name="next" value="{{ next }}">
-      <div class="field">
-        {{ form.username.label_tag }}
-        {{ form.username }}
-        {{ form.username.errors }}
-      </div>
-      <div class="field">
-        {{ form.password.label_tag }}
-        {{ form.password }}
-        {{ form.password.errors }}
-      </div>
-      <div class="field field--checkbox">
-        {{ form.remember }}
-        {{ form.remember.label_tag }}
-        <p class="field__hint">{% ui "Stay signed in for 30 days on this device. Leave it unchecked to sign out when you close the browser." %}</p>
-      </div>
-      <div class="form-actions">
-        <button class="button button--primary" type="submit">{% ui "Sign in" %}</button>
-        <a class="button button--link" href="{% url 'wiki-register' %}">{% ui "Create an account" %}</a>
-      </div>
-    </form>
+    {% if totp_required %}
+      <form class="form" method="post">
+        {% csrf_token %}
+        <input type="hidden" name="step" value="totp">
+        <div class="field">
+          {{ form.code.label_tag }}
+          {{ form.code }}
+          {{ form.code.errors }}
+          <p class="field__hint">Authenticator code or recovery code. Codes are single-use.</p>
+        </div>
+        <div class="form-actions">
+          <button class="button button--primary" type="submit">Verify and sign in</button>
+        </div>
+      </form>
+      <p class="auth-card__alt"><a href="{% url 'wiki-login' %}?restart=1">Use a different account</a></p>
+    {% else %}
+      <form class="form" method="post">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="field">
+          {{ form.username.label_tag }}
+          {{ form.username }}
+          {{ form.username.errors }}
+        </div>
+        <div class="field">
+          {{ form.password.label_tag }}
+          {{ form.password }}
+          {{ form.password.errors }}
+        </div>
+        <div class="field field--checkbox">
+          {{ form.remember }}
+          {{ form.remember.label_tag }}
+          <p class="field__hint">{% ui "Stay signed in for 30 days on this device. Leave it unchecked to sign out when you close the browser." %}</p>
+        </div>
+        <div class="form-actions">
+          <button class="button button--primary" type="submit">{% ui "Sign in" %}</button>
+          <a class="button button--link" href="{% url 'wiki-register' %}">{% ui "Create an account" %}</a>
+        </div>
+      </form>
 
-    <p class="auth-card__alt"><a href="{% url 'wiki-password-reset' %}">{% ui "Forgot your password?" %}</a></p>
+      <p class="auth-card__alt"><a href="{% url 'wiki-password-reset' %}">{% ui "Forgot your password?" %}</a></p>
+    {% endif %}
     <p class="auth-card__foot">{% ui "Djanki — a free wiki engine under GPL-3.0." %}</p>
   </div>
 </div>

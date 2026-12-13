@@ -12,7 +12,8 @@
 - `is_deleted`, `last_used_ip`
 - `is_currently_blocked` property
 - `BotCredential` records, hashed passwords, expiry/revocation state and last use
-- `UserPreferences` (one-to-one), `GroupGrant` and `ProtectionExpiryNotice` records
+- `UserPreferences` (one-to-one), `UserTOTP` (one-to-one optional second factor),
+  `GroupGrant` and `ProtectionExpiryNotice` records
 
 Block state is not stored on the user. It lives in the append-only `Block` model and
 is derived through `Block.active_for(user)`.
@@ -165,7 +166,7 @@ deduplication.
 
 | Route | Behaviour |
 | --- | --- |
-| `GET/POST /preferences/` | Sections: profile, recent-changes, watchlist, email, password |
+| `GET/POST /preferences/` | Sections: profile, recent-changes, watchlist, email, password, security, sessions, tokens |
 | `GET/POST /password-reset/` | Request a reset link; always reports success |
 | `GET/POST /password-reset/<uidb64>/<token>/` | Set a new password |
 | `GET /confirm-email/<token>` | Confirm a pending address |
@@ -489,7 +490,7 @@ The service never starts a session. The browser views in
 
 | Route | Behaviour |
 | --- | --- |
-| `GET/POST /login/` | Renders `LoginForm`, authenticates, and redirects to a safe `next` (off-host targets are ignored) or `/`. |
+| `GET/POST /login/` | Renders `LoginForm`, authenticates, and redirects to a safe `next` (off-host targets are ignored) or `/`. An account with a confirmed TOTP factor gets a second code form before any session is created. |
 | `POST /logout/` | Ends the session; GET returns 405 so a link cannot sign a reader out. |
 | `GET/POST /register/` | Renders `RegisterForm`, calls `register_user`, then signs the new account in. A closed site renders the page with an explanation and creates nothing. |
 
@@ -524,6 +525,62 @@ next request, so deploying does not sign anyone out.
 and last-active times, "This device" chip), offers per-device revoke and "sign out all
 other sessions" (optionally revoking API tokens and bot passwords), and shows the last
 20 private auth events.
+
+## Two-factor authentication (TOTP)
+
+`user.UserTOTP` is the OATHAuth-equivalent second factor (ADR 0064). One row per
+account stores a base32 secret, `confirmed_at`, keyed recovery-code digests,
+`last_used_step` and timestamps. A row is created unconfirmed by enrollment and
+deleted when the factor is disabled. An unconfirmed row never gates sign-in.
+
+`apps.user.services.totp` is pure standard library and implements RFC 6238:
+
+| Function | Behaviour |
+| --- | --- |
+| `generate_secret` | 20 random bytes as unpadded base32 |
+| `hotp` / `totp_code` | RFC 4226/6238 HMAC-SHA1, configurable digits |
+| `verify_code` | Six digits, 30-second steps, ±1 step, constant-time; returns the matched step |
+| `provisioning_uri` / `enrollment_uri` | `otpauth://totp/...` URI labelled with username and `SiteConfig.site_name` |
+| `generate_recovery_codes` / `hash_recovery_code` | Ten `XXXXX-XXXXX` codes; HMAC-SHA256 digests keyed by `SECRET_KEY` |
+| `start_enrollment` | Create or reuse the pending row; refuse a confirmed factor |
+| `confirm_enrollment` | Verify one code, store recovery hashes, return plaintext codes once |
+| `verify_totp_for_user` | Accept a code once; conditional `last_used_step` update rejects replay |
+| `verify_recovery_code` | Consume one matching code; each code works once |
+| `verify_second_factor` | TOTP first, then recovery code |
+| `disable_totp` | Password + TOTP/recovery code; deletes the row |
+| `regenerate_recovery_codes` | Password + current TOTP code; replaces every digest |
+| `recovery_codes_remaining` / `has_confirmed_totp` | Read helpers |
+
+`login_view` asks for the password, then stores a five-minute pending record in the
+session when `has_confirmed_totp(user)` is true. The pending record contains the
+user id, `remember` tier, safe `next`, backend name, issue time, attempt count and a
+keyed password-hash fingerprint — never the password, secret or code. It is
+discarded after five minutes, five wrong codes, a password change, account
+deactivation/deletion or removal of the factor. Each wrong code writes
+`auth.login_failed` with `details.stage = "totp"`, so the existing identifier
+failure limit also throttles code guesses. `login()` and `begin_session()` run only
+after a code is accepted, so no `UserSession` row exists before the second factor.
+
+Recovery codes are normalized for case, spaces and hyphens, compared with
+`secrets.compare_digest` and removed one at a time. Disabling accepts a recovery
+code; regenerating does not, because the recovery codes are what is being replaced.
+The preferences security section shows the pending secret and provisioning URI,
+then the plaintext recovery codes exactly once at confirmation or regeneration.
+Those direct responses carry `Cache-Control: no-store`; no secret or code is placed
+in a redirect, flash message, session or `AuthEvent`.
+
+**At-rest tradeoff.** The TOTP secret is stored as plaintext base32 because the
+server must recompute codes; hashing would make the factor unusable. Database files,
+replicas and backups must therefore be protected like the password hash column.
+Recovery codes are HMAC digests keyed by `SECRET_KEY`, so a database leak alone does
+not expose usable codes; rotating `SECRET_KEY` invalidates outstanding recovery
+codes while TOTP keeps working. A future KMS/Fernet layer is the intended upgrade.
+
+**Operator recovery.** If an owner loses both the authenticator and every recovery
+code, they cannot sign in. An operator with database access removes the account's
+row (`UserTOTP.objects.filter(user=...).delete()`) and records the reason out of
+band. A password reset does **not** clear the factor. Enrolling does not revoke
+existing sessions; owners should "sign out all other sessions" after enabling it.
 
 ## API tokens and bot passwords
 

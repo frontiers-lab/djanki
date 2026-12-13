@@ -39,6 +39,11 @@ from apps.user.exceptions import (
     EmailUnavailable,
     InvalidEmailToken,
     InvalidPreferences,
+    InvalidTOTPCode,
+    InvalidTOTPPassword,
+    TOTPAlreadyEnabled,
+    TOTPNotEnabled,
+    TOTPNotStarted,
 )
 from apps.user.middleware import client_ip
 from apps.user.models import (
@@ -47,6 +52,7 @@ from apps.user.models import (
     BotCredential,
     UserPreferences,
     UserSession,
+    UserTOTP,
     WikiUser,
 )
 from apps.user.services.email import (
@@ -61,6 +67,13 @@ from apps.user.services.preferences import (
     update_preferences,
 )
 from apps.user.services.rights import user_rights_state
+from apps.user.services.totp import (
+    confirm_enrollment,
+    disable_totp,
+    enrollment_uri,
+    regenerate_recovery_codes,
+    start_enrollment,
+)
 from apps.user.services.sessions import (
     list_active_sessions,
     on_password_changed,
@@ -101,6 +114,9 @@ from apps.webui.forms import (
     PreferencesRecentChangesForm,
     PreferencesWatchlistForm,
     SetPasswordForm,
+    TOTPCodeForm,
+    TOTPDisableForm,
+    TOTPRegenerateForm,
 )
 
 PREFERENCES_SECTIONS = (
@@ -109,6 +125,7 @@ PREFERENCES_SECTIONS = (
     "watchlist",
     "email",
     "password",
+    "security",
     "sessions",
     "tokens",
 )
@@ -247,15 +264,42 @@ def _tokens_context(user: WikiUser) -> dict[str, object]:
     }
 
 
+def _security_context(user: WikiUser) -> dict[str, object]:
+    """Build the two-factor status, enrollment material and action forms."""
+    totp = UserTOTP.objects.filter(user=user).first()
+    confirmed = bool(totp is not None and totp.confirmed_at is not None)
+    pending = bool(totp is not None and totp.confirmed_at is None)
+    pending_secret = totp.secret if totp is not None and pending else ""
+    return {
+        "totp": totp,
+        "totp_enabled": confirmed,
+        "totp_enrollment_pending": pending,
+        "totp_secret": pending_secret,
+        "totp_provisioning_uri": (enrollment_uri(user, pending_secret) if pending_secret else ""),
+        "totp_recovery_codes_remaining": (
+            len(totp.recovery_code_hashes or []) if confirmed and totp is not None else 0
+        ),
+        "totp_recovery_codes": None,
+        "totp_code_form": TOTPCodeForm(),
+        "totp_disable_form": TOTPDisableForm(),
+        "totp_regenerate_form": TOTPRegenerateForm(),
+    }
+
+
 def _render_preferences(request: HttpRequest, context: dict) -> HttpResponse:
     """Render the preferences page, forbidding caching when a secret is shown.
 
-    API-token and bot-password secrets are displayed exactly once on the direct
-    POST response, so that response must never be stored by a shared cache or the
-    browser's back/forward cache.
+    API-token, bot-password, TOTP-secret and recovery-code values are displayed
+    on a direct POST response, so that response must never be stored by a shared
+    cache or the browser's back/forward cache.
     """
     response = render(request, "webui/preferences.html", context)
-    if context.get("issued_token") or context.get("issued_bot_secret"):
+    if (
+        context.get("issued_token")
+        or context.get("issued_bot_secret")
+        or context.get("totp_secret")
+        or context.get("totp_recovery_codes")
+    ):
         response["Cache-Control"] = "no-store"
     return response
 
@@ -304,9 +348,13 @@ def preferences_view(request: HttpRequest) -> HttpResponse:
         context.update(_sessions_context(request, user))
     if section == "tokens":
         context.update(_tokens_context(user))
+    if section == "security":
+        context.update(_security_context(user))
 
     if request.method == "POST" and section == "tokens":
         return _handle_tokens_post(request, user, context)
+    if request.method == "POST" and section == "security":
+        return _handle_security_post(request, user, context)
 
     if request.method == "POST":
         form = _handle_preferences_post(request, section, user, preferences)
@@ -398,6 +446,93 @@ def _handle_tokens_post(request: HttpRequest, user: WikiUser, context: dict) -> 
         return redirect(f"{reverse('wiki-preferences')}?section=tokens")
 
     return redirect(f"{reverse('wiki-preferences')}?section=tokens")
+
+
+def _handle_security_post(request: HttpRequest, user: WikiUser, context: dict) -> HttpResponse:
+    """Handle one two-factor action, rendering secrets only on the direct response.
+
+    ``start`` shows the secret and provisioning URI, ``confirm`` shows the new
+    recovery codes once, and ``disable``/``regenerate`` re-check the current
+    password. Every response that carries a secret is rendered with
+    ``Cache-Control: no-store`` by :func:`_render_preferences`.
+    """
+    action = request.POST.get("action")
+
+    if action == "start":
+        try:
+            start_enrollment(user)
+        except TOTPAlreadyEnabled:
+            messages.error(request, "Two-factor authentication is already enabled.")
+            return redirect(f"{reverse('wiki-preferences')}?section=security")
+        context.update(_security_context(user))
+        messages.success(
+            request,
+            "Add the secret to your authenticator app, then enter a code to finish.",
+        )
+        return _render_preferences(request, context)
+
+    if action == "confirm":
+        code_form = TOTPCodeForm(request.POST)
+        if code_form.is_valid():
+            try:
+                codes = confirm_enrollment(user, code_form.cleaned_data["code"])
+            except (TOTPNotStarted, TOTPAlreadyEnabled, InvalidTOTPCode) as exc:
+                code_form.add_error(None, exc.message)
+            else:
+                context.update(_security_context(user))
+                context["totp_recovery_codes"] = codes
+                messages.success(
+                    request,
+                    "Two-factor authentication is enabled. Store the recovery codes now.",
+                )
+                return _render_preferences(request, context)
+        context["totp_code_form"] = code_form
+        return _render_preferences(request, context)
+
+    if action == "disable":
+        disable_form = TOTPDisableForm(request.POST)
+        if disable_form.is_valid():
+            try:
+                disable_totp(
+                    user,
+                    password=disable_form.cleaned_data["password"],
+                    code=disable_form.cleaned_data["code"],
+                )
+            except InvalidTOTPPassword as exc:
+                disable_form.add_error("password", exc.message)
+            except (InvalidTOTPCode, TOTPNotEnabled) as exc:
+                disable_form.add_error("code", exc.message)
+            else:
+                messages.success(request, "Two-factor authentication was disabled.")
+                return redirect(f"{reverse('wiki-preferences')}?section=security")
+        context["totp_disable_form"] = disable_form
+        return _render_preferences(request, context)
+
+    if action == "regenerate":
+        regenerate_form = TOTPRegenerateForm(request.POST)
+        if regenerate_form.is_valid():
+            try:
+                codes = regenerate_recovery_codes(
+                    user,
+                    password=regenerate_form.cleaned_data["password"],
+                    code=regenerate_form.cleaned_data["code"],
+                )
+            except InvalidTOTPPassword as exc:
+                regenerate_form.add_error("password", exc.message)
+            except (InvalidTOTPCode, TOTPNotEnabled) as exc:
+                regenerate_form.add_error("code", exc.message)
+            else:
+                context.update(_security_context(user))
+                context["totp_recovery_codes"] = codes
+                messages.success(
+                    request,
+                    "New recovery codes were generated. The previous codes no longer work.",
+                )
+                return _render_preferences(request, context)
+        context["totp_regenerate_form"] = regenerate_form
+        return _render_preferences(request, context)
+
+    return redirect(f"{reverse('wiki-preferences')}?section=security")
 
 
 def bot_passwords_view(request: HttpRequest) -> HttpResponse:
