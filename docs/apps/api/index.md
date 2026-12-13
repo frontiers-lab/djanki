@@ -49,7 +49,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | GET/POST | `/api/v1/tags/` | List the change-tag registry (`name`/`active` filters) or define/update a tag |
 | PATCH | `/api/v1/tags/{name}/` | Activate or deactivate a tag (`active`) |
 | GET | `/api/v1/tags/{name}/revisions/` | Paginated revision applications for auditors |
-| GET | `/api/v1/pages/{id}/` | Page metadata |
+| GET | `/api/v1/pages/{id}/` | Page metadata, including `page_image` |
 | DELETE | `/api/v1/pages/{id}/` | Soft-delete |
 | POST | `/api/v1/pages/{id}/edit` | Create a revision |
 | GET | `/api/v1/pages/{id}/revisions/` | Paginated history |
@@ -496,7 +496,7 @@ caller's id/name/groups, held MediaWiki rights, edit count, registration timesta
 email and preference options, or the anonymous marker. Unknown metas are a
 `badvalue` error.
 
-`action=query` supports `prop=info|revisions|categories|links|images|imageinfo|fileusage`.
+`action=query` supports `prop=info|revisions|categories|links|images|imageinfo|fileusage|pageimages`.
 `inprop=url|protection` adds `fullurl` and a MediaWiki-style
 `editurl` (`/wiki/{title}?action=edit`), plus active protection rows to `prop=info`; unknown inprops are a `badvalue` error. `categories` reads
 the properties slot and emits registered category-namespace titles with their effective
@@ -515,6 +515,22 @@ hidden without the delete/suppress review rights, and `content` is returned unde
 the classic `"*"` key. With `formatversion=2` the content is returned under
 `content` with a sibling `contentmodel` key instead. Unknown props or rvprops are a
 `badvalue` error instead of being ignored.
+
+REST page detail adds `page_image`: `{"title", "url"}` for the page's
+representative image, or `null`. The image is the first `File:`/`Image:` link in
+the current main slot that resolves to a live file, in document order; aliases and
+redirects resolve to the primary file, and missing or deleted files are skipped.
+The list endpoint keeps the field `null` so its query budget stays constant; only
+the detail view computes it. `width`/`height` are omitted because file records
+store no pixel dimensions.
+
+`prop=pageimages` returns `pageimage` (the file title, such as `File:Photo.png`)
+and the optional `piprop` keys `name`, `original` and `thumbnail` (default
+`thumbnail|original`). `original`/`thumbnail` contain an absolute `source` URL
+pointing at `/api/v1/files/{id}/inline/`. Djanki has no server-side scaling, so a
+`thumbnail` is the original bytes and URL; the response carries no `width` or
+`height`. A page without a representative image omits `pageimage`. Unknown
+`piprop` values are a `400`.
 
 ## Tests
 

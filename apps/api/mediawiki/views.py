@@ -46,6 +46,7 @@ from apps.core.services.patrol import patrol_revision
 from apps.core.services.protection import protect_page
 from apps.core.services.rollback import rollback_page
 from apps.file.services.files import upload_file
+from apps.file.services.page_images import representative_image
 from apps.property.constants import is_system_hidden_category
 from apps.core.services.revisions import get_revision_state
 from apps.core.services.tags import (
@@ -309,6 +310,8 @@ class MediaWikiActionView(APIView):
             page_payload["links"] = self._link_rows(main_content.text)
         if "images" in props:
             page_payload["images"] = self._image_rows(main_content.text)
+        if "pageimages" in props:
+            page_payload.update(self._page_image_payload(request, page, values))
         if "info" in props:
             inprops = values.get("inprop_set", set())
             if "url" in inprops:
@@ -588,6 +591,27 @@ class MediaWikiActionView(APIView):
             seen.add(title)
             rows.append({"ns": file_namespace, "title": title})
         return rows
+
+    def _page_image_payload(self, request, page, values: dict) -> dict:
+        """Return ``prop=pageimages`` fields for ``page`` in the MediaWiki shape.
+
+        ``pageimage`` is always the representative file title. ``original`` and
+        ``thumbnail`` are added only when requested through ``piprop`` (the
+        default is ``thumbnail|original``). Djanki has no server-side scaling, so
+        both URLs point at the original inline media endpoint and carry no
+        ``width``/``height`` because file records store no pixel dimensions.
+        """
+        image = representative_image(page, request.user)
+        if image is None:
+            return {}
+        payload: dict = {"pageimage": image.title}
+        source = request.build_absolute_uri(image.url)
+        piprops = values.get("piprop_set", set())
+        if "original" in piprops:
+            payload["original"] = {"source": source}
+        if "thumbnail" in piprops:
+            payload["thumbnail"] = {"source": source}
+        return payload
 
     def _show_hidden_categories(self, request, values: dict) -> bool:
         """Return whether tracking categories should appear in ``prop=categories``.

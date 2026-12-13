@@ -48,6 +48,10 @@
         <span class="special-item__description">{% ui "Facts about one page: size, categories, templates, links." %}</span>
       </li>
       <li class="special-item">
+        <a class="special-item__link" href="{% url 'wiki-special-cite-this-page' %}">{% ui "Cite this page" %}</a>
+        <span class="special-item__description">{% ui "Citation snippets, wiki markup and a revision permalink for one page." %}</span>
+      </li>
+      <li class="special-item">
         <a class="special-item__link" href="{% url 'wiki-special-category-tree' %}">{% ui "Category tree" %}</a>
         <span class="special-item__description">{% ui "Categories nested by their own membership." %}</span>
       </li>

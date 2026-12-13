@@ -80,6 +80,7 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/special/bot-passwords/` | `users.bot_passwords_view` | Owner-scoped bot-password list/create/revoke; the generated secret is shown once with `no-store`; `/wiki/Special:BotPasswords` redirects here |
 | `/special/log/{type}/` | `special.special_log_view` | One dedicated MediaWiki log (`delete`, `block`, `rights`, `upload`, `move`, `patrol`); unknown types 404 |
 | `/special/nuke/` | `special.special_nuke_view` | Preview and mass-delete pages by case-insensitive title prefix; `core.delete_page` required (ADR 0043) |
+| `/special/cite-this-page/` | `special.special_cite_this_page_view` | Citation snippets (plain text, wiki markup, permalink) for a page or oldid; read right required (ADR 0053) |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
 | `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, license/description metadata, rendered body, categories and download link; a file with no page keeps the facts view |
 | `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks and change-tag chips |
@@ -221,6 +222,14 @@ in one transaction. See [ADR 0046](../../arch/decisions/0046-watchlist-raw-edit-
   deletable match (`scope=all`) and renders a per-page success/failure table.
   The service re-checks the permission, protection, suppression and `base_revid`
   for every page; see [ADR 0043](../../arch/decisions/0043-nuke-mass-deletion.md).
+- `Special:CiteThisPage` at `/special/cite-this-page/` renders copyable citation
+  snippets for one page: plain text, wiki markup (`[[Title]]`) and a revision
+  permalink containing the page title, revision id, site name (from
+  `SiteConfig.site_name`) and the retrieval date. `page`/`title` selects the page
+  and the optional `id` is an oldid (revid or `p{page_id}-r{number}` slug).
+  Missing, deleted, suppressed or unreadable pages render the form with a 404
+  message, and the template escapes every value. The special index links it from
+  the Tools section; see [ADR 0053](../../arch/decisions/0053-pageimages-and-citethispage.md).
 - `Special:Tags` lists the tag registry with name, display name, description,
   active state, usage count, definer and definition time, filtered by `q` and
   `active`. The listing is readable with `core.read`. For callers holding

@@ -138,10 +138,14 @@ class PageDetailView(APIView):
 
     @extend_schema(operation_id="api_pages_retrieve", responses=PageSerializer)
     def get(self, request, page_id: int):
-        """Return page metadata."""
+        """Return page metadata, including its representative image."""
         page = get_page_for_read(page_id)
         self.check_object_permissions(request, page)
-        return Response(PageSerializer(page).data)
+        serializer = PageSerializer(
+            page,
+            context={"request": request, "include_page_image": True},
+        )
+        return Response(serializer.data)
 
     def delete(self, request, page_id: int):
         """Soft-delete a page."""

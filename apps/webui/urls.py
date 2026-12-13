@@ -44,6 +44,7 @@ from apps.webui.views.paragraphs import (
 from apps.webui.views.special import (
     special_action_view,
     special_category_tree_view,
+    special_cite_this_page_view,
     special_index_view,
     special_listing_view,
     special_log_view,
@@ -138,6 +139,11 @@ urlpatterns = [
     path("special/log/<slug:log_type>/", special_log_view, name="wiki-special-log"),
     path("special/random/", special_random_view, name="wiki-special-random"),
     path("special/page-info/", special_page_info_view, name="wiki-special-page-info"),
+    path(
+        "special/cite-this-page/",
+        special_cite_this_page_view,
+        name="wiki-special-cite-this-page",
+    ),
     path(
         "special/category-tree/",
         special_category_tree_view,

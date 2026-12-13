@@ -53,6 +53,26 @@ the page-title handler with `apps.core.projections`; page delete releases active
 uses and restore re-synchronizes them. Use `rebuild_file_usage [--check]` to
 reconcile or report drift, including after bulk renames.
 
+## Representative page image (PageImages)
+
+`file.services.page_images.representative_image(page, user)` derives a page's
+representative image without a model, migration or projection. It parses the
+current main slot through the parser boundary (Markdown facts for Markdown pages,
+wikitext facts otherwise), walks the file links in document order, and returns the
+first name that `resolve_file_names()` resolves to a live `File`. Missing and
+deleted files are skipped; external or non-File embedded links never enter the
+`images` facts. The helper returns an inline URL
+(`/api/v1/files/{id}/inline/`) plus the `File:` title, and returns `None` for a
+caller without read access so suppressed or deleted pages do not leak file
+metadata. The lookup costs one parse and the bounded set of queries inside
+`resolve_file_names()`, independent of the number of links.
+
+File records store no pixel dimensions, so `PageImage.width`/`height` are always
+`None`; the REST `page_image` object omits them and MediaWiki `prop=pageimages`
+emits `source` without `width`/`height`. There is no server-side scaling, so a
+`thumbnail` is the original URL and bytes. See
+[ADR 0053](../../arch/decisions/0053-pageimages-and-citethispage.md).
+
 `Meta.permissions` still declares `upload_file` and `move_file`; Django provides the
 built-in `delete_file` and `view_file` permissions. `move_file` is deprecated:
 renames require the page-move/edit permissions.
