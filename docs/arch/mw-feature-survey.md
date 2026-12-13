@@ -65,6 +65,21 @@ priority order:
    override syntax, RTL and alternate skins; TemplateData is not yet read by the
    template-insertion tool.
 
+**2026-12-14 update.** The second parity program (ADRs 0055–0076) additionally
+implemented: the `Djanki:` interface namespace (aliases `MediaWiki:`), nowiki/pre
+and heading ids/TOC, red links, table attributes, image options and galleries,
+ReplaceText, MergeHistory/ComparePages/ExpandTemplates/Purge/ApiHelp and the
+listing reports, Action API selectors/generators/tokens/continuation/XML and the
+compare/expand/purge/emailuser actions, a persistent job queue, per-action rate
+limits, AbuseFilter, CheckUser, TOTP 2FA, Echo notifications and Thanks,
+recent-changes date/subpage/category filters plus Atom feeds and saved filter
+bookmarks, watchlist feeds and since-last-visit, media metadata/thumbnails and
+audio/video playback, watcher counts and per-row history sizes, richer
+contribution filters, friendlier permission errors and subsequent-IP autoblocks,
+RTL layout, TemplateData-aware insertion, CodeEditor content models, Gadgets and
+an editable sidebar. Where a detailed row below is older than this note, the ADR
+and app documentation are authoritative.
+
 ## 1. Reading, editing and content
 
 | Area | MediaWiki behaviour | Djanki status |
