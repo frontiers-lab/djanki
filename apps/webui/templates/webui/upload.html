@@ -1,14 +1,18 @@
 {% extends base_template|default:"webui/base.html" %}
 {% load i18n interface_tags webui_tags %}
 
-{% block title %}{% ui "Upload a file" %} — Djanki{% endblock %}
+{% block title %}{% if version_upload %}{% ui "Upload a new version" %}{% else %}{% ui "Upload a file" %}{% endif %} — Djanki{% endblock %}
 
 {% block content %}
 <div class="page-column">
   <header class="doc-head">
-    <h1 class="doc-title">{% ui "Upload a file" %}</h1>
+    <h1 class="doc-title">{% if version_upload %}{% ui "Upload a new version" %}{% else %}{% ui "Upload a file" %}{% endif %}</h1>
     <p class="doc-subtitle">
-      {% ui "Files up to %(limit)s are accepted." limit=max_bytes|filesizeformat %}
+      {% if version_upload %}
+        {% ui "Replacing the current version of %(title)s." title=existing_file.title %}
+      {% else %}
+        {% ui "Files up to %(limit)s are accepted." limit=max_bytes|filesizeformat %}
+      {% endif %}
     </p>
   </header>
 
@@ -20,12 +24,18 @@
       <span class="notice__text">
         <span class="notice__title">{% ui "The file was not uploaded" %}</span>
         {{ form.non_field_errors }}
+        {% if posted_file_name %}
+          <span class="notice__text">
+            {% ui "Submitted file: %(name)s (%(size)s). Choose the file again after reloading." name=posted_file_name size=posted_file_size|filesizeformat %}
+          </span>
+        {% endif %}
       </span>
     </div>
   {% endif %}
 
   <form class="form" method="post" enctype="multipart/form-data">
     {% csrf_token %}
+    {{ form.base_revision }}
 
     <section class="card">
       <div class="card__header"><h2 class="card__title">{% ui "Choose a file" %}</h2></div>
@@ -115,7 +125,7 @@
           {% if form.tags.help_text %}<p class="field__hint">{{ form.tags.help_text }}</p>{% endif %}
         </div>
         <div class="form-actions">
-          <button class="button button--primary" type="submit">{% icon "upload" %}{% ui "Upload file" %}</button>
+          <button class="button button--primary" type="submit">{% icon "upload" %}{% if version_upload %}{% ui "Upload new version" %}{% else %}{% ui "Upload file" %}{% endif %}</button>
           <a class="button button--quiet" href="{% url 'wiki-home' %}">{% ui "Cancel" %}</a>
         </div>
       </div>

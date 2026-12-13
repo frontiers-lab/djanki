@@ -629,3 +629,223 @@ def test_move_file_conflict_raises(user):
 
     with pytest.raises(FileConflict):
         move_file(file_id=first.pk, new_title="Move Conflict B.txt", author=user)
+
+
+def test_delete_file_soft_deletes_file_and_description_page(user, tmp_path):
+    """Deleting a file keeps its stored bytes and history but hides both records."""
+    from apps.file.services.description import description_page
+    from apps.file.services.files import delete_file
+    from apps.special.models import OperationLog
+
+    with override_settings(MEDIA_ROOT=tmp_path):
+        record = upload_file(
+            uploaded_file=SimpleUploadedFile("Delete Me.txt", b"retained"),
+            author=user,
+            description="Keep the bytes",
+        ).value
+        page = description_page(record.title)
+        assert page is not None
+        assert page.current_revision_id is not None
+        base_revid = page.current_revision_id
+        storage_key = record.storage_key
+        revision_ids = set(record.revisions.values_list("pk", flat=True))
+
+        delete_file(
+            file_id=record.pk,
+            performer=user,
+            reason="cleanup",
+            base_revid=base_revid,
+        )
+
+        record.refresh_from_db()
+        page.refresh_from_db()
+        assert record.is_deleted is True
+        assert page.is_deleted is True
+        assert set(record.revisions.values_list("pk", flat=True)) == revision_ids
+        assert default_storage.exists(storage_key)
+        assert OperationLog.objects.filter(
+            event="file.deleted", target_type="file", target_id=record.pk
+        ).exists()
+
+
+def test_restore_file_restores_description_page_and_revisions(user, tmp_path):
+    """Restoring a file re-binds its title and keeps every upload version."""
+    from apps.core.services.titles import resolve_title
+    from apps.file.services.description import description_page
+    from apps.file.services.files import delete_file, restore_file
+    from apps.special.models import OperationLog
+
+    with override_settings(MEDIA_ROOT=tmp_path):
+        record = upload_file(
+            uploaded_file=SimpleUploadedFile("Restore Me.txt", b"v1"),
+            author=user,
+            description="Restored",
+        ).value
+        page = description_page(record.title)
+        assert page is not None
+        assert page.current_revision_id is not None
+        base_revid = page.current_revision_id
+        record = upload_file(
+            uploaded_file=SimpleUploadedFile("Restore Me.txt", b"v2"),
+            author=user,
+            title=record.title,
+            base_revision=record.current_revision_id,
+            comment="second",
+        ).value
+        revision_count = record.revisions.count()
+
+        delete_file(file_id=record.pk, performer=user, base_revid=base_revid)
+        restored = restore_file(
+            file_id=record.pk,
+            performer=user,
+            reason="back",
+            base_revid=base_revid,
+        ).value
+
+        record.refresh_from_db()
+        page.refresh_from_db()
+        assert restored.pk == record.pk
+        assert record.is_deleted is False
+        assert page.is_deleted is False
+        assert record.revisions.count() == revision_count
+        resolved = resolve_title(f"File:{record.title}")
+        assert resolved.page.pk == page.pk
+        assert OperationLog.objects.filter(
+            event="file.restored", target_type="file", target_id=record.pk
+        ).exists()
+
+
+def test_delete_file_without_description_page_needs_no_base_revision(user):
+    """A legacy file with no page is deletable and restorable from the file row."""
+    from apps.file.services.files import delete_file, restore_file
+
+    record = _make_file("Bare Delete.txt")
+
+    delete_file(file_id=record.pk, performer=user, reason="cleanup")
+    record.refresh_from_db()
+    assert record.is_deleted is True
+
+    restored = restore_file(file_id=record.pk, performer=user, reason="back").value
+    record.refresh_from_db()
+    assert restored.pk == record.pk
+    assert record.is_deleted is False
+
+
+def test_delete_file_with_stale_base_revision_changes_nothing(user, tmp_path):
+    """A stale description-page base id rejects the deletion."""
+    from apps.file.services.description import description_page
+    from apps.file.services.files import delete_file
+
+    with override_settings(MEDIA_ROOT=tmp_path):
+        record = upload_file(
+            uploaded_file=SimpleUploadedFile("Stale Delete.txt", b"x"),
+            author=user,
+            description="protected",
+        ).value
+        page = description_page(record.title)
+        assert page is not None
+        assert page.current_revision_id is not None
+
+        with pytest.raises(FileConflict):
+            delete_file(
+                file_id=record.pk,
+                performer=user,
+                base_revid=page.current_revision_id + 1000,
+            )
+
+        record.refresh_from_db()
+        page.refresh_from_db()
+        assert record.is_deleted is False
+        assert page.is_deleted is False
+
+
+def test_delete_file_requires_delete_permission(plain_user):
+    """An account without ``core.delete_page`` cannot delete a file."""
+    from apps.core.exceptions import PermissionDenied
+    from apps.file.services.files import delete_file
+
+    record = _make_file("Denied Delete.txt")
+
+    with pytest.raises(PermissionDenied):
+        delete_file(file_id=record.pk, performer=plain_user)
+
+
+def test_deleted_file_stops_resolving_until_restored(user, tmp_path):
+    """File links resolve while live, stop after delete and resume after restore."""
+    from apps.core.services.pages import create_page
+    from apps.file.models import FileUsageBinding
+    from apps.file.services.description import description_page
+    from apps.file.services.files import delete_file, image_url_map, restore_file
+
+    with override_settings(MEDIA_ROOT=tmp_path):
+        record = upload_file(
+            uploaded_file=SimpleUploadedFile("Resolve.png", b"png"),
+            author=user,
+        ).value
+        page = description_page(record.title)
+        assert page is not None
+        assert page.current_revision_id is not None
+        base_revid = page.current_revision_id
+        host = create_page(
+            title="File Resolve Host",
+            main_content="[[File:Resolve.png]]",
+            author=user,
+        ).value
+        assert image_url_map("[[File:Resolve.png]]")
+
+        delete_file(file_id=record.pk, performer=user, base_revid=base_revid)
+        assert image_url_map("[[File:Resolve.png]]") == {}
+        assert FileUsageBinding.objects.filter(page=host, released_at__isnull=True).exists()
+
+        restore_file(file_id=record.pk, performer=user, base_revid=base_revid)
+        assert image_url_map("[[File:Resolve.png]]")
+
+
+def test_file_revision_download_is_hidden_when_file_is_deleted(user, tmp_path):
+    """Only callers who may review deleted content can download a deleted version."""
+    from django.contrib.auth.models import Group
+
+    from apps.file.exceptions import FileNotFound
+    from apps.file.services.description import description_page
+    from apps.file.services.files import (
+        delete_file,
+        file_revision_for_read,
+        file_revision_history,
+    )
+    from tests.factories import make_user
+
+    reader = make_user(username="history-reader")
+    reader.groups.add(Group.objects.get(name="user"))
+
+    with override_settings(MEDIA_ROOT=tmp_path):
+        record = upload_file(
+            uploaded_file=SimpleUploadedFile("Hidden.txt", b"secret"),
+            author=user,
+            description="hidden",
+        ).value
+        revision = file_revision_history(record).first()
+        assert revision is not None
+        page = description_page(record.title)
+        assert page is not None
+        assert page.current_revision_id is not None
+        delete_file(
+            file_id=record.pk,
+            performer=user,
+            base_revid=page.current_revision_id,
+        )
+
+        with pytest.raises(FileNotFound):
+            file_revision_for_read(
+                file_id=record.pk,
+                revision_id=revision.pk,
+                user=reader,
+            )
+
+        assert (
+            file_revision_for_read(
+                file_id=record.pk,
+                revision_id=revision.pk,
+                user=user,
+            ).pk
+            == revision.pk
+        )

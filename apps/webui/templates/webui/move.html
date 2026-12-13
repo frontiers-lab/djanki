@@ -37,14 +37,18 @@
       <p class="field__hint">{% ui "Shown in the move log and in recent changes." %}</p>
     </div>
     <div class="field field--checkbox">
-      <label>
-        {{ form.create_redirect }}
-        {% ui "Leave a redirect at the old title" %}
-      </label>
-      {{ form.create_redirect.errors }}
+      {% if is_file %}
+        <p class="field__hint">{% ui "The file and its description page move together; the old title keeps a redirect." %}</p>
+      {% else %}
+        <label>
+          {{ form.create_redirect }}
+          {% ui "Leave a redirect at the old title" %}
+        </label>
+        {{ form.create_redirect.errors }}
+      {% endif %}
     </div>
     <div class="form-actions">
-      <button class="button button--primary" type="submit">{% icon "arrow-right" %}{% ui "Move page" %}</button>
+      <button class="button button--primary" type="submit">{% icon "arrow-right" %}{% if is_file %}{% ui "Move file" %}{% else %}{% ui "Move page" %}{% endif %}</button>
       <a class="button button--quiet" href="{% url 'wiki-page' title=title %}">{% ui "Cancel" %}</a>
     </div>
   </form>

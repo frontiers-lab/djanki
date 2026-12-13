@@ -78,6 +78,8 @@ LOG_TYPES: dict[str, LogType] = {
 ACTION_LABELS: dict[str, str] = {
     "page.deleted": "delete",
     "page.restored": "restore",
+    "file.deleted": "delete",
+    "file.restored": "restore",
     "user.blocked": "block",
     "user.unblocked": "unblock",
     "user.rights_changed": "rights",
@@ -214,7 +216,7 @@ def details_text(entry: Any) -> str:
     """
     details = entry.details or {}
     event = entry.event
-    if event in {"page.deleted", "page.restored"}:
+    if event in {"page.deleted", "page.restored", "file.deleted", "file.restored"}:
         revision_id = details.get("revision_id")
         return f"{gettext('revision')} {revision_id}" if revision_id else "—"
     if event == "user.blocked":

@@ -347,11 +347,21 @@ class ProtectPageForm(forms.Form):
 
 
 class UploadFileForm(forms.Form):
-    """Upload one file and optionally choose its File-namespace title."""
+    """Upload one file and optionally choose its File-namespace title.
+
+    ``base_revision`` is the displayed file revision for a new-version upload. It
+    stays empty for a brand-new file; when it is stale the service rejects the
+    upload with a conflict instead of replacing a version the editor never saw.
+    """
 
     file = forms.FileField(
         label=_("File"),
         widget=forms.ClearableFileInput(attrs={"class": "input"}),
+    )
+    base_revision = forms.IntegerField(
+        required=False,
+        min_value=0,
+        widget=forms.HiddenInput,
     )
     title = forms.CharField(
         label=_("File name"),

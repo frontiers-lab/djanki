@@ -84,7 +84,7 @@ NAMESPACE_IDS_BY_NAME = {
 }
 
 LOG_TYPE_EVENTS = {
-    "delete": {"page.deleted", "page.restored"},
+    "delete": {"page.deleted", "page.restored", "file.deleted", "file.restored"},
     "move": {"page.moved", "file.moved"},
     "protect": {"page.protected"},
     "create": {"page.created"},
@@ -96,6 +96,8 @@ LOG_TYPE_EVENTS = {
 LOG_EVENT_MAP = {
     "page.deleted": ("delete", "delete"),
     "page.restored": ("delete", "restore"),
+    "file.deleted": ("delete", "delete"),
+    "file.restored": ("delete", "restore"),
     "page.moved": ("move", "move"),
     "file.moved": ("move", "move"),
     "page.protected": ("protect", "protect"),

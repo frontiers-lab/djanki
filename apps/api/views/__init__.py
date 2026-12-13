@@ -6,6 +6,7 @@ from .files import (
     FileDownloadView,
     FileInlineMediaView,
     FileMoveView,
+    FileRevisionDownloadView,
     FileRevisionHistoryView,
     FileUploadView,
 )
@@ -72,6 +73,7 @@ __all__ = [
     "FileDownloadView",
     "FileInlineMediaView",
     "FileMoveView",
+    "FileRevisionDownloadView",
     "FileRevisionHistoryView",
     "FileUploadView",
     "GroupsView",

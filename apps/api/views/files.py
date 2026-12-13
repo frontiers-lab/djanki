@@ -16,6 +16,7 @@ from apps.api.serializers.files import (
 )
 from apps.file.services.files import (
     file_for_read,
+    file_revision_for_read,
     file_revision_history,
     move_file,
     upload_file,
@@ -111,6 +112,25 @@ class FileRevisionHistoryView(APIView):
             file_revision_history(file_record), request, view=self
         )
         return paginator.get_paginated_response(FileRevisionSerializer(revisions, many=True).data)
+
+
+class FileRevisionDownloadView(APIView):
+    """Download one historical upload version as an attachment."""
+
+    def get(self, request, file_id: int, revision_id: int):
+        """Stream a revision's stored bytes to a reader who may inspect it."""
+        revision = file_revision_for_read(
+            file_id=file_id,
+            revision_id=revision_id,
+            user=request.user,
+        )
+        content = default_storage.open(revision.storage_key, "rb")
+        return FileResponse(
+            content,
+            as_attachment=True,
+            filename=revision.original_name,
+            content_type="application/octet-stream",
+        )
 
 
 class FileMoveView(APIView):

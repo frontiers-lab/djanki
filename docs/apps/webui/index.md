@@ -81,13 +81,13 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/special/log/{type}/` | `special.special_log_view` | One dedicated MediaWiki log (`delete`, `block`, `rights`, `upload`, `move`, `patrol`); unknown types 404 |
 | `/special/nuke/` | `special.special_nuke_view` | Preview and mass-delete pages by case-insensitive title prefix; `core.delete_page` required (ADR 0043) |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
-| `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, license/description metadata, rendered body, categories and download link; a file with no page keeps the facts view |
+| `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, bounded version history with per-version downloads, license/description metadata, rendered body, categories and download link; moderators can inspect a deleted file and restore it |
 | `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks and change-tag chips |
 | `/edit/{title}` | `pages.edit_view` | Edit only the main slot with a summary, minor flag and comma-separated change tags; creates a new Markdown page when the title is missing |
 | `/properties/{title}` | `pages.properties_view` | Edit aliases, categories and infobox key/value rows; File pages also edit license, description, author and source |
-| `/move/{title}` | `pages.move_view` | Rename/swap a page, with an optional redirect; category moves revise member properties |
-| `/delete/{title}` | `pages.delete_view` | CSRF-protected delete form with reason and hidden `base_revid`; calls `delete_page()` and redirects home |
-| `/undelete/{title}` | `pages.undelete_view` | CSRF-protected restore form; resolves the released title binding, calls `restore_page()` and redirects to the restored page |
+| `/move/{title}` | `pages.move_view` | Rename/swap a page, with an optional redirect; a File title calls `move_file()` so the file and description page move together |
+| `/delete/{title}` | `pages.delete_view` | CSRF-protected delete form with reason and hidden `base_revid`; a File title calls `delete_file()` to remove the file and description page together |
+| `/undelete/{title}` | `pages.undelete_view` | CSRF-protected restore form; a File title calls `restore_file()`, otherwise `restore_page()` |
 | `/protect/{title}` | `pages.protect_view` | Edit/move/create levels (`open`/`autoconfirmed`/`sysop`), shared expiry and reason; calls `protect_page()` |
 | `/suppress/{revision_id}` | `navigation.suppress_revision_view` | POST: set or clear revision suppression via `suppress_revision()`, using the page's current revision as `base_revid` |
 | `/special/deleted-pages/` | `special.special_listing_view` | Deleted-page listing requiring `core.delete_page`, with each title's release history and a restore link |
@@ -103,7 +103,7 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/search/` | `navigation.search_view` | Search form and paginated current-revision results, with an optional namespace filter and did-you-mean links when a query matches few pages |
 | `/watchlist/` | `navigation.watchlist_view` | Recent changes to the signed-in user's watched pages |
 | `/watchlist/pages/` | `navigation.watchlist_pages_view` | Plain list of watched pages |
-| `/upload/` | `pages.upload_view` | Upload a file with optional license, description, author, source, categories and change tags, then open its description page |
+| `/upload/` | `pages.upload_view` | Upload a file with optional license, description, author, source, categories and change tags; `?title=File:{name}` opens a new-version form that submits the displayed revision as `base_revision` |
 | `/wiki/Category:{name}` | `navigation.category_view` | Category description and visible member pages |
 | `/watch/{title}` | `pages.watch_view` | POST: add/remove the page from the watchlist |
 
@@ -171,6 +171,16 @@ suppressed pages follow the same read-permission rules as the REST API.
   ordinary 404 and never a deleted title. Protection supports the MediaWiki
   edit/move/create triad; `open` removes a row and one optional expiry applies to
   every action in the submission.
+- File management is browser-complete (ADR 0051). `/wiki/File:{name}` renders the
+  newest 50 upload versions with a current marker and per-version download links,
+  and offers an "Upload a new version" form whose hidden `base_revision` is the
+  displayed file revision. A stale submission re-renders with `409`, keeps the
+  posted file name and size in the notice and writes no version. Delete and
+  undelete call `delete_file()` / `restore_file()`, moving the File row and its
+  description page together and logging `file.deleted` / `file.restored`; Move
+  calls `move_file()` so the binary and page rename atomically. A deleted file
+  page 404s for readers, while callers holding the deleted-content review right
+  see the retained versions and the restore link.
 - For callers with `core.suppress_page`, history rows and revision permalinks
   render a CSRF-protected Suppress/Restore form posting `suppressed=true|false`
   (plus optional `reason` and safe `next`) to `/suppress/{revision_id}`. The

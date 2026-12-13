@@ -1,5 +1,7 @@
 """Browser-facing page rendering, editing and canonical redirects."""
 
+from urllib.parse import urlencode
+
 from django.conf import settings
 from django.contrib import messages
 from django.http import (
@@ -40,7 +42,7 @@ from apps.core.namespaces import (
     USER_TALK,
     namespace_name,
 )
-from apps.core.permissions import can, can_review_suppressed
+from apps.core.permissions import can, can_review_suppressed, can_view_deleted
 from apps.core.selectors import find_deleted_page
 from apps.core.services.content import copy_properties
 from apps.core.services.diff import diff_revisions
@@ -53,8 +55,16 @@ from apps.core.services.tags import parse_tag_names
 from apps.core.services.titles import resolve_title
 from apps.core.titles import normalize_title
 from apps.file.exceptions import FileConflict
+from apps.file.models import File
 from apps.file.services.description import build_file_properties
-from apps.file.services.files import image_url_map, upload_file
+from apps.file.services.files import (
+    delete_file,
+    file_revision_history,
+    image_url_map,
+    move_file,
+    restore_file,
+    upload_file,
+)
 from apps.property.constants import system_hidden_category_keys
 from apps.property.selectors import (
     HIDDEN_CATEGORY_MAGIC_WORD,
@@ -859,6 +869,53 @@ def _category_member_rows(
     return subcategories, pages
 
 
+FILE_VERSION_LIMIT = 50
+"""Most upload versions rendered on a file page; the API paginates the rest."""
+
+
+def _file_record_for_title(title: str, *, deleted: bool) -> File | None:
+    """Return the live or deleted ``File`` row at a File-namespace title."""
+    try:
+        normalized = normalize_title(title, FILE)
+    except InvalidTitle:
+        return None
+    if normalized.namespace != FILE:
+        return None
+    return (
+        File.objects.select_related("current_revision")
+        .filter(namespace=FILE, title=normalized.display, is_deleted=deleted)
+        .first()
+    )
+
+
+def _file_revision_rows(file_record: File) -> tuple[list[dict], bool]:
+    """Return bounded upload-version rows and whether more exist.
+
+    Each row pairs the immutable revision with its download URL and marks the
+    file's current version so the template can render the history without extra
+    queries or per-row service calls.
+    """
+    revisions = list(file_revision_history(file_record, limit=FILE_VERSION_LIMIT + 1))
+    has_more = len(revisions) > FILE_VERSION_LIMIT
+    rows = [
+        {
+            "revision": revision,
+            "download_url": reverse(
+                "api-file-revision-download",
+                kwargs={"file_id": file_record.pk, "revision_id": revision.pk},
+            ),
+            "is_current": revision.pk == file_record.current_revision_id,
+        }
+        for revision in revisions[:FILE_VERSION_LIMIT]
+    ]
+    return rows, has_more
+
+
+def _file_version_upload_url(title: str) -> str:
+    """Return the upload form URL that preloads a file title and its base revision."""
+    return f"{reverse('wiki-upload')}?{urlencode({'title': title})}"
+
+
 def _file_page_response(
     request,
     page,
@@ -866,15 +923,9 @@ def _file_page_response(
     state,
     canonical_title: str,
 ) -> HttpResponse:
-    """Render a File-namespace description page with its file facts."""
-    from apps.file.models import File
-
+    """Render a File-namespace description page with its file facts and versions."""
     normalized = normalize_title(canonical_title, FILE)
-    file_record = File.objects.filter(
-        namespace=FILE,
-        title=normalized.display,
-        is_deleted=False,
-    ).first()
+    file_record = _file_record_for_title(normalized.full_title, deleted=False)
 
     main_slot = state[SlotRole.MAIN]
     main_text = expand_templates(main_slot.text, user=request.user, context_title=canonical_title)
@@ -899,6 +950,10 @@ def _file_page_response(
     raw_file_info = properties.get("file")
     file_info = raw_file_info if isinstance(raw_file_info, dict) else {}
     category_rows = _visible_category_rows(properties)
+    revision_rows: list[dict] = []
+    has_more_revisions = False
+    if file_record is not None:
+        revision_rows, has_more_revisions = _file_revision_rows(file_record)
 
     watching = is_watching(user=request.user, page=page)
     return render(
@@ -908,6 +963,7 @@ def _file_page_response(
             "title": canonical_title,
             "file": file_record,
             "has_page": True,
+            "file_deleted": False,
             "download_url": (
                 reverse("api-file-download", kwargs={"file_id": file_record.pk})
                 if file_record is not None
@@ -920,6 +976,10 @@ def _file_page_response(
             "can_move": can(request.user, "move", page),
             "can_delete": can(request.user, "delete", page),
             "can_protect": can(request.user, "protect", page),
+            "can_upload": file_record is not None and can(request.user, "upload"),
+            "version_upload_url": _file_version_upload_url(canonical_title),
+            "revision_rows": revision_rows,
+            "has_more_revisions": has_more_revisions,
             "edit_url": wiki_edit_url(canonical_title),
             "properties_url": wiki_properties_url(canonical_title),
             "move_url": wiki_move_url(canonical_title),
@@ -934,7 +994,13 @@ def _file_page_response(
 
 
 def _file_view(request, raw_title: str) -> HttpResponse | None:
-    """Render a File-namespace description page, or return ``None`` if it is not one."""
+    """Render a File-namespace view for a live or privileged deleted file.
+
+    A live file without a description page keeps the facts view. Once the file is
+    soft-deleted, ordinary readers get ``None`` (and therefore the normal 404),
+    while callers who may review deleted content see the retained versions and a
+    restore link.
+    """
     try:
         normalized = normalize_title(raw_title)
     except InvalidTitle:
@@ -944,25 +1010,50 @@ def _file_view(request, raw_title: str) -> HttpResponse | None:
     if not can(request.user, "read"):
         raise Http404
 
-    from apps.file.models import File
+    file_record = _file_record_for_title(normalized.full_title, deleted=False)
+    if file_record is not None:
+        revision_rows, has_more_revisions = _file_revision_rows(file_record)
+        return render(
+            request,
+            "webui/file.html",
+            {
+                "title": normalized.full_title,
+                "file": file_record,
+                "has_page": False,
+                "file_deleted": False,
+                "download_url": reverse("api-file-download", kwargs={"file_id": file_record.pk}),
+                "can_create": can(request.user, "edit"),
+                "can_upload": can(request.user, "upload"),
+                "version_upload_url": _file_version_upload_url(normalized.full_title),
+                "create_url": wiki_edit_url(normalized.full_title),
+                "revision_rows": revision_rows,
+                "has_more_revisions": has_more_revisions,
+                "file_info": {},
+                "category_rows": [],
+                "content": "",
+            },
+        )
 
-    file_record = File.objects.filter(
-        namespace=FILE,
-        title=normalized.display,
-        is_deleted=False,
-    ).first()
-    if file_record is None:
+    deleted_record = _file_record_for_title(normalized.full_title, deleted=True)
+    if deleted_record is None or not can_view_deleted(request.user):
         return None
+    revision_rows, has_more_revisions = _file_revision_rows(deleted_record)
     return render(
         request,
         "webui/file.html",
         {
             "title": normalized.full_title,
-            "file": file_record,
+            "file": deleted_record,
             "has_page": False,
-            "download_url": reverse("api-file-download", kwargs={"file_id": file_record.pk}),
-            "can_create": can(request.user, "edit"),
-            "create_url": wiki_edit_url(normalized.full_title),
+            "file_deleted": True,
+            "download_url": "",
+            "can_restore": can(request.user, "restore"),
+            "restore_url": reverse("wiki-undelete", kwargs={"title": normalized.full_title}),
+            "can_create": False,
+            "can_upload": False,
+            "version_upload_url": "",
+            "revision_rows": revision_rows,
+            "has_more_revisions": has_more_revisions,
             "file_info": {},
             "category_rows": [],
             "content": "",
@@ -1036,7 +1127,12 @@ def watch_view(request, title: str) -> HttpResponse:
 
 
 def move_view(request, title: str) -> HttpResponse:
-    """Render a rename form and move the page through the core service."""
+    """Render a rename form and move a page or file through the shared services.
+
+    A File-namespace page is moved with :func:`apps.file.services.files.move_file`
+    so the ``File`` row and its description page rename together and the old title
+    keeps a redirect. Every other namespace keeps ordinary page-move semantics.
+    """
     if request.method not in ("GET", "POST"):
         return HttpResponseNotAllowed(["GET", "POST"])
 
@@ -1057,6 +1153,11 @@ def move_view(request, title: str) -> HttpResponse:
     if page.current_revision_id is None:
         raise Http404
 
+    is_file = page.namespace == FILE
+    file_record = _file_record_for_title(canonical_title, deleted=False) if is_file else None
+    if is_file and file_record is None:
+        raise Http404
+
     if request.method == "GET":
         form = MovePageForm(
             initial={
@@ -1068,7 +1169,7 @@ def move_view(request, title: str) -> HttpResponse:
         return render(
             request,
             "webui/move.html",
-            {"title": canonical_title, "form": form},
+            {"title": canonical_title, "form": form, "is_file": is_file},
         )
 
     form = MovePageForm(request.POST)
@@ -1076,27 +1177,36 @@ def move_view(request, title: str) -> HttpResponse:
         return render(
             request,
             "webui/move.html",
-            {"title": canonical_title, "form": form},
+            {"title": canonical_title, "form": form, "is_file": is_file},
             status=400,
         )
     try:
-        result = move_page(
-            page_id=page.pk,
-            new_title=form.cleaned_data["new_title"],
-            author=request.user,
-            base_revid=page.current_revision_id,
-            reason=form.cleaned_data["reason"],
-            create_redirect=form.cleaned_data["create_redirect"],
-        ).value
-    except EditConflict:
+        if file_record is not None:
+            moved = move_file(
+                file_id=file_record.pk,
+                new_title=form.cleaned_data["new_title"],
+                author=request.user,
+            ).value
+            new_title = _full_title(FILE, moved.title)
+        else:
+            result = move_page(
+                page_id=page.pk,
+                new_title=form.cleaned_data["new_title"],
+                author=request.user,
+                base_revid=page.current_revision_id,
+                reason=form.cleaned_data["reason"],
+                create_redirect=form.cleaned_data["create_redirect"],
+            ).value
+            new_title = _full_title(result.page.namespace, result.new_primary)
+    except (FileConflict, EditConflict):
         form.add_error(
             None,
-            "This page changed while you were moving it. Reload and try again.",
+            "This item changed while you were moving it. Reload and try again.",
         )
         return render(
             request,
             "webui/move.html",
-            {"title": canonical_title, "form": form},
+            {"title": canonical_title, "form": form, "is_file": is_file},
             status=409,
         )
     except (ContentValidationError, InvalidTitle, TitleConflict) as exc:
@@ -1104,7 +1214,7 @@ def move_view(request, title: str) -> HttpResponse:
         return render(
             request,
             "webui/move.html",
-            {"title": canonical_title, "form": form},
+            {"title": canonical_title, "form": form, "is_file": is_file},
             status=400,
         )
     except PageNotFound as exc:
@@ -1112,37 +1222,66 @@ def move_view(request, title: str) -> HttpResponse:
     except PermissionDenied:
         return HttpResponseForbidden(ui("You do not have permission to move this page."))
 
-    new_title = _full_title(result.page.namespace, result.new_primary)
     return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": new_title}))
 
 
 def delete_view(request, title: str) -> HttpResponse:
-    """Render a deletion confirmation and soft-delete the page through the service."""
+    """Render a deletion confirmation and soft-delete a page or file.
+
+    Deleting a File-namespace page removes the ``File`` row's active state and its
+    description page together through :func:`delete_file`; a legacy file without a
+    description page is reachable here even though title resolution finds no page.
+    """
     if request.method not in ("GET", "POST"):
         return HttpResponseNotAllowed(["GET", "POST"])
 
+    page = None
+    file_record = None
     try:
         resolution = resolve_title(title)
-    except (InvalidTitle, PageNotFound, RedirectLoop) as exc:
+    except PageNotFound:
+        try:
+            normalized = normalize_title(title)
+        except InvalidTitle as exc:
+            raise Http404 from exc
+        if normalized.namespace != FILE:
+            raise Http404
+        file_record = _file_record_for_title(normalized.full_title, deleted=False)
+        if file_record is None:
+            raise Http404
+        canonical_title = normalized.full_title
+    except (InvalidTitle, RedirectLoop) as exc:
         raise Http404 from exc
-
-    page = resolution.page
-    canonical_title = _full_title(
-        resolution.canonical_binding.namespace,
-        resolution.canonical_binding.display_title,
-    )
-    if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
-        return HttpResponsePermanentRedirect(
-            reverse("wiki-delete", kwargs={"title": canonical_title})
+    else:
+        page = resolution.page
+        canonical_title = _full_title(
+            resolution.canonical_binding.namespace,
+            resolution.canonical_binding.display_title,
         )
-    if not can(request.user, "delete", page):
-        return HttpResponseForbidden(ui("You do not have permission to delete this page."))
-    revision = page.current_revision
-    if revision is None:
-        raise Http404
+        if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
+            return HttpResponsePermanentRedirect(
+                reverse("wiki-delete", kwargs={"title": canonical_title})
+            )
+        if page.namespace == FILE:
+            file_record = _file_record_for_title(canonical_title, deleted=False)
+
+    if file_record is not None:
+        if not can(request.user, "delete"):
+            return HttpResponseForbidden(ui("You do not have permission to delete this page."))
+        base_revid = page.current_revision_id if page is not None else 0
+        if base_revid is None:
+            base_revid = 0
+    else:
+        if page is None:
+            raise Http404
+        if not can(request.user, "delete", page):
+            return HttpResponseForbidden(ui("You do not have permission to delete this page."))
+        base_revid = page.current_revision_id
+        if base_revid is None:
+            raise Http404
 
     if request.method == "GET":
-        form = DeletePageForm(initial={"base_revid": revision.pk})
+        form = DeletePageForm(initial={"base_revid": base_revid})
         return render(
             request,
             "webui/delete.html",
@@ -1158,13 +1297,22 @@ def delete_view(request, title: str) -> HttpResponse:
             status=400,
         )
     try:
-        delete_page(
-            page_id=page.pk,
-            author=request.user,
-            base_revid=form.cleaned_data["base_revid"],
-            reason=form.cleaned_data["reason"],
-        )
-    except EditConflict:
+        if file_record is not None:
+            delete_file(
+                file_id=file_record.pk,
+                performer=request.user,
+                reason=form.cleaned_data["reason"],
+                base_revid=form.cleaned_data["base_revid"],
+            )
+        else:
+            assert page is not None
+            delete_page(
+                page_id=page.pk,
+                author=request.user,
+                base_revid=form.cleaned_data["base_revid"],
+                reason=form.cleaned_data["reason"],
+            )
+    except (EditConflict, FileConflict):
         form.add_error(
             None,
             gettext("This page changed while you were deleting it. Reload and try again."),
@@ -1191,7 +1339,12 @@ def delete_view(request, title: str) -> HttpResponse:
 
 
 def undelete_view(request, title: str) -> HttpResponse:
-    """Resolve a soft-deleted title through binding history and restore it."""
+    """Restore a soft-deleted page or file found through binding history.
+
+    A File-namespace title restores both the ``File`` row and its description page
+    through :func:`restore_file`; a legacy file that never had a description page
+    still restores from its retained metadata.
+    """
     if request.method not in ("GET", "POST"):
         return HttpResponseNotAllowed(["GET", "POST"])
 
@@ -1200,19 +1353,34 @@ def undelete_view(request, title: str) -> HttpResponse:
         binding = find_deleted_page(normalized.full_title)
     except InvalidTitle as exc:
         raise Http404 from exc
-    if binding is None or not binding.page.is_deleted:
+    file_record = (
+        _file_record_for_title(normalized.full_title, deleted=True)
+        if normalized.namespace == FILE
+        else None
+    )
+    if binding is None and file_record is None:
         raise Http404
 
-    page = binding.page
-    if not can(request.user, "restore", page):
-        return HttpResponseForbidden(ui("You do not have permission to restore this page."))
-    revision = page.current_revision
-    if revision is None:
+    page = binding.page if binding is not None else None
+    if page is not None and not page.is_deleted:
         raise Http404
-    deleted_title = _full_title(binding.namespace, binding.display_title)
+
+    if page is not None:
+        assert binding is not None
+        if not can(request.user, "restore", page):
+            return HttpResponseForbidden(ui("You do not have permission to restore this page."))
+        deleted_title = _full_title(binding.namespace, binding.display_title)
+        base_revid = page.current_revision_id
+    else:
+        if file_record is None or not can(request.user, "restore"):
+            return HttpResponseForbidden(ui("You do not have permission to restore this page."))
+        deleted_title = normalized.full_title
+        base_revid = 0
+    if base_revid is None:
+        raise Http404
 
     if request.method == "GET":
-        form = UndeletePageForm(initial={"base_revid": revision.pk})
+        form = UndeletePageForm(initial={"base_revid": base_revid})
         return render(
             request,
             "webui/undelete.html",
@@ -1228,13 +1396,28 @@ def undelete_view(request, title: str) -> HttpResponse:
             status=400,
         )
     try:
-        restored = restore_page(
-            page_id=page.pk,
-            author=request.user,
-            base_revid=form.cleaned_data["base_revid"],
-            reason=form.cleaned_data["reason"],
-        ).value
-    except EditConflict:
+        if file_record is not None:
+            restored_file = restore_file(
+                file_id=file_record.pk,
+                performer=request.user,
+                reason=form.cleaned_data["reason"],
+                base_revid=form.cleaned_data["base_revid"],
+            ).value
+            restored_title = _full_title(FILE, restored_file.title)
+        else:
+            assert page is not None
+            restored = restore_page(
+                page_id=page.pk,
+                author=request.user,
+                base_revid=form.cleaned_data["base_revid"],
+                reason=form.cleaned_data["reason"],
+            ).value
+            restored_title = (
+                _full_title(restored.namespace, restored.primary_title)
+                if restored.primary_title
+                else deleted_title
+            )
+    except (EditConflict, FileConflict):
         form.add_error(
             None,
             gettext("This page changed while you were restoring it. Reload and try again."),
@@ -1256,11 +1439,6 @@ def undelete_view(request, title: str) -> HttpResponse:
             status=exc.http_status,
         )
 
-    restored_title = (
-        _full_title(restored.namespace, restored.primary_title)
-        if restored.primary_title
-        else deleted_title
-    )
     messages.success(request, ui("Restored %(title)s.", title=restored_title))
     return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": restored_title}))
 
@@ -1435,34 +1613,69 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
     return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": normalized.full_title}))
 
 
+def _render_upload_form(
+    request,
+    form: UploadFileForm,
+    *,
+    existing_file: File | None = None,
+    posted: bool = False,
+    status: int = 200,
+) -> HttpResponse:
+    """Render the upload form, preserving category rows and posted file metadata."""
+    posted_file = request.FILES.get("file") if posted else None
+    return render(
+        request,
+        "webui/upload.html",
+        {
+            "form": form,
+            "max_bytes": settings.MAX_FILE_UPLOAD_BYTES,
+            "category_rows": (
+                _posted_text_rows(request.POST, "category", "remove_category")
+                if posted
+                else _text_rows([])
+            ),
+            "version_upload": existing_file is not None,
+            "existing_file": existing_file,
+            "posted_file_name": getattr(posted_file, "name", "") if posted_file is not None else "",
+            "posted_file_size": getattr(posted_file, "size", 0) if posted_file is not None else 0,
+        },
+        status=status,
+    )
+
+
 def upload_view(request) -> HttpResponse:
-    """Render an upload form and store the submitted file."""
+    """Render an upload form and store a new file or a new version of one."""
     if request.method not in ("GET", "POST"):
         return HttpResponseNotAllowed(["GET", "POST"])
     if not request.user.is_authenticated or not can(request.user, "upload"):
         return HttpResponseForbidden(ui("You do not have permission to upload files."))
 
     if request.method == "GET":
-        return render(
+        title_param = request.GET.get("title", "").strip()
+        existing = _file_record_for_title(title_param, deleted=False) if title_param else None
+        initial: dict[str, object] = {}
+        if existing is not None:
+            initial = {
+                "title": existing.title,
+                "base_revision": existing.current_revision_id,
+            }
+        elif title_param:
+            initial = {"title": title_param}
+        return _render_upload_form(
             request,
-            "webui/upload.html",
-            {
-                "form": UploadFileForm(),
-                "max_bytes": settings.MAX_FILE_UPLOAD_BYTES,
-                "category_rows": _text_rows([]),
-            },
+            UploadFileForm(initial=initial),
+            existing_file=existing,
         )
 
     form = UploadFileForm(request.POST, request.FILES)
+    posted_title = str(form.data.get("title") or "").strip()
+    existing = _file_record_for_title(posted_title, deleted=False) if posted_title else None
     if not form.is_valid():
-        return render(
+        return _render_upload_form(
             request,
-            "webui/upload.html",
-            {
-                "form": form,
-                "max_bytes": settings.MAX_FILE_UPLOAD_BYTES,
-                "category_rows": _posted_text_rows(request.POST, "category", "remove_category"),
-            },
+            form,
+            existing_file=existing,
+            posted=True,
             status=400,
         )
     categories = [value.strip() for value in request.POST.getlist("category") if value.strip()]
@@ -1471,6 +1684,7 @@ def upload_view(request) -> HttpResponse:
             uploaded_file=form.cleaned_data["file"],
             author=request.user,
             title=form.cleaned_data["title"] or None,
+            base_revision=form.cleaned_data.get("base_revision") or None,
             comment=form.cleaned_data["comment"],
             description=form.cleaned_data["description"],
             license=form.cleaned_data["license"],
@@ -1479,8 +1693,16 @@ def upload_view(request) -> HttpResponse:
             categories=categories,
             tags=parse_tag_names(form.cleaned_data.get("tags", "")),
         ).value
+    except FileConflict as exc:
+        form.add_error(None, exc.message if hasattr(exc, "message") else str(exc))
+        return _render_upload_form(
+            request,
+            form,
+            existing_file=existing,
+            posted=True,
+            status=409,
+        )
     except (
-        FileConflict,
         ContentValidationError,
         InvalidTitle,
         TitleConflict,
@@ -1488,14 +1710,11 @@ def upload_view(request) -> HttpResponse:
         InactiveTag,
     ) as exc:
         form.add_error(None, exc.message if hasattr(exc, "message") else str(exc))
-        return render(
+        return _render_upload_form(
             request,
-            "webui/upload.html",
-            {
-                "form": form,
-                "max_bytes": settings.MAX_FILE_UPLOAD_BYTES,
-                "category_rows": _posted_text_rows(request.POST, "category", "remove_category"),
-            },
+            form,
+            existing_file=existing,
+            posted=True,
             status=400,
         )
     except PermissionDenied:
