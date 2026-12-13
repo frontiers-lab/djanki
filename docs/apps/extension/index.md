@@ -48,11 +48,12 @@ feature needs to transform, veto or observe a specific operation.
 each contract so phase E2 only needs a one-line call at the service boundary. It
 imports no models and performs no permission checks.
 
-The existing lifecycle actions (`page.created`, `page.edited`, `page.moved`,
-`page.deleted`, `page.restored`, `page.protected`, `page.patrolled`,
-`user.blocked`, `user.unblocked`, `user.rights_changed`, `file.uploaded`,
-`file.moved`, `file.deleted`, `file.restored`, `interface.message_saved` and the
-normalized `operation`) remain unchanged for backwards compatibility. Before-hooks
+The lifecycle actions (`page.created`, `page.edited`, `page.moved`,
+`page.merge_history`, `page.deleted`, `page.restored`, `page.protected`,
+`page.patrolled`, `user.blocked`, `user.unblocked`, `user.rights_changed`,
+`file.uploaded`, `file.moved`, `file.deleted`, `file.restored`,
+`interface.message_saved` and the normalized `operation`) remain unchanged for
+backwards compatibility. Before-hooks
 and after-hooks are additive: a service may emit both `page.delete` (before) and
 `page.deleted` (after).
 
@@ -76,6 +77,7 @@ specific to the event.
 | `page.created` | `apps/core/services/pages.py:create_page` | generic envelope |
 | `page.edited` | `apps/core/services/pages.py:edit_page` | generic envelope |
 | `page.moved` | `apps/core/services/moves.py` (move and swap paths) | generic envelope |
+| `page.merge_history` | `apps/core/services/moves.py:merge_history` | generic envelope (source page, moved count, cutoff) |
 | `page.deleted` | `apps/core/services/pages.py:delete_page` | generic envelope |
 | `page.restored` | `apps/core/services/pages.py:restore_page` | generic envelope |
 | `page.protected` | `apps/core/services/protection.py:protect_page` | generic envelope |

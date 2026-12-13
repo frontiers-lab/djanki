@@ -44,8 +44,11 @@ from apps.webui.views.paragraphs import (
 )
 from apps.webui.views.special import (
     special_action_view,
+    special_api_help_view,
     special_category_tree_view,
     special_cite_this_page_view,
+    special_compare_pages_view,
+    special_expand_templates_view,
     special_export_view,
     special_import_view,
     special_index_view,
@@ -53,9 +56,11 @@ from apps.webui.views.special import (
     special_listing_view,
     special_log_view,
     special_maintenance_view,
+    special_merge_history_view,
     special_namespaces_view,
     special_nuke_view,
     special_page_info_view,
+    special_purge_view,
     special_random_view,
     special_statistics_view,
     special_version_view,
@@ -168,6 +173,23 @@ urlpatterns = [
         special_interwiki_view,
         name="wiki-special-interwiki",
     ),
+    path(
+        "special/merge-history/",
+        special_merge_history_view,
+        name="wiki-special-merge-history",
+    ),
+    path(
+        "special/compare-pages/",
+        special_compare_pages_view,
+        name="wiki-special-compare-pages",
+    ),
+    path(
+        "special/expand-templates/",
+        special_expand_templates_view,
+        name="wiki-special-expand-templates",
+    ),
+    path("special/purge/", special_purge_view, name="wiki-special-purge"),
+    path("special/api-help/", special_api_help_view, name="wiki-special-api-help"),
     path("special/<slug:listing>/", special_listing_view, name="wiki-special-listing"),
     path("r/<str:lookup>", revision_view, name="wiki-revision"),
     path(
@@ -213,6 +235,30 @@ urlpatterns = [
     path(
         "wiki/Special:Interwiki",
         RedirectView.as_view(pattern_name="wiki-special-interwiki", permanent=False),
+    ),
+    path(
+        "wiki/Special:MergeHistory",
+        RedirectView.as_view(pattern_name="wiki-special-merge-history", permanent=False),
+    ),
+    path(
+        "wiki/Special:ComparePages",
+        RedirectView.as_view(pattern_name="wiki-special-compare-pages", permanent=False),
+    ),
+    path(
+        "wiki/Special:ExpandTemplates",
+        RedirectView.as_view(pattern_name="wiki-special-expand-templates", permanent=False),
+    ),
+    path(
+        "wiki/Special:Purge",
+        RedirectView.as_view(
+            pattern_name="wiki-special-purge",
+            permanent=False,
+            query_string=True,
+        ),
+    ),
+    path(
+        "wiki/Special:ApiHelp",
+        RedirectView.as_view(pattern_name="wiki-special-api-help", permanent=False),
     ),
     path("wiki/<path:title>", page_view, name="wiki-page"),
 ]

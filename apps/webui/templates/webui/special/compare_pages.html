@@ -1,0 +1,62 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Compare pages" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "Compare pages" %}</h1>
+    <p class="doc-subtitle">
+      {% ui "Show the main-slot differences between two pages or revisions side by side." %}
+    </p>
+  </header>
+
+  <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Select pages" %}</h2></div>
+    <div class="card__body">
+      <form class="stack-form" method="get">
+        {{ form.as_p }}
+        <button class="button button--primary" type="submit">{% ui "Compare" %}</button>
+      </form>
+    </div>
+  </section>
+
+  {% if error %}
+    <div class="message message--error">{{ error }}</div>
+  {% endif %}
+
+  {% if old_revision and new_revision %}
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">{% ui "Differences" %}</h2>
+      </div>
+      <div class="card__body">
+        <p class="muted">
+          <a href="{% url 'wiki-revision' lookup=old_revision.pk %}">{{ old_title }} — #{{ old_revision.pk }}</a>
+          &rarr;
+          <a href="{% url 'wiki-revision' lookup=new_revision.pk %}">{{ new_title }} — #{{ new_revision.pk }}</a>
+        </p>
+        <table class="diff diff--side">
+          <thead>
+            <tr>
+              <th>{{ old_title }} <span class="muted">#{{ old_revision.pk }}</span></th>
+              <th>{{ new_title }} <span class="muted">#{{ new_revision.pk }}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr class="diff__line diff__line--{{ row.kind }}">
+                <td class="diff__text">{{ row.old }}</td>
+                <td class="diff__text">{{ row.new }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="2">{% ui "No textual difference in the main slot." %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

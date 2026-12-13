@@ -1,0 +1,75 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "API help" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "API help" %}</h1>
+    <p class="doc-subtitle">
+      {% ui "The implemented MediaWiki action API modules and the generated REST documentation." %}
+    </p>
+  </header>
+
+  <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Documentation" %}</h2></div>
+    <div class="card__body">
+      <p>
+        <a class="button button--primary" href="{{ docs_url }}">{% ui "Open the REST API documentation" %}</a>
+      </p>
+      <p class="muted">
+        {% blocktranslate %}The browser-readable reference is the OpenAPI page at {{ docs_url }}. The MediaWiki-compatible action endpoint is <code>/api.php</code>; the native REST API is under <code>/api/v1/</code>.{% endblocktranslate %}
+      </p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Actions" %}</h2></div>
+    <div class="card__body">
+      <p class="muted">{% ui "Every action accepted by /api.php. Write actions require POST." %}</p>
+      <ul class="chip-list">
+        {% for action in actions %}<li class="chip"><code>{{ action }}</code></li>{% endfor %}
+      </ul>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Query modules" %}</h2></div>
+    <div class="card__body">
+      <h3 class="section__title">{% ui "Page properties" %}</h3>
+      <ul class="chip-list">
+        {% for prop in props %}<li class="chip"><code>{{ prop }}</code></li>{% endfor %}
+      </ul>
+
+      <h3 class="section__title">{% ui "Revision properties" %}</h3>
+      <ul class="chip-list">
+        {% for prop in revision_props %}<li class="chip"><code>{{ prop }}</code></li>{% endfor %}
+      </ul>
+
+      <h3 class="section__title">{% ui "Image info properties" %}</h3>
+      <ul class="chip-list">
+        {% for prop in image_info_props %}<li class="chip"><code>{{ prop }}</code></li>{% endfor %}
+      </ul>
+
+      <h3 class="section__title">{% ui "Page image properties" %}</h3>
+      <ul class="chip-list">
+        {% for prop in page_image_props %}<li class="chip"><code>{{ prop }}</code></li>{% endfor %}
+      </ul>
+
+      <h3 class="section__title">{% ui "Meta modules" %}</h3>
+      <ul class="chip-list">
+        {% for module in meta_modules %}<li class="chip"><code>{{ module }}</code></li>{% endfor %}
+      </ul>
+
+      <h3 class="section__title">{% ui "List modules" %}</h3>
+      <ul class="chip-list">
+        {% for module in list_modules %}<li class="chip"><code>{{ module }}</code></li>{% endfor %}
+      </ul>
+
+      <h3 class="section__title">{% ui "Tag properties" %}</h3>
+      <ul class="chip-list">
+        {% for prop in tag_props %}<li class="chip"><code>{{ prop }}</code></li>{% endfor %}
+      </ul>
+    </div>
+  </section>
+{% endblock %}

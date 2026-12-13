@@ -1,0 +1,44 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Expand templates" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "Expand templates" %}</h1>
+    <p class="doc-subtitle">
+      {% ui "Preview wikitext with templates and parser functions expanded. Nothing is saved." %}
+    </p>
+  </header>
+
+  <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Input" %}</h2></div>
+    <div class="card__body">
+      <form class="stack-form" method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button class="button button--primary" type="submit">{% ui "Expand" %}</button>
+      </form>
+      <p class="muted">
+        {% ui "Expansion is limited by the wiki's template expansion budget, output-size cap and wall-clock limit." %}
+      </p>
+    </div>
+  </section>
+
+  {% if expanded is not None %}
+    <section class="card">
+      <div class="card__header"><h2 class="card__title">{% ui "Expanded wikitext" %}</h2></div>
+      <div class="card__body">
+        <pre class="code-block">{{ expanded.text }}</pre>
+        {% if expanded.tracking_categories %}
+          <p class="muted">
+            {% ui "Tracking categories:" %}
+            {% for category in expanded.tracking_categories %}
+              <span class="chip">{{ category }}</span>
+            {% endfor %}
+          </p>
+        {% endif %}
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

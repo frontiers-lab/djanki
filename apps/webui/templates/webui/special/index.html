@@ -52,6 +52,22 @@
         <span class="special-item__description">{% ui "Citation snippets, wiki markup and a revision permalink for one page." %}</span>
       </li>
       <li class="special-item">
+        <a class="special-item__link" href="{% url 'wiki-special-compare-pages' %}">{% ui "Compare pages" %}</a>
+        <span class="special-item__description">{% ui "Two pages or revisions, compared side by side." %}</span>
+      </li>
+      <li class="special-item">
+        <a class="special-item__link" href="{% url 'wiki-special-expand-templates' %}">{% ui "Expand templates" %}</a>
+        <span class="special-item__description">{% ui "Preview wikitext with templates expanded; nothing is saved." %}</span>
+      </li>
+      <li class="special-item">
+        <a class="special-item__link" href="{% url 'wiki-special-purge' %}">{% ui "Purge" %}</a>
+        <span class="special-item__description">{% ui "Rebuild a page's rendered output on demand." %}</span>
+      </li>
+      <li class="special-item">
+        <a class="special-item__link" href="{% url 'wiki-special-api-help' %}">{% ui "API help" %}</a>
+        <span class="special-item__description">{% ui "The implemented action API modules and the REST documentation." %}</span>
+      </li>
+      <li class="special-item">
         <a class="special-item__link" href="{% url 'wiki-special-category-tree' %}">{% ui "Category tree" %}</a>
         <span class="special-item__description">{% ui "Categories nested by their own membership." %}</span>
       </li>
@@ -133,6 +149,10 @@
         <li class="special-item">
           <a class="special-item__link" href="{% url 'wiki-special-nuke' %}">{% ui "Nuke" %}</a>
           <span class="special-item__description">{% ui "Mass-delete pages whose primary title starts with a prefix." %}</span>
+        </li>
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-merge-history' %}">{% ui "Merge history" %}</a>
+          <span class="special-item__description">{% ui "Move a source page's older revisions into another page's history." %}</span>
         </li>
       {% endif %}
     </ul>

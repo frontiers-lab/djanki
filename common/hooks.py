@@ -194,6 +194,12 @@ BUILTIN_SPECS: tuple[HookSpec, ...] = (
         parameters=_OPERATION_PARAMETERS,
     ),
     HookSpec(
+        name="page.merge_history",
+        kind=HookKind.ACTION,
+        description="A source page's older revisions were merged into another page.",
+        parameters=_OPERATION_PARAMETERS,
+    ),
+    HookSpec(
         name="page.deleted",
         kind=HookKind.ACTION,
         description="A page was soft-deleted.",
