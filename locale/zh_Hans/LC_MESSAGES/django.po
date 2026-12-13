@@ -4522,3 +4522,403 @@ msgstr "将搜索视为正则表达式，将替换视为模板。"
 #: apps/webui (coordinator mirror)
 msgid "You may not edit pages."
 msgstr "你无权编辑页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "A random page from one category."
+msgstr "一个分类中的随机页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "A random page from one namespace."
+msgstr "一个命名空间中的随机页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "A random redirect, optionally in one namespace."
+msgstr "一个随机重定向，可选限定在一个命名空间。"
+
+#: apps/webui (coordinator mirror)
+msgid "A revid or p{page_id}-r{number} slug; overrides the first page."
+msgstr "修订 ID 或 p{page_id}-r{number} slug；覆盖第一个页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "A revid or p{page_id}-r{number} slug; overrides the second page."
+msgstr "修订 ID 或 p{page_id}-r{number} slug；覆盖第二个页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "API help"
+msgstr "API 帮助"
+
+#: apps/webui (coordinator mirror)
+msgid "All changes"
+msgstr "所有更改"
+
+#: apps/webui (coordinator mirror)
+msgid "CSS, JavaScript and JSON pages are stored as code and rendered escaped, never executed."
+msgstr "CSS、JavaScript 和 JSON 页面按代码存储并以转义形式渲染，绝不执行。"
+
+#: apps/webui (coordinator mirror)
+msgid "CSS, JavaScript and JSON pages need the edit-content-model right."
+msgstr "CSS、JavaScript 和 JSON 页面需要 edit-content-model 权限。"
+
+#: apps/webui (coordinator mirror)
+msgid "Choose a page"
+msgstr "选择页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Choose pages"
+msgstr "选择页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Compare"
+msgstr "比较"
+
+#: apps/webui (coordinator mirror)
+msgid "Compare pages"
+msgstr "比较页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Content model"
+msgstr "内容模型"
+
+#: apps/webui (coordinator mirror)
+msgid "Context title (optional)"
+msgstr "上下文标题（可选）"
+
+#: apps/webui (coordinator mirror)
+msgid "Copy this URL now; it is shown only once."
+msgstr "立即复制此 URL；它只显示一次。"
+
+#: apps/webui (coordinator mirror)
+msgid "Deleted contributions"
+msgstr "已删除贡献"
+
+#: apps/webui (coordinator mirror)
+msgid "Destination page"
+msgstr "目标页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Destination revision"
+msgstr "目标修订"
+
+#: apps/webui (coordinator mirror)
+msgid "Differences"
+msgstr "差异"
+
+#: apps/webui (coordinator mirror)
+msgid "Djanki does not keep a persistent page render cache yet, so there was no cached entry to invalidate. The page will be rendered again on the next read."
+msgstr "Djanki 目前还没有持久页面渲染缓存，因此没有可失效的缓存条目。下次读取时会重新渲染页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "Documentation"
+msgstr "文档"
+
+#: apps/webui (coordinator mirror)
+msgid "Editing a code page. The source is stored verbatim and rendered escaped; invalid JSON is rejected before saving."
+msgstr "正在编辑代码页面。源文本按原样存储并以转义形式渲染；无效 JSON 会在保存前被拒绝。"
+
+#: apps/webui (coordinator mirror)
+msgid "Enter a page title."
+msgstr "输入页面标题。"
+
+#: apps/webui (coordinator mirror)
+msgid "Every action accepted by /api.php. Write actions require POST."
+msgstr "/api.php 接受的所有 action。写操作需要 POST。"
+
+#: apps/webui (coordinator mirror)
+msgid "Expand"
+msgstr "展开"
+
+#: apps/webui (coordinator mirror)
+msgid "Expand templates"
+msgstr "展开模板"
+
+#: apps/webui (coordinator mirror)
+msgid "Expanded wikitext"
+msgstr "展开后的维基文本"
+
+#: apps/webui (coordinator mirror)
+msgid "Expansion is limited by the wiki's template expansion budget, output-size cap and wall-clock limit."
+msgstr "展开受 wiki 的模板展开预算、输出大小上限和墙钟时间限制。"
+
+#: apps/webui (coordinator mirror)
+msgid "Feed URL"
+msgstr "Feed URL"
+
+#: apps/webui (coordinator mirror)
+msgid "First page"
+msgstr "第一个页面"
+
+#: apps/webui (coordinator mirror)
+msgid "First revision"
+msgstr "第一个修订"
+
+#: apps/webui (coordinator mirror)
+msgid "From"
+msgstr "从"
+
+#: apps/webui (coordinator mirror)
+msgid "Generate feed URL"
+msgstr "生成 Feed URL"
+
+#: apps/webui (coordinator mirror)
+msgid "Image info properties"
+msgstr "图片信息属性"
+
+#: apps/webui (coordinator mirror)
+msgid "Input"
+msgstr "输入"
+
+#: apps/webui (coordinator mirror)
+msgid "List modules"
+msgstr "list 模块"
+
+#: apps/webui (coordinator mirror)
+msgid "Load histories"
+msgstr "加载历史"
+
+#: apps/webui (coordinator mirror)
+msgid "Mark all seen"
+msgstr "全部标记为已读"
+
+#: apps/webui (coordinator mirror)
+msgid "Merge history"
+msgstr "合并历史"
+
+#: apps/webui (coordinator mirror)
+msgid "Meta modules"
+msgstr "meta 模块"
+
+#: apps/webui (coordinator mirror)
+msgid "Month"
+msgstr "月份"
+
+#: apps/webui (coordinator mirror)
+msgid "Move a source page's older revisions into a destination page without changing the destination's current content."
+msgstr "将源页面的旧修订移入目标页面，不改变目标页面的当前内容。"
+
+#: apps/webui (coordinator mirror)
+msgid "Move a source page's older revisions into another page's history."
+msgstr "将源页面的旧修订移入另一页面的历史。"
+
+#: apps/webui (coordinator mirror)
+msgid "Move revisions"
+msgstr "移动修订"
+
+#: apps/webui (coordinator mirror)
+msgid "Move revisions up to"
+msgstr "移动修订至"
+
+#: apps/webui (coordinator mirror)
+msgid "Move up to"
+msgstr "移动至"
+
+#: apps/webui (coordinator mirror)
+msgid "No textual difference in the main slot."
+msgstr "主槽没有文本差异。"
+
+#: apps/webui (coordinator mirror)
+msgid "Only existing pages you can read are added."
+msgstr "只添加你可读的现有页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "Only revisions older than the source's current revision can move. Every moved revision must also be older than the destination's oldest revision, so the destination's current revision stays the newest point in its history. The source page is soft-deleted after the merge."
+msgstr "只有早于源页面当前修订的修订才能移动。每个被移动的修订还必须早于目标页面最旧的修订，这样目标页面的当前修订仍是其历史中最新的点。合并后源页面会被软删除。"
+
+#: apps/webui (coordinator mirror)
+msgid "Open the REST API documentation"
+msgstr "打开 REST API 文档"
+
+#: apps/webui (coordinator mirror)
+msgid "Open the page"
+msgstr "打开页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Page image properties"
+msgstr "页面图片属性"
+
+#: apps/webui (coordinator mirror)
+msgid "Page properties"
+msgstr "页面属性"
+
+#: apps/webui (coordinator mirror)
+msgid "Preview wikitext with templates and parser functions expanded. Nothing is saved."
+msgstr "预览展开模板和解析器函数后的维基文本。不会保存任何内容。"
+
+#: apps/webui (coordinator mirror)
+msgid "Preview wikitext with templates expanded; nothing is saved."
+msgstr "预览展开模板后的维基文本；不会保存任何内容。"
+
+#: apps/webui (coordinator mirror)
+msgid "Provide the first page or revision."
+msgstr "提供第一个页面或修订。"
+
+#: apps/webui (coordinator mirror)
+msgid "Provide the second page or revision."
+msgstr "提供第二个页面或修订。"
+
+#: apps/webui (coordinator mirror)
+msgid "Purge"
+msgstr "刷新"
+
+#: apps/webui (coordinator mirror)
+msgid "Query modules"
+msgstr "query 模块"
+
+#: apps/webui (coordinator mirror)
+msgid "Random page in category"
+msgstr "分类中的随机页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Random page in namespace"
+msgstr "命名空间中的随机页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Random redirect"
+msgstr "随机重定向"
+
+#: apps/webui (coordinator mirror)
+msgid "Rebuild a page's rendered output and report the cache state."
+msgstr "重建页面的渲染输出并报告缓存状态。"
+
+#: apps/webui (coordinator mirror)
+msgid "Rebuild a page's rendered output on demand."
+msgstr "按需重建页面的渲染输出。"
+
+#: apps/webui (coordinator mirror)
+msgid "Replace feed URL"
+msgstr "替换 Feed URL"
+
+#: apps/webui (coordinator mirror)
+msgid "Result"
+msgstr "结果"
+
+#: apps/webui (coordinator mirror)
+msgid "Revision properties"
+msgstr "修订属性"
+
+#: apps/webui (coordinator mirror)
+msgid "Revoke feed URL"
+msgstr "吊销 Feed URL"
+
+#: apps/webui (coordinator mirror)
+msgid "Second page"
+msgstr "第二个页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Second revision"
+msgstr "第二个修订"
+
+#: apps/webui (coordinator mirror)
+msgid "Select pages"
+msgstr "选择页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Show the main-slot differences between two pages or revisions side by side."
+msgstr "并排显示两个页面或修订之间的主槽差异。"
+
+#: apps/webui (coordinator mirror)
+msgid "Source page"
+msgstr "源页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Subscribe to changes on your watched pages in a feed reader. The URL is private and works without signing in."
+msgstr "在 Feed 阅读器中订阅你监视页面的更改。该 URL 是私密的，无需登录即可使用。"
+
+#: apps/webui (coordinator mirror)
+msgid "Tag properties"
+msgstr "标签属性"
+
+#: apps/webui (coordinator mirror)
+msgid "Templates are expanded for display only; nothing is saved."
+msgstr "模板仅为显示而展开；不会保存任何内容。"
+
+#: apps/webui (coordinator mirror)
+msgid "That page could not be found."
+msgstr "找不到该页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "The implemented MediaWiki action API modules and the generated REST documentation."
+msgstr "已实现的 MediaWiki action API 模块和生成的 REST 文档。"
+
+#: apps/webui (coordinator mirror)
+msgid "The implemented action API modules and the REST documentation."
+msgstr "已实现的 action API 模块和 REST 文档。"
+
+#: apps/webui (coordinator mirror)
+msgid "The page that keeps its current content and receives the history."
+msgstr "保留当前内容并接收历史的页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "The page whose older revisions will move."
+msgstr "其旧修订将被移动的页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "The wikitext exceeds the %(limit)d-character expansion limit."
+msgstr "维基文本超过 %(limit)d 字符的展开上限。"
+
+#: apps/webui (coordinator mirror)
+msgid "This source page has no revisions older than its current revision."
+msgstr "此源页面没有早于其当前修订的修订。"
+
+#: apps/webui (coordinator mirror)
+msgid "To"
+msgstr "到"
+
+#: apps/webui (coordinator mirror)
+msgid "Top edits only"
+msgstr "仅最多编辑"
+
+#: apps/webui (coordinator mirror)
+msgid "Tracking categories:"
+msgstr "追踪分类："
+
+#: apps/webui (coordinator mirror)
+msgid "Two pages or revisions, compared side by side."
+msgstr "两个页面或修订，并排比较。"
+
+#: apps/webui (coordinator mirror)
+msgid "Used by page-dependent magic words such as PAGENAME."
+msgstr "用于依赖页面的魔术字，如 PAGENAME。"
+
+#: apps/webui (coordinator mirror)
+msgid "Watch all pages linked from a page"
+msgstr "监视从某页面链接的所有页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Watch linked pages"
+msgstr "监视链接页面"
+
+#: apps/webui (coordinator mirror)
+msgid "Watchers"
+msgstr "监视人数"
+
+#: apps/webui (coordinator mirror)
+msgid "Watchlist feed"
+msgstr "监视列表 Feed"
+
+#: apps/webui (coordinator mirror)
+msgid "Wikitext"
+msgstr "维基文本"
+
+#: apps/webui (coordinator mirror)
+msgid "You may not merge page histories."
+msgstr "你无权合并页面历史。"
+
+#: apps/webui (coordinator mirror)
+msgid "Your watchlist feed URL was created."
+msgstr "你的监视列表 Feed URL 已创建。"
+
+#: apps/webui (coordinator mirror)
+msgid "Your watchlist feed was revoked."
+msgstr "你的监视列表 Feed 已被吊销。"
+
+#: apps/webui (coordinator mirror)
+msgid "deleted"
+msgstr "已删除"
+
+#: apps/webui (coordinator mirror)
+msgid "deleted page"
+msgstr "已删除页面"
+
+#: apps/webui (coordinator mirror)
+msgid "unread"
+msgstr "未读"
