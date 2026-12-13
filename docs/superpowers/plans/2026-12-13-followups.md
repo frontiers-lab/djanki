@@ -139,10 +139,23 @@ is a separate project; document that decision in ADR 0027.
 
 ## Wave 3 candidates (only after the above are green)
 
-- Partial blocks (page/namespace/action restriction model) — ADR 0032.
-- Watchlist change notifications (minimal watcher email on revision create, opt-in,
-  deduped) — ADR 0033.
-- Recent-changes log-row interleaving / grouped rows — ADR 0034.
+- Hook emission wiring (phase E2) across revision/page/block/protection/tag/email/
+  rollback/parse-render boundaries — ADR 0030 follow-up.
+- Tag management (`Special:Tags`, REST tag administration, MediaWiki `list=tags`) —
+  ADR 0033.
+- Watchlist change notifications (opt-in watcher email on revision create, deduped
+  through the outbox) — ADR 0034.
+- Recent-changes log-row interleaving and grouped rows — ADR 0035.
+- Partial blocks (page/namespace/action restriction model) — ADR 0036.
+
+## Progress (2026-12-13)
+
+- Merged: E (typed hooks, ADR 0030), D (bot passwords/protection log/notifications,
+  ADR 0028), A (change tags, ADR 0026), C (Scribunto/tracking categories, ADR 0027).
+- Full suite after those merges: 753 passed.
+- In flight: B (block parity, ADR 0029), F (rollback, ADR 0031), G (dedicated log
+  pages, ADR 0032), K (zh-Hans mirrors), plus an independent security/correctness
+  review of the merged range.
 
 ## Workstream D — Web UI completion (ADR 0028)
 
