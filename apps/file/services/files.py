@@ -306,12 +306,15 @@ def file_revision_history(file_record: File) -> QuerySet[FileRevision]:
     return file_record.revisions.select_related("uploaded_by").order_by("-revision_number")
 
 
-def image_url_map(text: str) -> dict[str, str]:
-    """Return file-name to inline-URL mappings for the files linked in ``text``.
+def image_render_maps(text: str) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
+    """Return the inline-URL map and media-viewer metadata for linked files.
 
-    Names resolve through description-page aliases and redirects, and the map
-    includes both the written name and the primary file title so the renderer's
-    exact-name lookup succeeds either way.
+    The first map is the renderer's ``image_map``: written names, normalized
+    display names and primary file titles all point at the same inline URL.
+    The second map is keyed by that inline URL and carries what the browser's
+    lightbox needs but the rendered ``img`` cannot express: the primary file
+    name, its description-page URL and its download URL. Keying by URL lets the
+    client match images without re-implementing title normalization.
     """
     from apps.core.exceptions import InvalidTitle
     from apps.core.namespaces import FILE
@@ -322,11 +325,19 @@ def image_url_map(text: str) -> dict[str, str]:
     raw_names = list(parse_wikitext(text).images)
     resolved = resolve_file_names(raw_names)
     if not resolved:
-        return {}
+        return {}, {}
     url_by_key = {
         key: reverse("api-file-inline", kwargs={"file_id": file_record.pk})
         for key, file_record in resolved.items()
     }
+    viewer: dict[str, dict[str, str]] = {}
+    for key, file_record in resolved.items():
+        inline_url = url_by_key[key]
+        viewer[inline_url] = {
+            "name": file_record.title,
+            "page": reverse("wiki-page", kwargs={"title": f"File:{file_record.title}"}),
+            "download": reverse("api-file-download", kwargs={"file_id": file_record.pk}),
+        }
     urls: dict[str, str] = {}
     for raw in raw_names:
         try:
@@ -339,4 +350,15 @@ def image_url_map(text: str) -> dict[str, str]:
         urls[raw] = url
         urls[normalized.display] = url
         urls[resolved[normalized.key].title] = url
+    return urls, viewer
+
+
+def image_url_map(text: str) -> dict[str, str]:
+    """Return file-name to inline-URL mappings for the files linked in ``text``.
+
+    Names resolve through description-page aliases and redirects, and the map
+    includes both the written name and the primary file title so the renderer's
+    exact-name lookup succeeds either way.
+    """
+    urls, _viewer = image_render_maps(text)
     return urls

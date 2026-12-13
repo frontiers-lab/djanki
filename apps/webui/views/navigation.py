@@ -57,7 +57,7 @@ from apps.core.services.rollback import rollback_page
 from apps.core.services.tags import revision_tag_names
 from apps.core.titles import normalize_title
 from apps.core.services.titles import resolve_title
-from apps.file.services.files import image_url_map
+from apps.file.services.files import image_render_maps
 from apps.user.models import WikiUser
 from apps.user.services.preferences import (
     recent_changes_defaults,
@@ -166,7 +166,7 @@ def revision_view(request, lookup: str) -> HttpResponse:
         user=request.user,
         context_title=_full_title(page.namespace, page_title),
     )
-    images = image_url_map(main_text)
+    images, media_map = image_render_maps(main_text)
     variant = variant_for_request(request)
     main_text = convert_markup(main_text, variant)
     content = (
@@ -191,6 +191,7 @@ def revision_view(request, lookup: str) -> HttpResponse:
             "title": page_title,
             "revision": revision,
             "content": content,
+            "media_map": media_map,
             "page_url": _page_url(page),
             "history_url": wiki_history_url(_full_title(page.namespace, page_title)),
         },

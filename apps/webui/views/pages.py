@@ -50,7 +50,7 @@ from apps.core.services.titles import resolve_title
 from apps.core.titles import normalize_title
 from apps.file.exceptions import FileConflict
 from apps.file.services.description import build_file_properties
-from apps.file.services.files import image_url_map, upload_file
+from apps.file.services.files import image_render_maps, upload_file
 from apps.property.constants import system_hidden_category_keys
 from apps.property.selectors import (
     HIDDEN_CATEGORY_MAGIC_WORD,
@@ -167,6 +167,7 @@ def page_view(request, title: str) -> HttpResponse:
         return _file_page_response(request, page, revision, state, canonical_title)
 
     main_slot = state[SlotRole.MAIN]
+    media_map: dict[str, dict[str, str]] = {}
     variant = variant_for_request(request)
     if page.namespace == MODULE:
         # Module pages hold Lua source: never transclude, convert or render it.
@@ -177,7 +178,7 @@ def page_view(request, title: str) -> HttpResponse:
             user=request.user,
             context_title=canonical_title,
         )
-        images = image_url_map(main_text)
+        images, media_map = image_render_maps(main_text)
         # Convert visible source (including -{...}- rules) before rendering, then
         # convert the rendered text nodes so plugin output is covered too. Link
         # targets and attributes are protected by both passes.
@@ -218,6 +219,7 @@ def page_view(request, title: str) -> HttpResponse:
             "page": page,
             "revision": revision,
             "content": content,
+            "media_map": media_map,
             "meta_description": summary,
             "meta_structured_data": article_json_ld(
                 title=canonical_title,
@@ -336,6 +338,7 @@ def edit_view(request, title: str) -> HttpResponse:
     if revision is None:
         raise Http404
     state = get_revision_state(revision)
+    content_model = state[SlotRole.MAIN].content_model
     # ConfirmEdit-style gate: anonymous edits need an answer, signed-in edits do not.
     captcha_required = captcha_enabled() and request.user.is_anonymous
     if request.method == "GET":
@@ -348,6 +351,7 @@ def edit_view(request, title: str) -> HttpResponse:
             canonical_title,
             form,
             captcha_question=captcha_question(request, required=captcha_required),
+            content_model=content_model,
         )
 
     form = EditPageForm(request.POST, captcha_required=captcha_required)
@@ -358,6 +362,7 @@ def edit_view(request, title: str) -> HttpResponse:
             form,
             status=400,
             captcha_question=captcha_question(request, required=captcha_required),
+            content_model=content_model,
         )
 
     try:
@@ -381,6 +386,7 @@ def edit_view(request, title: str) -> HttpResponse:
             form,
             status=409,
             captcha_question=captcha_question(request, required=captcha_required),
+            content_model=content_model,
         )
     except (ContentValidationError, InvalidTitle, TitleConflict, UnknownTag, InactiveTag) as exc:
         form.add_error(None, getattr(exc, "message", str(exc)))
@@ -390,6 +396,7 @@ def edit_view(request, title: str) -> HttpResponse:
             form,
             status=400,
             captcha_question=captcha_question(request, required=captcha_required),
+            content_model=content_model,
         )
     except PermissionDenied:
         return HttpResponseForbidden(ui("You do not have permission to edit this page."))
@@ -441,7 +448,7 @@ def edit_preview_view(request, title: str) -> JsonResponse:
         user=request.user,
         context_title=canonical_title,
     )
-    images = image_url_map(text)
+    images, media_map = image_render_maps(text)
     variant = variant_for_request(request)
     text = convert_markup(text, variant)
     if content_model == ContentModel.MARKDOWN:
@@ -450,7 +457,7 @@ def edit_preview_view(request, title: str) -> JsonResponse:
         html = render_wikitext(text, image_map=images)
     html = str(apply_filters("render.html", html, page=page, content_model=content_model))
     html = convert_html(html, variant)
-    return JsonResponse({"html": html})
+    return JsonResponse({"html": html, "media": media_map})
 
 
 def properties_view(request, title: str) -> HttpResponse:
@@ -726,6 +733,7 @@ def _render_edit_form(
     status: int = 200,
     page_exists: bool = True,
     captcha_question: str = "",
+    content_model: str = ContentModel.MARKDOWN,
 ) -> HttpResponse:
     """Render the content editor with its canonical title and supplied status."""
     return render(
@@ -736,6 +744,7 @@ def _render_edit_form(
             "form": form,
             "page_exists": page_exists,
             "captcha_question": captcha_question,
+            "content_model": content_model,
         },
         status=status,
     )
@@ -846,7 +855,7 @@ def _file_page_response(
 
     main_slot = state[SlotRole.MAIN]
     main_text = expand_templates(main_slot.text, user=request.user, context_title=canonical_title)
-    images = image_url_map(main_text)
+    images, media_map = image_render_maps(main_text)
     variant = variant_for_request(request)
     main_text = convert_markup(main_text, variant)
     if main_slot.content_model == ContentModel.MARKDOWN:
@@ -882,6 +891,7 @@ def _file_page_response(
                 else ""
             ),
             "content": content,
+            "media_map": media_map,
             "page": page,
             "revision": revision,
             "can_edit": can(request.user, "edit", page),

@@ -1,0 +1,18 @@
+{% load i18n interface_tags webui_tags %}{% comment %}
+  The shared media lightbox. It is inert markup without JavaScript: a closed
+  <dialog> is not rendered, and every content image keeps its ordinary <img>
+  behaviour. The enhancement in djanki.js fills the stage and links.
+{% endcomment %}
+<dialog class="media-viewer" data-media-viewer data-title="{% ui 'Image viewer' %}" data-view-label="{% ui 'View image' %}" aria-labelledby="djanki-media-caption">
+  <button class="icon-button media-viewer__close" type="button" data-media-close aria-label="{% ui 'Close' %}" title="{% ui 'Close' %}">{% icon "close" %}</button>
+  <div class="media-viewer__stage">
+    <img class="media-viewer__image" data-media-image alt="">
+  </div>
+  <div class="media-viewer__bar">
+    <p class="media-viewer__caption" id="djanki-media-caption" data-media-caption></p>
+    <div class="media-viewer__links">
+      <a class="button button--small" data-media-file-link hidden>{% ui "File page" %}</a>
+      <a class="button button--small" data-media-download hidden>{% ui "Download" %}</a>
+    </div>
+  </div>
+</dialog>

@@ -228,6 +228,61 @@ region alone (ADR 0017).
 The full design rationale — tokens, breakpoints, and why each component exists — is in
 [design/index.md](design/index.md).
 
+## Editor assistance and media viewer
+
+The content editor keeps its server-rendered form as the source of truth. The
+progressive additions in `static/webui/djanki.js` never create a second editing
+surface and every one of them can disappear without blocking a save:
+
+- **Syntax overlay.** A `<pre class="editor-highlight">` sits behind the main
+  textarea. The textarea's text is made transparent only after the client has
+  built the overlay (`.editor-surface.has-highlight`), so a reader without
+  JavaScript still sees ordinary editable text. The highlighter is a small
+  regex tokenizer, not a parser: it colours Markdown and wikitext headings,
+  lists, links, `{{templates}}`, tags, bold/italic spans, inline code, fenced
+  code and comments. The overlay is `aria-hidden="true"`; it is a visual aid
+  only. JavaScript copies the textarea's `clientWidth`/`clientHeight` and scroll
+  offsets onto the overlay so wrapping, caret position and scrolling stay
+  aligned, including after a vertical resize or a font load.
+- **Find and replace.** Ctrl/Cmd+F inside the editor opens a panel with
+  next/previous, replace and replace all. Matching is case-insensitive and uses
+  the original string offsets, so non-ASCII text is not re-indexed. Edits go
+  through `document.execCommand("insertText")` when available, falling back to
+  `setRangeText`; this keeps native textarea undo where the browser supports it.
+- **Template insertion.** The toolbar's `{{T}}` button inserts `{{Template}}`
+  around the selection, just like the other formatting commands.
+
+The editor still supports the existing Write/Preview tabs, Ctrl/Cmd+Enter
+publish and the unsaved-change guard.
+
+### Media viewer
+
+Rendered content images can open a MultimediaViewer-style lightbox. The shared
+`webui/_media_viewer.html` partial is a native `<dialog>` included by
+`base.html`; without JavaScript it stays closed and images keep their ordinary
+behaviour. `image_render_maps()` in `apps/file/services/files.py` returns both
+the renderer's existing name→URL map and a second inline-URL→metadata map
+(primary file name, description-page URL and download URL). The page, file and
+revision views pass that map to `{{ media_map|json_script:"djanki-media-map" }}`;
+the preview endpoint returns the same object in its JSON.
+
+`initMediaViewer()` matches each `.prose img` against the map and adds a small
+"view" button. Images that are not inside a link also open the viewer on click,
+Enter or Space. Images inside links keep the link as the primary action: the
+view button is rendered beside the anchor rather than nested inside it. The
+dialog shows the full inline image, the caption or alt text, a file-page link
+and a download link when the map has them; external Markdown images still get a
+basic viewer without those links. Escape, the close button and a backdrop click
+close it. Native `showModal()` supplies the focus trap and focus restoration;
+browsers without it get an equivalent manual Tab trap.
+
+**Security note.** Syntax highlighting and the media viewer are client-side
+presentation. The overlay builds its HTML from escaped text and never executes
+source markup, but it is not a sanitizer or a security boundary. Untrusted
+content is still escaped by the server renderer (`apps/parser/render.py`), and
+the lightbox uses URLs and labels the server produced. No CDN, frontend
+framework, build step or new dependency is involved.
+
 ## Interfaces
 
 - Consumes: `resolve_title`, `resolve_revision`, `get_revision_state`, `page_history`,

@@ -49,6 +49,9 @@
             <button class="editor-toolbar__button" type="button" data-md="heading" aria-label="{% ui 'Heading' %}" title="{% ui 'Heading' %}">{% icon "type" %}</button>
             <button class="editor-toolbar__button" type="button" data-md="list" aria-label="{% ui 'Bulleted list' %}" title="{% ui 'Bulleted list' %}">{% icon "list" %}</button>
             <button class="editor-toolbar__button" type="button" data-md="quote" aria-label="{% ui 'Quote' %}" title="{% ui 'Quote' %}">{% icon "quote" %}</button>
+            <button class="editor-toolbar__button" type="button" data-md="template" aria-label="{% ui 'Insert template' %}" title="{% ui 'Insert template' %}"><span aria-hidden="true">&#123;&#123;T&#125;&#125;</span></button>
+            <span class="editor-toolbar__sep" aria-hidden="true"></span>
+            <button class="editor-toolbar__button" type="button" data-editor-find-open aria-controls="editor-find-panel" aria-expanded="false" aria-label="{% ui 'Find and replace' %}" title="{% ui 'Find and replace' %}">{% icon "search" %}</button>
           </div>
           <div class="editor-toolbar__modes" role="group" aria-label="{% ui 'Editor mode' %}">
             <button class="editor-toolbar__mode" type="button" data-editor-mode="write" aria-pressed="true">{% ui "Write" %}</button>
@@ -56,7 +59,25 @@
           </div>
         </div>
 
-        <div class="editor-surface" data-mode="write">
+        <div class="editor-find" id="editor-find-panel" data-editor-find data-no-matches="{% ui 'No matches' %}" data-replaced-all="{% ui 'Replaced all' %}" hidden role="search" aria-label="{% ui 'Find and replace' %}">
+          <div class="editor-find__row">
+            <label class="visually-hidden" for="editor-find-query">{% ui "Find" %}</label>
+            <input class="input editor-find__input" id="editor-find-query" type="search" data-find-query placeholder="{% ui 'Find' %}" autocomplete="off">
+            <button class="button button--small button--quiet" type="button" data-find-prev aria-label="{% ui 'Previous' %}" title="{% ui 'Previous' %}">{% icon "arrow-left" %}</button>
+            <button class="button button--small button--quiet" type="button" data-find-next aria-label="{% ui 'Next' %}" title="{% ui 'Next' %}">{% icon "arrow-right" %}</button>
+            <span class="editor-find__status" data-find-status aria-live="polite"></span>
+            <button class="icon-button editor-find__close" type="button" data-find-close aria-label="{% ui 'Close' %}" title="{% ui 'Close' %}">{% icon "close" %}</button>
+          </div>
+          <div class="editor-find__row">
+            <label class="visually-hidden" for="editor-find-replacement">{% ui "Replace with" %}</label>
+            <input class="input editor-find__input" id="editor-find-replacement" type="text" data-find-replacement placeholder="{% ui 'Replace with' %}" autocomplete="off">
+            <button class="button button--small" type="button" data-find-replace>{% ui "Replace" %}</button>
+            <button class="button button--small" type="button" data-find-replace-all>{% ui "Replace all" %}</button>
+          </div>
+        </div>
+
+        <div class="editor-surface" data-mode="write" data-editor-language="{{ content_model|default:'markdown' }}">
+          <div class="editor-highlight" data-editor-highlight aria-hidden="true"><code></code></div>
           {{ form.main }}
           <div class="editor-preview prose" data-editor-preview data-error="{% ui 'The preview could not be loaded.' %}" aria-live="polite"></div>
         </div>

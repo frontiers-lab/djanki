@@ -80,6 +80,7 @@
     <div class="doc-body">
       <div class="prose" data-page-body>{{ content|safe }}</div>
     </div>
+    {% if media_map %}{{ media_map|json_script:"djanki-media-map" }}{% endif %}
   {% endif %}
 
   {% if category_rows %}
