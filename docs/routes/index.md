@@ -147,6 +147,12 @@ See [API app](../apps/api/index.md) for request/response details.
 | POST | `/api/v1/users/{id}/rename` |
 | GET/PUT/POST | `/api/v1/templates/{lookup}/templatedata` |
 | GET | `/api/v1/files/{id}/revisions/{revision_id}/download` |
+| GET/POST | `/special/merge-history/`, `/special/compare-pages/`, `/special/expand-templates/`, `/special/purge/`, `/special/api-help/` (ADR 0058) |
+| GET/POST | `/special/abuse-filter/`, `/special/abuse-filter/log/` (ADR 0062) |
+| GET | `/special/checkuser/` (superuser only, ADR 0063) |
+| GET | `/notifications/`, `/watchlist/feed/<token>/`, `/recent-changes/feed/atom/` |
+| POST | `/thanks/{revision_id}`, `/api/v1/revisions/{lookup}/thanks`, `action=thank` |
+| GET/POST | `/special/replace-text/`, `/special/gadgets/`, `/templatedata/{title}` |
 
 `{revid-or-slug}` accepts a decimal global revid or `p{page_id}-r{page_rev_number}`.
 

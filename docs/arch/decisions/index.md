@@ -80,3 +80,6 @@ Each ADR follows the same structure: status, context, decision, consequences, re
 - [0072: RTL layout](0072-rtl-layout.md)
 - [0073: Template insertion and suggestion recall](0073-template-insertion-and-suggestion-recall.md)
 - [0076: Editable sidebar](0076-editable-sidebar.md)
+- [0070: Watcher counts, history sizes and contribution filters](0070-watcher-counts-history-sizes-and-contribution-filters.md)
+- [0074: CodeEditor content models](0074-codeeditor-content-models.md)
+- [0075: Gadgets](0075-gadgets.md)
