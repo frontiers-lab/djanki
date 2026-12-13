@@ -52,9 +52,10 @@ new_value = hook_registry.apply_filters(
 )
 ```
 
-第一个文档参数是当前值，并按位置传入；处理程序返回替换值，或返回 `None` 表示
-不变。非 `None` 结果必须匹配 `return_type`；`propagate` 下抛出
-`HookResultError`，`isolate` 下监听器会被记录并跳过。最终值返回给调用者。
+第一个文档参数是当前值，并按位置传入；其余每个文档参数都按关键字传入。处理程序
+返回替换值，或返回 `None` 表示不变。非 `None` 结果必须匹配 `return_type`；
+`propagate` 下抛出 `HookResultError`，`isolate` 下监听器会被记录并跳过。最终值返回
+给调用者。
 
 ### First result
 
@@ -62,8 +63,8 @@ new_value = hook_registry.apply_filters(
 answer = hook_registry.first_result("extension.lookup", key="x", context={})
 ```
 
-处理程序返回值或 `None`；第一个非 `None` 结果胜出，后续处理程序被跳过。结果类型
-会像 filter 结果一样检查。
+First-result 处理程序完全以关键字参数调用。处理程序返回值或 `None`；第一个非
+`None` 结果胜出，后续处理程序被跳过。结果类型会像 filter 结果一样检查。
 
 ## 服务边界契约
 
@@ -89,13 +90,40 @@ v1.1 在功能需要转换或否决单个操作的位置添加逐事件载荷。
 
 `apps/core/services/hooks_helpers.py` 是这些载荷的规范发出器。
 
+### 发出状态与否决语义（phase E2）
+
+| 钩子 | 触发位置 | 载荷 | 否决 / 失败 |
+| --- | --- | --- | --- |
+| `revision.before_create` | `create_revision` 在页面锁和 `base_revid` 检查之后、写入任何行之前 | 草稿加 `page_id`、`actor`、`base_revid`、`content_model` | `HookVeto` → `HookVetoed`；不写入任何修订、槽位或标签行 |
+| `revision.after_create` | `create_revision` 在槽位、页面指针、标签和投影之后 | 类型化槽位映射（`role` → 规范文本） | 抛出异常会回滚修订 |
+| `page.delete` | `delete_page` 在释放投影和设置 `is_deleted` 之前 | 类型化载荷 | `HookVeto` → `HookVetoed` |
+| `page.restore` | `restore_page` 在重建投影和清除 `is_deleted` 之前 | 类型化载荷 | `HookVeto` → `HookVetoed` |
+| `block.create`、`block.lift` | `block_user`、`unblock_user`、`unblock_ip` 在行变更之前 | 类型化载荷 | `HookVeto` → `InvalidBlock` |
+| `protection.change` | `protect_page` 对每个请求的操作在其变更之前各触发一次 | 类型化载荷 | `HookVeto` → `HookVetoed`；同一请求中较早的操作会回滚 |
+| `tag.apply`、`tag.remove` | `apply_revision_tags` / `remove_revision_tags` 在行变更之后 | 新写入 / 实际移除的名称 | 抛出异常会中止调用方的事务 |
+| `email.send` | `apps/user/services/email.py` 中的每条出站消息 | 含 `to`、`subject`、`body`、`from_email`、`reply_to`、`headers` 以及 `actor` 和 `kind` 的信封 | `HookVeto` → `EmailUnavailable`；空的 `to` 会抑制投递 |
+| `rollback.perform` | `rollback_page` 在恢复修订持久化之后 | 类型化载荷 | 抛出异常会回滚 |
+| `parser.before_parse`、`renderer.before_render` | 已声明；由 parser/render 工作流接线 | 源字符串 | `HookVeto` 会中止解析/渲染 |
+
+`revision.before_create` 和 `email.send` 是这一组中的转换型 filter。`create_revision`
+在草稿未改变时复用调用方的 `Content` 行，对变更后的槽位文本重新规范化，并对变更后
+的 properties 对象运行 `validate_properties`，因此转换后的草稿仍会通过常规校验。
+`email.send` 可以重写收件人、主题、正文、发送者、`reply_to` 和 headers（后两者会把
+投递切换为 `EmailMessage`），用空收件人列表抑制消息，或否决它。
+
+旧的事后生命周期 action（`page.created`、`page.deleted`、`page.protected`、
+`user.blocked` 等）仍通过 `emit_operation` 触发，因此服务可能同时发出类型化的
+before/after 契约和通用信封。
+
 ## 注册规则
 
 - 注册名在规格内稳定且唯一。替换相同的 callable、插件、优先级和 kind 是幂等的，
   并保持其在同优先级中的位置；用不同 callable、插件或优先级替换会记录 `duplicate`
   诊断。
-- 注册时校验可调用对象签名与规格的 `parameters`；处理程序必须接受每个关键字（或
-  声明 `**kwargs`），且 filter/first 处理程序必须按位置接受第一个参数。
+- 注册时校验可调用对象签名与规格的 `parameters`。filter 必须按位置接受第一个参数
+  （或声明 `*args`），并按关键字接受其余每个参数；action 或 first-result 处理程序
+  必须按关键字接受每个参数。`**kwargs` 接受未知关键字，但不会使仅限位置参数可以
+  按名称调用。
 - 注册可以声明 `kind`；与 spec 不一致的声明会被拒绝。
 - 未知规格名抛出 `UnknownHookError`。
 - 失败的注册以及标记为 `requires_provider` 但没有监听器的契约会作为
@@ -153,6 +181,11 @@ class Plugin:
 - 两种错误策略下的 filter 和 first-result 返回类型强制；
 - 参考插件的 filter/action 顺序、first-result 短路和 `HookVeto` 中止路径；
 - 旧 `register_hook`/`dispatch_hook` 委托。
+
+`apps/extension/test_hooks_service_boundaries.py` 覆盖通过服务进行的 phase E2
+接线：参考插件观察每个类型化载荷；修订草稿转换会持久化；修订、页面删除、页面恢复
+和保护否决会回滚；标签钩子只在真实写入时触发；每种邮件 `kind` 都会经过信封过滤
+器；优先级穿线和传播式错误策略仍然成立。
 
 生成的界面消息注册表由 `apps/interface/tests/test_messages.py` 与
 `extract_interface_messages --check` 单独检查。

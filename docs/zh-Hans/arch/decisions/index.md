@@ -37,3 +37,6 @@
 - [0030：类型化钩子补全与插件宿主加固](0030-typed-hook-completion.md)
 - [0031：回退](0031-rollback.md)
 - [0032：专用操作日志页面](0032-dedicated-log-pages.md)
+- [0033：中文变体转换](0033-chinese-variant-conversion.md)
+- [0034：标签管理](0034-tag-administration.md)
+- [0036：监视列表变更通知](0036-watchlist-notifications.md)

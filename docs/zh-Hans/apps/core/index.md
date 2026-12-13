@@ -59,14 +59,17 @@
 
 `create_revision()` 会调用投影注册表（`projections.py`），因此标题以及所有已注册投影（分类、文件使用、模板、链接和搜索）都在同一个事务中从同一个 properties 对象派生。参见 [ADR 0011](../../arch/decisions/0011-projection-registry-and-parser-boundary.md)。删除页面会释放标题绑定和分类绑定；恢复会重新同步它们，如果标题已被占用则会以 `TitleConflict` 失败。生命周期钩子是 `common/hooks.py` 中的类型化 action 契约；它们在领域事务内按优先级同步运行，失败会回滚写入。`apps.special` 订阅规范化的 `operation` 事件以持久化统一操作日志。读取/渲染边界还暴露 `interface.text`、`render.html` 与 `search.query` 过滤点（ADR 0020）。
 
+Phase E2 接好了类型化服务边界（hooks v1.1）。`create_revision` 在页面锁和 `base_revid` 检查之后、写入任何行之前运行 `revision.before_create`：监听器可以转换 main 文本、properties 或注释；变更后的值会重新规范化并重新校验 properties，未变更的值会复用调用方的 `Content` 行。`revision.after_create` 在槽位、页面指针、标签和投影之后触发。`delete_page`/`restore_page` 在变更之前立即发出 `page.delete`/`page.restore`，`protect_page` 对每个请求的操作各发出一次 `protection.change`，标签服务仅在行确实写入或移除时发出 `tag.apply`/`tag.remove`。before-action 的 `HookVeto` 在回滚事务后变为 `HookVetoed`（一种普通领域错误）。参见 [hooks-v1](../../contracts/hooks-v1.md) 和 [ADR 0030](../../arch/decisions/0030-typed-hook-completion.md)。
+
 ## 变更标签
 
 `ChangeTag` 是站点管理的注册表（唯一 slug `name`、可选的
 `display_name`/`description`、`active` 以及定义操作者）。`RevisionTag`
 将一个标签应用到一个修订，具有 `(revision, tag)` 唯一约束和应用操作者快照。
 内置标签（`rollback`、`mw-undo`、`mw-manual-revert`、`mw-replace`、`mw-blank`）
-由迁移 `0012` 播种；反向迁移只移除这些名称，`manage.py seed_change_tags`
-重新运行同一个幂等辅助函数。
+由迁移 `0012` 播种；反向该迁移是 no-op，因为同一迁移会删除 `ChangeTag`/`RevisionTag`
+表，之后的向前运行会重新播种。`manage.py seed_change_tags` 重新运行同一个幂等
+辅助函数。
 
 `services/tags.py` 拥有写入路径。`resolve_tags(names, actor=...)` 校验注册表
 存在性以及（应用时）活跃状态和 `core.apply_change_tags` 权限，抛出
@@ -77,6 +80,13 @@
 上传也是如此。`revision.created` 携带追加式 `tags` 数组。因此内置的
 `rollback`、撤销和手动回退实现无需第二次写入即可为其创建的修订打标签。带现有
 应用的标签删除被有意推迟（`RevisionTag.tag` 为 `PROTECT`）。
+
+标签定义通过 [ADR 0034](../../arch/decisions/0034-tag-administration.md) 新增的三个
+前端管理：`/special/tags/` 的 `Special:Tags`、REST `/api/v1/tags/` 端点，以及
+MediaWiki `action=query&list=tags`。三者都调用 `define_change_tag` 和
+`set_change_tag_active`；没有第二条写入路径。注册表列出使用次数、定义者快照和
+定义时间，停用会保留每一条历史 `RevisionTag` 行。读取需要 `core.read`；定义和
+状态变更需要 `core.manage_change_tags`。
 
 ## 修订巡查
 

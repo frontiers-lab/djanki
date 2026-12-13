@@ -52,6 +52,7 @@
 | `/user/{name}` / `/user/{name}/talk` | `users.user_page_view` / `user_talk_view` | 重定向到用户页/讨论页 |
 | `/user/{name}/email` | `users.email_user_view` | wiki 中介邮件 |
 | `/special/user-rights/` 等 | `special_users.*` | 用户权限、组权限、封禁与解封；封禁支持禁止邮件、自己的讨论页与隐藏用户选项，解封接受 `#123` |
+| `/special/tags/` | `tags.tags_view` | 列出带使用情况的变更标签注册表，定义/更新标签，并在不删除历史的情况下激活/停用；`/wiki/Special:Tags` 重定向到这里 |
 | `/special/bot-passwords/` | `users.bot_passwords_view` | 仅限所有者的机器人密码列表/创建/撤销；生成的密钥以 `no-store` 显示一次；`/wiki/Special:BotPasswords` 重定向到这里 |
 | `/special/log/{type}/` | `special.special_log_view` | 一种专用 MediaWiki 日志（`delete`、`block`、`rights`、`upload`、`move`、`patrol`）；未知类型 404 |
 | `/search/` | `navigation.search_view` | 搜索表单和分页的当前修订结果 |
@@ -82,6 +83,16 @@ REST API 相同的读取权限规则。
   变更标签 chip、用户/讨论/贡献链接和监视强调。历史行也显示标签 chip。
 - 编辑、创建和上传表单接受逗号分隔的变更标签。未知或非活跃标签会重新渲染表单
   并显示领域错误，且不写入任何内容。
+- `Special:Tags` 列出标签注册表，含名称、显示名、描述、活跃状态、使用次数、定义者
+  和定义时间，并可按 `q` 和 `active` 筛选。列表使用 `core.read` 即可读取。对于
+  持有 `core.manage_change_tags` 的调用者，页面还会渲染受 CSRF 保护的定义表单和
+  逐行激活/停用按钮；服务会再次强制该权限。停用会保留每一条历史应用。参见
+  [ADR 0034](../../arch/decisions/0034-tag-administration.md)。
+- 偏好存储在 `apps.user.models.UserPreferences`；时区由
+  `apps.user.middleware.UserTimezoneMiddleware` 从会话激活。监视列表分区还提供
+  选择性加入的 `watchlist_email` 复选框；邮件仍受邮件分区的 `email_allow`、已
+  确认地址和站点邮件开关门控。语言字段接受 `settings.LANGUAGES` 中的每个代码；
+  中文区域代码按原样保存，激活其字形目录，并在后续请求中驱动内容转换。
 
 ## 呈现
 
@@ -122,9 +133,10 @@ REST API 相同的读取权限规则。
   不改动布局的情况下替换其内容。
 - `/preferences/?section=tokens` 创建、轮换和吊销 API 令牌。机器人卡片是共享
   partial（`webui/_bot_credentials.html`），由偏好设置和 `/special/bot-passwords/`
-  渲染：创建需要 `user.bot`，而列出和撤销在该权限被移除后仍可用。生成的密钥仅在
-  直接 POST 响应中渲染，并带 `Cache-Control: no-store`；它永远不会被重定向、存储
-  在会话中、写入消息或放入日志。
+  渲染：创建需要 `user.bot`，而列出和撤销在该权限被移除后仍可用。每个携带生成的
+  令牌或密钥的偏好设置或 bot-passwords 响应（创建、轮换和创建机器人）都会以
+  `Cache-Control: no-store` 渲染；值永远不会被重定向、存储在会话中、写入消息或
+  放入日志。
 
 完整的设计理由——令牌、断点以及每个组件为何存在——见 [design/index.md](design/index.md)。
 

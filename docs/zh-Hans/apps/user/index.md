@@ -159,7 +159,8 @@ uv run pytest apps/user/tests -q
 ```
 
 测试覆盖用户组初始化/幂等性、封禁/解封、过期、自我封禁拒绝、权限检查，以及保护
-过期通知（soon/expired 窗口、收件人门控、去重、级联、禁用邮件和投递失败）。
+过期通知（soon/expired 窗口、收件人门控、去重、级联、禁用邮件和投递失败）。监视
+列表通知在上文对应章节中覆盖。
 
 
 ## 监视列表
@@ -171,6 +172,34 @@ uv run pytest apps/user/tests -q
 - REST：`POST/DELETE /api/v1/pages/{id}/watch`、`GET /api/v1/watchlist/`。
 - MediaWiki：`action=watch`（配合 `unwatch=true`）和 `list=watchlist`。
 - Web UI：页面上的监视/取消监视按钮以及 `/watchlist/`。
+
+## 监视列表变更通知
+
+`UserPreferences.watchlist_email`（默认 `False`）是通知的选择性加入开关；它与其他
+监视列表默认值一起在 `/preferences/?section=watchlist` 编辑。`email_allow` 仍会
+门控所有 wiki 邮件，因此两个开关都必须打开。
+
+`user.WatchlistNotice` 为每个 `(user, revision)` 记录一次成功发送，含页面和
+`sent_at`。唯一约束是消费端的幂等键，两个外键都会级联。
+
+`apps.user.services.watchlist_notifications.notify_watchlist_changes(limit=None)`
+从最旧开始读取 `revision.created` outbox 事件（每次最多 `limit` 个事件；`None`
+读取整个日志），并为每个监视者发送一条纯文本消息。它**不会**把 outbox 事件标记
+为已投递，因此 relay 和其他消费者仍能收到它们。对每个事件，它加载修订和页面，
+排除作者，并要求监视者活跃、未删除、拥有已确认地址、`email_allow=True` 且
+`watchlist_email=True`；缺失偏好行不符合条件。已删除/已隐藏页面和已隐藏修订会被
+完全跳过，因此不会泄露标题、编辑者或摘要。邮件不可用时，每个候选人都计为跳过，
+且不记录通知。
+
+去重和投递按监视者各一个事务：通知插入和消息发送都在 `transaction.atomic()` 内
+完成，因此投递错误会回滚插入并在后续轮次重试，而唯一约束会阻止两个并发清扫重复
+发送。清扫返回 `sent`/`skipped`/`failed` 并记录失败。消息携带页面标题、编辑者、
+摘要、小编辑/机器人标志、修订永久链接和页面链接，并以 `DJANKI_SITE_URL` 为前缀。
+`send_watchlist_change_email()` 只格式化一条消息；清扫拥有资格判断和去重。
+
+`manage.py notify_watchlist [--limit N]` 是 cron 入口点，并打印
+`sent=… skipped=… failed=…`。可在 `relay_outbox` 之后或独立运行；两种方式下它都
+读取相同的事件行。
 
 
 ## 注册与登录
@@ -229,8 +258,9 @@ bot 密码；创建需要 `user.bot`，而列出和撤销在该权限被移除�
 ## 用户偏好
 
 `UserPreferences` 使用类型化列保存：签名、界面语言、时区、邮件选项、监视列表默认值
-（天数、行数、隐藏小编辑/机器人、编辑/创建时自动监视）、最近更改默认值（天数、行数、
-隐藏小编辑/机器人/匿名/已巡查/自己）以及 `rc_last_visit` 水位线。
+（天数、行数、隐藏小编辑/机器人、编辑/创建时自动监视、`watchlist_email` 邮件通知）、
+最近更改默认值（天数、行数、隐藏小编辑/机器人/匿名/已巡查/自己）以及
+`rc_last_visit` 水位线。
 
 `apps.user.services.preferences` 提供 `get_preferences`（按需创建）、
 `update_preferences`、`recent_changes_defaults`、`watchlist_defaults` 和
@@ -283,7 +313,8 @@ bot 密码；创建需要 `user.bot`，而列出和撤销在该权限被移除�
 保护者（`set_by`）加上页面的监视者；每个人都必须活跃、未删除、拥有已确认地址，
 且未设置 `UserPreferences.email_allow=False`（缺失行表示允许）。邮件不可用时，
 每个候选人都计为跳过。投递失败会被记录并计为失败，且不写去重行，因此后续运行
-会重试。
+会重试。去重插入在自己的 savepoint 中运行；如果并发清扫已经记录了同一通知，重放
+会计为跳过而不是已发送。
 
 `manage.py notify_protection_expiry [--days N]` 是 cron 入口点，并打印
 `sent=… skipped=… failed=…`。`DJANKI_PROTECTION_EXPIRY_WARNING_DAYS`（默认 7）
