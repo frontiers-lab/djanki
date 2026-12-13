@@ -45,6 +45,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
         choices=[
             "query",
             "parse",
+            "opensearch",
             "edit",
             "move",
             "delete",
@@ -157,6 +158,8 @@ class MediaWikiActionSerializer(serializers.Serializer):
     clshow = serializers.CharField(required=False, allow_blank=True, default="")
     meta = serializers.CharField(required=False, allow_blank=True, default="")
     list = serializers.CharField(required=False, default="")
+    search = serializers.CharField(required=False, allow_blank=True, default="", max_length=255)
+    limit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=20)
     aplimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
     srlimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
     srsearch = serializers.CharField(required=False, allow_blank=True, default="")
@@ -349,6 +352,18 @@ class MediaWikiActionSerializer(serializers.Serializer):
             attrs["srnamespace_set"] = self._parse_search_namespaces(attrs["srnamespace"])
         elif attrs["list"]:
             raise serializers.ValidationError({"list": "List modules are query-only."})
+        if attrs["action"] == "opensearch":
+            if not attrs["search"].strip():
+                raise serializers.ValidationError({"search": "OpenSearch requires a query."})
+            if "namespace" in self.initial_data:
+                namespace = attrs["namespace"]
+                if not is_known_namespace(namespace):
+                    raise serializers.ValidationError(
+                        {"namespace": f"Unknown namespace: {namespace}"}
+                    )
+                attrs["opensearch_namespaces"] = [namespace]
+            else:
+                attrs["opensearch_namespaces"] = None
         if attrs["action"] == "parse" and "page" not in attrs and "title" not in attrs:
             raise serializers.ValidationError({"page": "Parse requires a page or title."})
         if attrs["action"] == "upload" and "file" not in self.initial_data:
@@ -373,6 +388,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
         required_fields = {
             "query": () if list_modules or attrs.get("meta_set") else ("title",),
             "parse": (),
+            "opensearch": (),
             "edit": ("title", "text"),
             "move": ("from_title", "to_title", "baserevid"),
             "delete": ("title",),

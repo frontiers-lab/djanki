@@ -280,6 +280,15 @@
     background: var(--selection);
   }
 
+  /* Search-term emphasis. The token pair keeps ink contrast in both themes;
+     the subtle wash marks the term without shouting over the result text. */
+  mark {
+    background: var(--attention-wash);
+    color: var(--ink);
+    padding: 0 0.08em;
+    border-radius: var(--r-xs);
+  }
+
   a {
     color: var(--link);
     text-decoration-thickness: 1px;

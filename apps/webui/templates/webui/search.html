@@ -36,9 +36,9 @@
       <ul class="list list--padded">
         {% for result in results %}
           <li class="list__item list__item--stacked">
-            <a class="list__title" href="{{ result.page_url }}">{{ result.document.title }}</a>
-            {% if result.snippet %}
-              <p class="list__note">{{ result.snippet }}</p>
+            <a class="list__title" href="{{ result.page_url }}">{{ result.title_html|safe }}</a>
+            {% if result.snippet_html %}
+              <p class="list__note">{{ result.snippet_html|safe }}</p>
             {% endif %}
           </li>
         {% endfor %}

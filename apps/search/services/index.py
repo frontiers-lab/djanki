@@ -27,6 +27,12 @@ SUGGESTION_SCAN_LIMIT = 500
 SUGGESTION_CUTOFF = 0.6
 """Minimum :func:`difflib.get_close_matches` similarity for a suggestion."""
 
+OPENSEARCH_DEFAULT_LIMIT = 10
+"""Default number of titles returned by :func:`search_opensearch`."""
+
+OPENSEARCH_MAX_LIMIT = 20
+"""Largest number of titles MediaWiki's ``action=opensearch`` returns."""
+
 
 @dataclass(frozen=True)
 class SearchSuggestion:
@@ -35,6 +41,16 @@ class SearchSuggestion:
     page_id: int
     title: str
     namespace: int
+
+
+@dataclass(frozen=True)
+class OpenSearchHit:
+    """One readable title match for the MediaWiki opensearch response."""
+
+    page_id: int
+    title: str
+    namespace: int
+    description: str
 
 
 def _visible_documents(user: object) -> QuerySet[SearchDocument]:
@@ -165,6 +181,68 @@ def search_suggestions(query: str, user: object, limit: int = 5) -> list[SearchS
         cutoff=SUGGESTION_CUTOFF,
     )
     return [candidates[match] for match in matches]
+
+
+def search_opensearch(
+    *,
+    query: str,
+    user: object,
+    limit: int = OPENSEARCH_DEFAULT_LIMIT,
+    namespaces: Iterable[int] | None = None,
+) -> list[OpenSearchHit]:
+    """Return readable title matches for MediaWiki ``action=opensearch``.
+
+    Matching is a case-insensitive substring over the visible search index's
+    primary titles, so it accepts both a prefix and a word in the middle of a
+    title. Prefix matches rank first and the rest follow title order, giving a
+    deterministic result independent of update time. ``namespaces`` optionally
+    limits hits to those namespace ids and never relaxes read or visibility
+    rules; ``None`` means every searchable namespace. Rows are de-duplicated by
+    ``(namespace, case-folded title)`` and capped at ``limit``.
+
+    The description is a plain-text excerpt only when the query actually occurs
+    in the page body; a title-only match gets an empty description so the caller
+    can render the title by itself.
+
+    Raises:
+        PermissionDenied: If ``user`` does not hold the site read right.
+    """
+    normalized_query = query.strip()
+    if not normalized_query or limit <= 0:
+        return []
+    documents = _visible_documents(user)
+    if namespaces is not None:
+        documents = documents.filter(page__namespace__in=list(namespaces))
+    candidates = documents.filter(title__icontains=normalized_query).order_by(
+        Case(
+            When(title__istartswith=normalized_query, then=Value(0)),
+            default=Value(1),
+            output_field=IntegerField(),
+        ),
+        "title",
+        "page_id",
+    )[: limit * 4]
+    hits: list[OpenSearchHit] = []
+    seen: set[tuple[int, str]] = set()
+    for document in candidates:
+        key = (document.page.namespace, document.title.casefold())
+        if key in seen:
+            continue
+        seen.add(key)
+        description = ""
+        if normalized_query.casefold() in (document.snippet_text or "").casefold():
+            description = search_snippet(document, normalized_query, radius=40)
+        hits.append(
+            OpenSearchHit(
+                page_id=document.page_id,
+                title=document.title,
+                namespace=document.page.namespace,
+                description=description,
+            )
+        )
+        if len(hits) >= limit:
+            break
+    return hits
 
 
 def search_snippet(document: SearchDocument, query: str, *, radius: int = 70) -> str:
