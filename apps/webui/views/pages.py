@@ -21,6 +21,7 @@ from django.utils.html import escape
 from django.utils.translation import get_language, gettext
 from django.views.decorators.http import require_POST
 
+from apps.abuse.context import collect_abuse_warnings
 from apps.core.constants import ContentModel, SlotRole
 from apps.core.exceptions import (
     ContentValidationError,
@@ -453,15 +454,18 @@ def edit_view(request, title: str) -> HttpResponse:
         )
 
     try:
-        edit_page(
-            page_id=page.pk,
-            author=request.user,
-            base_revid=form.cleaned_data["base_revid"],
-            main=form.cleaned_data["main"],
-            comment=form.cleaned_data["comment"],
-            minor=form.cleaned_data["minor"],
-            tags=parse_tag_names(form.cleaned_data.get("tags", "")),
-        )
+        with collect_abuse_warnings() as warnings:
+            edit_page(
+                page_id=page.pk,
+                author=request.user,
+                base_revid=form.cleaned_data["base_revid"],
+                main=form.cleaned_data["main"],
+                comment=form.cleaned_data["comment"],
+                minor=form.cleaned_data["minor"],
+                tags=parse_tag_names(form.cleaned_data.get("tags", "")),
+            )
+        for warning in warnings:
+            messages.warning(request, warning)
     except EditConflict:
         form.add_error(
             None,
@@ -1894,15 +1898,18 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
             captcha_question=captcha_question(request, required=captcha_required),
         )
     try:
-        create_page(
-            title=normalized.display,
-            namespace=normalized.namespace,
-            main_content=form.cleaned_data["main"],
-            author=request.user,
-            comment=form.cleaned_data["comment"],
-            content_model=ContentModel.MARKDOWN,
-            tags=parse_tag_names(form.cleaned_data.get("tags", "")),
-        )
+        with collect_abuse_warnings() as warnings:
+            create_page(
+                title=normalized.display,
+                namespace=normalized.namespace,
+                main_content=form.cleaned_data["main"],
+                author=request.user,
+                comment=form.cleaned_data["comment"],
+                content_model=ContentModel.MARKDOWN,
+                tags=parse_tag_names(form.cleaned_data.get("tags", "")),
+            )
+        for warning in warnings:
+            messages.warning(request, warning)
     except (ContentValidationError, InvalidTitle, TitleConflict, UnknownTag, InactiveTag) as exc:
         form.add_error(None, exc.message if hasattr(exc, "message") else str(exc))
         return _render_edit_form(

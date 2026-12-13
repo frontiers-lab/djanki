@@ -5,6 +5,7 @@ app-responsibility map, see [Apps Architecture](../arch/apps.md).
 
 | App | Documentation |
 | --- | --- |
+| abuse | [abuse/index.md](abuse/index.md) — native abuse-filter rules, actions, log and special pages (ADR 0062) |
 | api | [api/index.md](api/index.md) — DRF endpoints, auth, errors |
 | core | [core/index.md](core/index.md) — pages, revisions, slots, titles, services |
 | extension | [extension/index.md](extension/index.md) — typed hooks and the plugin host |

@@ -101,6 +101,16 @@
           <span class="special-item__description">{% ui "Create and revoke separate credentials for automation." %}</span>
         </li>
       {% endif %}
+      {% if perms.core.edit_interface %}
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-abuse-filter' %}">{% translate "Abuse filters" %}</a>
+          <span class="special-item__description">{% translate "Define rules that warn, block, tag or log edits before a revision is written." %}</span>
+        </li>
+      {% endif %}
+      <li class="special-item">
+        <a class="special-item__link" href="{% url 'wiki-special-abuse-filter-log' %}">{% translate "Abuse filter log" %}</a>
+        <span class="special-item__description">{% translate "Filter matches recorded by the abuse-filter rules." %}</span>
+      </li>
       {% if perms.core.manage_change_tags %}
         <li class="special-item">
           <a class="special-item__link" href="{% url 'wiki-special-tags' %}">{% ui "Tags" %}</a>

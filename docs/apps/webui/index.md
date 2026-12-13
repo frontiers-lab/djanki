@@ -77,6 +77,8 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/special/group-rights/` | `special_users.group_rights_view` | Group × permission matrix |
 | `/special/block/` / `/special/unblock/` | `special_users.block_view` / `unblock_view` | Place or lift a block; options include no-email, own-talk, hide-user and partial action/page/namespace restrictions, and unblock accepts `#123` |
 | `/special/tags/` | `tags.tags_view` | List the change-tag registry with usage, define/update tags, and activate/deactivate without deleting history; `/wiki/Special:Tags` redirects here |
+| `/special/abuse-filter/` | `abuse.abuse_filter_view` | List, create, edit, enable and disable abuse-filter definitions; `core.edit_interface` required for the page and every action, and rule/action/tag references are validated (ADR 0062) |
+| `/special/abuse-filter/log/` | `abuse.abuse_filter_log_view` | Append-only matched-filter history; hidden rows require `core.suppress_page` or superuser (ADR 0062) |
 | `/special/interwiki/` | `special.special_interwiki_view` | List the interwiki prefix map; `core.edit_interface` holders add, update and delete prefixes; `/wiki/Special:Interwiki` redirects here (ADR 0048) |
 | `/special/bot-passwords/` | `users.bot_passwords_view` | Owner-scoped bot-password list/create/revoke; the generated secret is shown once with `no-store`; `/wiki/Special:BotPasswords` redirects here |
 | `/special/log/{type}/` | `special.special_log_view` | One dedicated MediaWiki log (`delete`, `block`, `rights`, `upload`, `move`, `patrol`); unknown types 404 |

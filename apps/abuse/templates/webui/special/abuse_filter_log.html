@@ -1,0 +1,86 @@
+{% extends "webui/special/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Abuse filter log" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% translate "Abuse filter log" %}</h1>
+    <p class="doc-subtitle">{% translate "Matches recorded by filters with a log action, newest first." %}</p>
+    <p class="muted"><a href="{% url 'wiki-special-abuse-filter' %}">{% translate "Back to abuse filters" %}</a></p>
+  </header>
+
+  <form class="toolbar" method="get">
+    <div class="toolbar__row">
+      <div class="field">
+        <label class="field__label" for="abuse-filter-select">{% translate "Filter" %}</label>
+        <select class="input" id="abuse-filter-select" name="filter">
+          <option value="">{% translate "All filters" %}</option>
+          {% for definition in filters %}
+            <option value="{{ definition.pk }}"{% if selected_filter == definition.pk %} selected{% endif %}>{{ definition.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if can_view_hidden %}
+        <div class="field">
+          <label class="field__label" for="abuse-hidden-select">{% translate "Visibility" %}</label>
+          <select class="input" id="abuse-hidden-select" name="hidden">
+            <option value=""{% if not hidden_filter %} selected{% endif %}>{% translate "All rows" %}</option>
+            <option value="0"{% if hidden_filter == "0" %} selected{% endif %}>{% translate "Visible rows" %}</option>
+            <option value="1"{% if hidden_filter == "1" %} selected{% endif %}>{% translate "Hidden rows" %}</option>
+          </select>
+        </div>
+      {% endif %}
+      <button class="button button--primary" type="submit">{% translate "Filter" %}</button>
+    </div>
+  </form>
+
+  <div class="table-card">
+    <div class="table-wrap">
+      <table class="table table--responsive">
+        <thead>
+          <tr>
+            <th scope="col">{% translate "Time" %}</th>
+            <th scope="col">{% translate "Filter" %}</th>
+            <th scope="col">{% translate "Action" %}</th>
+            <th scope="col">{% translate "User" %}</th>
+            <th scope="col">{% translate "Page" %}</th>
+            <th scope="col">{% translate "Rule" %}</th>
+            <th scope="col">{% translate "Summary" %}</th>
+            {% if can_view_hidden %}<th scope="col">{% translate "Hidden" %}</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for entry in logs %}
+            <tr{% if entry.hidden %} class="is-suppressed"{% endif %}>
+              <td class="is-nowrap" data-label="{% translate 'Time' %}">{{ entry.created_at|date:"Y-m-d H:i:s" }}</td>
+              <td data-label="{% translate 'Filter' %}">
+                <a href="?filter={{ entry.filter_id }}">{{ entry.filter_name|default:entry.filter.name }}</a>
+              </td>
+              <td data-label="{% translate 'Action' %}"><code>{{ entry.action }}</code></td>
+              <td data-label="{% translate 'User' %}">{{ entry.user_name|default:"—" }}</td>
+              <td data-label="{% translate 'Page' %}">
+                {% if entry.page_title %}{{ entry.page_title }}{% else %}{{ entry.page_id|default:"—" }}{% endif %}
+              </td>
+              <td data-label="{% translate 'Rule' %}"><code>{{ entry.matched_rule }}</code></td>
+              <td data-label="{% translate 'Summary' %}">{{ entry.details.summary|default:"—" }}</td>
+              {% if can_view_hidden %}
+                <td data-label="{% translate 'Hidden' %}">{% if entry.hidden %}{% translate "Yes" %}{% else %}{% translate "No" %}{% endif %}</td>
+              {% endif %}
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="{% if can_view_hidden %}8{% else %}7{% endif %}">
+                <span class="faint">{% translate "No abuse filter matches have been logged." %}</span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% translate "Newer" as prev_label %}
+  {% translate "Older" as next_label %}
+  {% include "webui/_pager.html" with prev_label=prev_label next_label=next_label query_suffix=page_query %}
+{% endblock %}
