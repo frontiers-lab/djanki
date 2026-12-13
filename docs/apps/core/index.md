@@ -108,8 +108,9 @@ rolling the transaction back. See
 `display_name`/`description`, `active`, and the defining actor). `RevisionTag`
 applies one tag to one revision with a `(revision, tag)` unique constraint and an
 applying-actor snapshot. Built-in tags (`rollback`, `mw-undo`, `mw-manual-revert`,
-`mw-replace`, `mw-blank`) are seeded by migration `0012`; a reverse migration
-removes only those names, and `manage.py seed_change_tags` reruns the same
+`mw-replace`, `mw-blank`) are seeded by migration `0012`; reversing that migration
+is a no-op because the same migration drops the `ChangeTag`/`RevisionTag` tables,
+and a later forward run reseeds them. `manage.py seed_change_tags` reruns the same
 idempotent helper.
 
 `services/tags.py` owns the write path. `resolve_tags(names, actor=...)` validates

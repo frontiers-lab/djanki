@@ -118,7 +118,9 @@ soft-deleted or suppressed pages (including a suppressed current revision) and
 the page's watchers; each must be active, not deleted, have a confirmed address and
 not have `UserPreferences.email_allow=False` (a missing row means allowed). When
 email is unavailable every candidate is counted as skipped. Delivery failures are
-logged and counted as failed without a dedupe row, so a later run retries.
+logged and counted as failed without a dedupe row, so a later run retries. The
+dedupe insert runs in its own savepoint; if a concurrent sweep already recorded the
+same notice, the replay is counted as skipped rather than sent.
 
 `manage.py notify_protection_expiry [--days N]` is the cron entry point and prints
 `sent=… skipped=… failed=…`. `DJANKI_PROTECTION_EXPIRY_WARNING_DAYS` (default 7)

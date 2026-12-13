@@ -102,12 +102,12 @@ class HookDiagnostic:
 class HookSpec:
     """The declared contract for one hook point.
 
-    ``parameters`` names the keyword arguments every action handler must accept
-    (unless it declares ``**kwargs``). Filters and first-result hooks additionally
-    receive ``value`` as their first positional argument (or, for first-result
-    hooks, the first parameter named by the contract). The names are documentation
-    and a startup check against typos; ``parameter_docs`` supplies the human
-    description shown by ``manage.py plugins --hooks``.
+    ``parameters`` names the arguments every handler must accept. Filters receive
+    the first parameter positionally and the rest by keyword; action and
+    first-result handlers receive every parameter by keyword (``**kwargs`` accepts
+    the ones not named explicitly). The names are documentation and a startup
+    check against typos; ``parameter_docs`` supplies the human description shown
+    by ``manage.py plugins --hooks``.
 
     ``return_type`` is enforced at runtime for filter and first-result hooks when
     a listener returns a non-``None`` value. It is deliberately a small runtime
@@ -837,10 +837,11 @@ class HookRegistry:
     def _validate_signature(self, spec: HookSpec, callback: Callable[..., object]) -> None:
         """Fail early when a handler cannot accept the spec's arguments.
 
-        Actions are called with keyword arguments only, so every required
-        parameter must be passable by keyword. Filters and first-result hooks are
-        called with the current value positionally, so their first documented
-        parameter must be positional-capable and every handler must accept it.
+        Actions and first-result hooks are called with keyword arguments only, so
+        every contract parameter must be passable by keyword. Filters receive the
+        current value as their first positional argument, so that parameter must be
+        positional-capable while every remaining contract parameter must be
+        keyword-capable.
         """
         try:
             signature = inspect.signature(callback)
@@ -859,19 +860,50 @@ class HookRegistry:
             if parameter.kind
             in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
         }
-        keyword_capable = positional | {
+        keyword_capable = {
             name
             for name, parameter in parameters.items()
-            if parameter.kind is inspect.Parameter.KEYWORD_ONLY
+            if parameter.kind
+            in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
+        }
+        positional_only = {
+            name
+            for name, parameter in parameters.items()
+            if parameter.kind is inspect.Parameter.POSITIONAL_ONLY
         }
 
-        if spec.kind in (HookKind.FILTER, HookKind.FIRST) and spec.parameters:
+        if spec.kind is HookKind.FILTER and spec.parameters:
             first = spec.parameters[0]
             if not has_var_positional and first not in positional:
                 raise HookRegistrationError(
                     f"{spec.kind.value.title()} hook {spec.name} implementation "
                     f"{callback!r} must accept {first!r} as its first positional parameter"
                 )
+            keyword_parameters = set(spec.parameters[1:])
+        elif spec.kind is HookKind.FIRST:
+            # First-result hooks are called with keyword arguments only.
+            keyword_parameters = set(spec.parameters)
+        else:
+            keyword_parameters = set()
+
+        if keyword_parameters:
+            # A positional-only parameter cannot receive a keyword argument even when
+            # ``**kwargs`` exists: CPython binds the keyword into ``**kwargs`` and
+            # leaves the positional-only slot unbound, so the call raises TypeError.
+            shadowed = keyword_parameters & positional_only
+            if shadowed:
+                raise HookRegistrationError(
+                    f"Hook {spec.name} implementation {callback!r} declares "
+                    f"parameter(s) positional-only but they are passed by keyword: "
+                    f"{', '.join(sorted(shadowed))}"
+                )
+            if not has_var_keyword:
+                missing = keyword_parameters - keyword_capable
+                if missing:
+                    raise HookRegistrationError(
+                        f"Hook {spec.name} implementation {callback!r} does not accept "
+                        f"required parameter(s): {', '.join(sorted(missing))}"
+                    )
 
         if spec.kind is HookKind.ACTION and not has_var_keyword:
             positional_only_required = [
@@ -889,8 +921,8 @@ class HookRegistry:
 
         if not has_var_keyword:
             missing = set(spec.parameters) - keyword_capable
-            if spec.kind in (HookKind.FILTER, HookKind.FIRST) and spec.parameters:
-                # Already checked as positional above; do not require it twice.
+            if spec.kind is HookKind.FILTER and spec.parameters:
+                # Filters pass the first parameter positionally; checked above.
                 missing.discard(spec.parameters[0])
             if missing:
                 raise HookRegistrationError(

@@ -13,7 +13,7 @@ import logging
 from datetime import datetime, timedelta
 
 from django.conf import settings
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -190,14 +190,21 @@ def notify_protection_expiry(
                 counts["failed"] += 1
                 continue
             try:
-                ProtectionExpiryNotice.objects.create(
-                    protection=protection,
-                    user=user,
-                    kind=kind,
-                    expires_at=expires_at,
-                )
+                # A savepoint keeps the connection usable when the unique
+                # constraint rejects a concurrent replay.
+                with transaction.atomic():
+                    ProtectionExpiryNotice.objects.create(
+                        protection=protection,
+                        user=user,
+                        kind=kind,
+                        expires_at=expires_at,
+                    )
             except IntegrityError:
+                # Another sweep recorded this exact notice between the dedupe check
+                # and the insert. The email was a replay, not a fresh send.
                 logger.debug("Protection-expiry notice already recorded for %s", user.pk)
+                counts["skipped"] += 1
+                continue
             counts["sent"] += 1
     return counts
 

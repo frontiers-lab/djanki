@@ -83,6 +83,46 @@ def test_category_bindings_expose_sort_keys(api_client):
     assert response.data["results"][0]["sort_key"] == "History Sort"
 
 
+def test_page_payload_hides_tracking_categories(api_client):
+    """The REST page payload omits server-managed tracking category bindings."""
+    from apps.core.models.revision import Revision
+    from apps.core.namespaces import CATEGORY
+    from apps.core.titles import normalize_title
+    from apps.property.constants import TRACKING_SCRIPT_ERRORS
+    from apps.property.models import CategoryBinding
+
+    created = api_client.post(
+        "/api/v1/pages/",
+        {
+            "title": "Tracking REST Page",
+            "main": "Body",
+            "properties": {
+                "schema": 1,
+                "titles": {"primary": "Tracking REST Page", "aliases": []},
+                "categories": ["Visible REST Category"],
+            },
+        },
+        format="json",
+    )
+    page_id = created.data["id"]
+    revision = Revision.objects.get(pk=created.data["current_revision"]["revid"])
+    normalized = normalize_title(TRACKING_SCRIPT_ERRORS, CATEGORY)
+    CategoryBinding.objects.create(
+        page_id=page_id,
+        namespace=CATEGORY,
+        display_title=TRACKING_SCRIPT_ERRORS,
+        normalized_title=normalized.key,
+        sort_key="Tracking REST Page",
+        is_tracking=True,
+        created_revision=revision,
+    )
+
+    response = api_client.get(f"/api/v1/pages/{page_id}/")
+
+    assert response.status_code == 200
+    assert response.data["categories"] == ["Category:Visible REST Category"]
+
+
 def test_category_members_hide_deleted_pages(api_client):
     """Deleting a member page removes it from the default listing."""
     page_id = _create_page_with_category(api_client, "Doomed Member", "Vanished")

@@ -106,6 +106,30 @@ def test_second_run_dedupes(user, mailoutbox):
     assert ProtectionExpiryNotice.objects.count() == 1
 
 
+def test_replayed_dedupe_insert_is_not_counted_as_sent(user, mailoutbox, monkeypatch):
+    """A notice row inserted between the check and the insert is skipped, not sent."""
+    from apps.user.services import protection_notifications
+
+    now = timezone.now()
+    page = _page("Replay Page", author=user)
+    protector = _confirmed(make_user(username="protector"))
+    protection = _protection(page, set_by=protector, expires_at=now + timedelta(days=2))
+    ProtectionExpiryNotice.objects.create(
+        protection=protection,
+        user=protector,
+        kind="soon",
+        expires_at=protection.expires_at,
+    )
+    # Simulate losing the race: the pre-check misses the concurrent row.
+    monkeypatch.setattr(protection_notifications, "_already_notified", lambda *args: False)
+
+    counts = notify_protection_expiry(now=now, warning_days=7)
+
+    assert counts == {"sent": 0, "skipped": 1, "failed": 0}
+    assert len(mailoutbox) == 1
+    assert ProtectionExpiryNotice.objects.count() == 1
+
+
 def test_opt_out_unconfirmed_deleted_and_inactive_recipients_are_skipped(user, mailoutbox):
     """Only active, confirmed, opted-in accounts receive the message."""
     page = _page("Gated Recipients", author=user)

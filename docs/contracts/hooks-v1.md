@@ -58,10 +58,10 @@ new_value = hook_registry.apply_filters(
 ```
 
 The first documented parameter is the current value and is passed positionally;
-handlers return a replacement or `None` to leave the value unchanged. A
-non-`None` result must match `return_type`; `HookResultError` is raised under
-`propagate` and the listener is logged and skipped under `isolate`. The final
-value is returned to the caller.
+every remaining documented parameter is passed by keyword. Handlers return a
+replacement or `None` to leave the value unchanged. A non-`None` result must match
+`return_type`; `HookResultError` is raised under `propagate` and the listener is
+logged and skipped under `isolate`. The final value is returned to the caller.
 
 ### First result
 
@@ -69,8 +69,9 @@ value is returned to the caller.
 answer = hook_registry.first_result("extension.lookup", key="x", context={})
 ```
 
-Handlers return a value or `None`; the first non-`None` result wins and later
-handlers are skipped. The result type is checked like a filter result.
+First-result handlers are called entirely with keyword arguments. Handlers return
+a value or `None`; the first non-`None` result wins and later handlers are skipped.
+The result type is checked like a filter result.
 
 ## Service-boundary contracts
 
@@ -132,8 +133,10 @@ service may emit both the typed before/after contract and the generic envelope.
   priorities; replacing it with a different callable, plugin or priority records a
   `duplicate` diagnostic.
 - Registration validates the callable's signature against the spec's
-  `parameters`; a handler must accept every keyword (or declare `**kwargs`), and
-  a filter/first handler must accept the first parameter positionally.
+  `parameters`. A filter must accept the first parameter positionally (or declare
+  `*args`) and every other parameter by keyword; an action or first-result handler
+  must accept every parameter by keyword. `**kwargs` accepts unknown keywords but
+  does not make a positional-only parameter callable by name.
 - A registration may declare a `kind`; a declaration that disagrees with the spec
   is rejected.
 - Unknown spec names raise `UnknownHookError`.

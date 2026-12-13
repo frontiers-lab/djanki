@@ -24,8 +24,10 @@ registry, `get_listing`, `listing_sections` and `resolve_params`. Each listing
 supplies a `source(request, params)` returning a `QuerySet` or a sequence and a
 `row(obj)` returning pre-formatted cells. `services/cells.py` builds `{"text",
 "url"}` cells for pages, titles, revisions and plain values. `services/visibility.py`
-applies the same deleted/suppressed filters as `visible_pages` (callers still filter
-`is_deleted`). The delete/restore log rows require `can_view_deleted`. Migration 0009
+applies the same suppressed filter as `visible_pages`. Deleted pages are filtered
+by the source only for callers without `can_view_deleted`, so delete-capable
+admins can still audit delete history. The delete/restore log rows require
+`can_view_deleted`. Migration 0009
 backfills the link projections for existing wikis; `manage.py rebuild_link_bindings`
 remains the repair command. A listing may also supply an optional `decorate`
 hook; the renderer calls it once with the page's objects so related values can be
@@ -77,8 +79,9 @@ action, old → new level, cascade, expiry, performer, reason and time. Filters 
 (`indefinite`, `expired`, `active` or `soon`) and `performer`. `soon` uses
 `DJANKI_PROTECTION_EXPIRY_WARNING_DAYS`; `active` means any unexpired row, so it
 includes rows that `soon` selects. The source applies `apply_visibility(...,
-lookup="page")` and excludes soft-deleted pages, so suppressed and deleted history
-does not leak to readers without the review rights. No bespoke view exists: the
+lookup="page")` and hides soft-deleted pages from callers without
+`can_view_deleted`; delete-capable admins can audit them, while suppressed history
+never leaks to readers without the review rights. No bespoke view exists: the
 generic listing renderer supplies pagination and the filter form.
 
 ## User and rights pages

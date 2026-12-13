@@ -242,6 +242,19 @@ def _tokens_context(user: WikiUser) -> dict[str, object]:
     }
 
 
+def _render_preferences(request: HttpRequest, context: dict) -> HttpResponse:
+    """Render the preferences page, forbidding caching when a secret is shown.
+
+    API-token and bot-password secrets are displayed exactly once on the direct
+    POST response, so that response must never be stored by a shared cache or the
+    browser's back/forward cache.
+    """
+    response = render(request, "webui/preferences.html", context)
+    if context.get("issued_token") or context.get("issued_bot_secret"):
+        response["Cache-Control"] = "no-store"
+    return response
+
+
 def _revoke_all_bot_credentials(user: WikiUser) -> None:
     """Revoke every bot credential when the user chooses a full credential purge."""
     from apps.user.models import BotCredential
@@ -302,7 +315,7 @@ def preferences_view(request: HttpRequest) -> HttpResponse:
         if not form.is_valid():
             context["section"] = section
 
-    return render(request, "webui/preferences.html", context)
+    return _render_preferences(request, context)
 
 
 def _handle_tokens_post(request: HttpRequest, user: WikiUser, context: dict) -> HttpResponse:
@@ -321,9 +334,9 @@ def _handle_tokens_post(request: HttpRequest, user: WikiUser, context: dict) -> 
             context.update(_tokens_context(user))
             context["issued_token"] = key
             messages.success(request, _("Your API token was created."))
-            return render(request, "webui/preferences.html", context)
+            return _render_preferences(request, context)
         context["api_token_form"] = token_form
-        return render(request, "webui/preferences.html", context)
+        return _render_preferences(request, context)
 
     if action == "revoke_token":
         raw_id = request.POST.get("token_id") or ""
@@ -345,7 +358,7 @@ def _handle_tokens_post(request: HttpRequest, user: WikiUser, context: dict) -> 
             context.update(_tokens_context(user))
             context["issued_token"] = key
             messages.success(request, _("That API token was rotated."))
-            return render(request, "webui/preferences.html", context)
+            return _render_preferences(request, context)
         return redirect(f"{reverse('wiki-preferences')}?section=tokens")
 
     if action == "create_bot":
@@ -364,9 +377,9 @@ def _handle_tokens_post(request: HttpRequest, user: WikiUser, context: dict) -> 
                 context.update(_tokens_context(user))
                 context["issued_bot_secret"] = secret
                 messages.success(request, _("Your bot password was created."))
-                return render(request, "webui/preferences.html", context)
+                return _render_preferences(request, context)
         context["bot_credential_form"] = bot_form
-        return render(request, "webui/preferences.html", context)
+        return _render_preferences(request, context)
 
     if action == "revoke_bot":
         raw_id = request.POST.get("credential_id") or ""

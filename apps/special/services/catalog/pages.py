@@ -17,6 +17,7 @@ from apps.core.models.protection import PageProtection, ProtectionLog
 from apps.core.models.slot import RevisionSlot
 from apps.core.models.title_binding import TitleBinding
 from apps.core.namespaces import CATEGORY
+from apps.core.permissions import can_view_deleted
 from apps.core.selectors import active_primary_bindings_prefetch
 from apps.property.models.category import CategoryBinding
 from apps.special.services.cells import (
@@ -589,9 +590,12 @@ def _protection_warning_days() -> int:
 
 def _protection_log(request, params):
     """Return protection changes with page visibility and the listing filters."""
+    queryset = ProtectionLog.objects.all()
+    if not can_view_deleted(request.user):
+        # Delete-capable admins may audit removals; everyone else never sees them.
+        queryset = queryset.filter(page__is_deleted=False)
     queryset = (
-        ProtectionLog.objects.filter(page__is_deleted=False)
-        .select_related("page", "changed_by")
+        queryset.select_related("page", "changed_by")
         .prefetch_related(active_primary_bindings_prefetch("page__title_bindings"))
         .order_by("-changed_at", "-id")
     )

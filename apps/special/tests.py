@@ -864,12 +864,12 @@ def test_protection_log_lists_changes_and_filters(user):
     assert "Guarded Log Page" not in listing_body(performer="nobody")
 
 
-def test_protection_log_hides_suppressed_and_deleted_pages(user):
-    """Suppressed pages stay hidden from readers and deleted pages from everyone."""
+def test_protection_log_hides_suppressed_pages_and_deleted_pages_from_readers(user):
+    """Readers never see suppressed or deleted pages; delete-capable admins audit both."""
     from apps.core.services.pages import delete_page
 
     page = make_page(title="Hidden Log Page", author=user)
-    _protect(page, author=user)
+    _protect(page, author=user, reason="suppressed audit")
     page.is_suppressed = True
     page.save(update_fields=["is_suppressed"])
 
@@ -883,7 +883,35 @@ def test_protection_log_hides_suppressed_and_deleted_pages(user):
     assert "Hidden Log Page" in admin_client.get("/special/protection-log/").content.decode()
 
     delete_page(page_id=page.pk, author=user, base_revid=_base(page))
-    assert "Hidden Log Page" not in admin_client.get("/special/protection-log/").content.decode()
+    reader_body = reader_client.get("/special/protection-log/").content.decode()
+    assert "Hidden Log Page" not in reader_body
+    assert "suppressed audit" not in reader_body
+    assert "suppressed audit" in admin_client.get("/special/protection-log/").content.decode()
+
+
+def test_deleted_page_protection_log_is_visible_to_delete_capable_admins(user):
+    """A sysop holding ``core.delete_page`` can audit a deleted page's protection log."""
+    from django.contrib.auth.models import Group
+
+    from apps.core.services.pages import delete_page
+    from tests.factories import make_user
+
+    page = make_page(title="Deleted Audit Page", author=user)
+    _protect(page, author=user, reason="deleted audit reason")
+    delete_page(page_id=page.pk, author=user, base_revid=_base(page))
+
+    reader = _reader()
+    reader_client = Client()
+    reader_client.force_login(reader)
+    assert (
+        "deleted audit reason" not in reader_client.get("/special/protection-log/").content.decode()
+    )
+
+    sysop = make_user(username="auditing-sysop")
+    sysop.groups.add(Group.objects.get(name="sysop"))
+    sysop_client = Client()
+    sysop_client.force_login(sysop)
+    assert "deleted audit reason" in sysop_client.get("/special/protection-log/").content.decode()
 
 
 def test_protection_log_expiry_state_filters(user):

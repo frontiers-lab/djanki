@@ -49,9 +49,11 @@ recomputes it and a properties-only edit preserves it. `sync_category_bindings`
 merges these titles with `properties.categories` and records
 `CategoryBinding.is_tracking`.
 
-The built-in normalized set in `apps/property/constants.py` hides tracking
-categories from ordinary page footers and MediaWiki `prop=categories` output
-independent of whether a `Category:` page exists or contains `__HIDDENCAT__`.
+Server-managed tracking categories are marked `is_tracking` and hidden from
+ordinary page footers, the REST page payload and MediaWiki `prop=categories`
+output. The built-in normalized set in `apps/property/constants.py` hides
+those titles independent of whether a `Category:` page exists or contains
+`__HIDDENCAT__`.
 Suppression reviewers see them by default; other callers can request them with
 `clshow=hidden`, and rows carry a `"hidden": ""` marker.
 

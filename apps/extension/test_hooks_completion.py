@@ -465,6 +465,75 @@ def test_filter_requires_a_positional_value_parameter():
         hook_registry.register("test.value_filter", "kwonly", lambda **_: None)
 
 
+def test_filter_rejects_a_positional_only_contract_keyword():
+    """A non-value filter parameter passed by keyword cannot be positional-only.
+
+    Regression for the false negative ``def h(value, content_model, /, **kwargs)``:
+    registration accepted it, but the call bound the keyword into ``**kwargs`` and
+    left ``content_model`` unbound, raising ``TypeError`` at run time.
+    """
+    hook_registry.add_spec(
+        HookSpec(
+            name="test.positional_only_filter",
+            kind=HookKind.FILTER,
+            description="",
+            parameters=("value", "content_model", "page"),
+        )
+    )
+
+    def handler(value, content_model, /, **kwargs):
+        """Declare a contract keyword parameter as positional-only."""
+
+    with pytest.raises(HookRegistrationError, match="positional-only"):
+        hook_registry.register("test.positional_only_filter", "bad", handler)
+
+
+def test_parser_before_parse_rejects_positional_only_content_model():
+    """The reported parser filter false negative is rejected at registration."""
+
+    def handler(value, content_model, /, **kwargs):
+        """Cannot receive ``content_model`` by keyword."""
+
+    with pytest.raises(HookRegistrationError, match="content_model"):
+        hook_registry.register("parser.before_parse", "bad", handler)
+
+
+def test_filter_accepts_keyword_capable_contract_parameters():
+    """Every parameter after the value may be positional-or-keyword."""
+    hook_registry.add_spec(
+        HookSpec(
+            name="test.valid_filter",
+            kind=HookKind.FILTER,
+            description="",
+            parameters=("value", "content_model", "page"),
+        )
+    )
+
+    def handler(value, content_model, page):
+        """Accept each documented parameter by position or keyword."""
+        return value
+
+    implementation = hook_registry.register("test.valid_filter", "good", handler)
+    assert implementation.spec == "test.valid_filter"
+
+
+def test_first_result_requires_keyword_capable_contract_parameters():
+    """First-result handlers are called by keyword, so no parameter may be positional-only."""
+
+    def good(*, key, context):
+        """Accept both documented keywords."""
+        return None
+
+    hook_registry.register("extension.lookup", "good", good)
+
+    def bad(key, /, **kwargs):
+        """Declare a contract keyword as positional-only."""
+        return None
+
+    with pytest.raises(HookRegistrationError, match="positional-only"):
+        hook_registry.register("extension.lookup", "bad", bad)
+
+
 def test_action_rejects_required_parameters_the_contract_does_not_provide():
     """Actions are keyword calls; an extra required parameter fails at startup."""
     hook_registry.add_spec(

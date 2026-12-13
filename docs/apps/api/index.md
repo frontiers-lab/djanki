@@ -99,8 +99,9 @@ deleted-content review right (`core.delete_page` or `core.suppress_page`); `ip` 
 The user-rights POST is audited as `user.rights_changed` and refuses self-changes and
 removing the last bureaucrat. Preferences cover language, timezone, signature, email
 opt-ins, watchlist defaults and recent-changes defaults; `rc_last_visit` is read-only.
-The contributions endpoint hides suppressed revisions without `core.suppress_page` and
-deleted pages through the normal visibility rules.
+The contributions endpoint hides suppressed revisions without `core.suppress_page`,
+limits rows to pages visible to the caller and prefetches each row's tag relation so
+the `tags` field does not issue a query per revision.
 
 Read endpoints require the `read` right: `/api/v1/categories/members/`,
 `/api/v1/categories/bindings/`, `/api/v1/titles/bindings/`,
@@ -114,7 +115,9 @@ Page responses include:
 
 - `protection` — active `action → level` map
 - `protections` — full structured protection rows (level, expiry, setter, reason)
-- `categories` — active category titles
+- `categories` — active, reader-visible category titles; server-managed
+  `CategoryBinding.is_tracking` rows are omitted to match the web footer and
+  MediaWiki's default `prop=categories` output
 
 Revision responses (`current_revision`, history rows and revision detail) include
 `tags`, the applied change tag names. Recent changes prefetch the tag relation and

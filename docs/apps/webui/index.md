@@ -131,9 +131,10 @@ suppressed pages follow the same read-permission rules as the REST API.
   `/preferences/?section=tokens` creates, rotates and revokes API tokens. The bot
   card is a shared partial (`webui/_bot_credentials.html`) rendered by preferences
   and by `/special/bot-passwords/`: creation requires `user.bot`, while listing and
-  revocation stay available after that right is removed. The generated secret is
-  rendered only on the direct POST response with `Cache-Control: no-store`; it is
-  never redirected, stored in the session, written to a message or placed in a log.
+  revocation stay available after that right is removed. Every preferences or
+  bot-passwords response that carries a generated token or secret (create, rotate
+  and create-bot) is rendered with `Cache-Control: no-store`; the value is never
+  redirected, stored in the session, written to a message or placed in a log.
   Both sections receive dictionaries without `session_key`, token `key` or
   `password_hash`.
 - Sign-in offers the default browser-session tier and the remembered 30-day/90-day

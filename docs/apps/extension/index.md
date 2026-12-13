@@ -133,9 +133,10 @@ specific to the event.
 Registration rejects, with a clear error:
 
 - an unknown hook name (`UnknownHookError`);
-- a callback that cannot accept the spec's arguments (`HookRegistrationError`);
-- a filter or first-result callback whose first documented argument is not
-  positional (`HookRegistrationError`);
+- a callback that cannot accept the spec's arguments (`HookRegistrationError`):
+  filter handlers must take the first parameter positionally and every other
+  documented parameter by keyword, while action and first-result handlers must
+  take every documented parameter by keyword;
 - an action callback with a required parameter the contract never passes;
 - a declared `kind` that disagrees with the spec (`HookRegistrationError`);
 - a non-`None` filter/first result of the wrong type (`HookResultError`, or a

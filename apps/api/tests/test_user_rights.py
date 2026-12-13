@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 from apps.core.services.pages import create_page
 from apps.user.models import GroupGrant
 from apps.user.services.preferences import get_preferences
+from tests.factories import make_revision
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -107,3 +108,28 @@ def test_contributions_and_patrol(user, plain_user):
         format="json",
     )
     assert blocked.status_code == 403
+
+
+def test_contributions_prefetch_tags(user, plain_user, django_assert_num_queries):
+    """Contributions expose tags without issuing one query per revision."""
+    plain_user.groups.add(Group.objects.get(name="user"))
+    page = create_page(
+        title="Tagged Contributions",
+        main_content="base",
+        author=plain_user,
+        tags=["rollback"],
+    ).value
+    for index in range(3):
+        make_revision(page, main=f"version {index}", tags=["rollback"])
+
+    client = APIClient()
+    client.force_authenticate(user=user)
+    # Warm authentication state before measuring.
+    client.get(f"/api/v1/users/{plain_user.pk}/contributions/")
+
+    with django_assert_num_queries(5):
+        response = client.get(f"/api/v1/users/{plain_user.pk}/contributions/")
+
+    assert response.status_code == 200
+    assert len(response.data["results"]) == 4
+    assert all(row["tags"] == ["rollback"] for row in response.data["results"])

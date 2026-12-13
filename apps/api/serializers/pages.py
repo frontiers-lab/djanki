@@ -75,12 +75,19 @@ class PageSerializer(serializers.ModelSerializer):
         return list(ProtectionSerializer(active, many=True).data)
 
     def get_categories(self, obj) -> list:
-        """Return the page's active category titles.
+        """Return the page's active, reader-visible category titles.
 
-        Uses ``.all()`` so a prefetched relation serves the request from cache;
-        ``.filter()`` would bypass the prefetch and query per page.
+        Server-managed tracking categories (``CategoryBinding.is_tracking``) are
+        excluded so the REST payload matches the web footer and MediaWiki's
+        default ``prop=categories`` output. Uses ``.all()`` so a prefetched
+        relation serves the request from cache; ``.filter()`` would bypass the
+        prefetch and query per page.
         """
-        return [binding.full_title for binding in obj.category_bindings.all() if binding.is_active]
+        return [
+            binding.full_title
+            for binding in obj.category_bindings.all()
+            if binding.is_active and not binding.is_tracking
+        ]
 
 
 class AdditionalSlotSerializer(serializers.Serializer):

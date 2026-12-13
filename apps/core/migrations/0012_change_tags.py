@@ -24,12 +24,6 @@ def seed_builtin_change_tags(apps, schema_editor):
         )
 
 
-def unseed_builtin_change_tags(apps, schema_editor):
-    """Remove only the built-in tag names on reverse migration."""
-    ChangeTag = apps.get_model("core", "ChangeTag")
-    ChangeTag.objects.filter(name__in=BUILTIN_CHANGE_TAGS).delete()
-
-
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -128,5 +122,8 @@ class Migration(migrations.Migration):
                 ],
             },
         ),
-        migrations.RunPython(seed_builtin_change_tags, unseed_builtin_change_tags),
+        # Reversing drops the RevisionTag table immediately afterwards, so the FK's
+        # PROTECT would block deleting seeded tags that revisions already use. Noop
+        # the seed reverse and let the table drops remove every row.
+        migrations.RunPython(seed_builtin_change_tags, migrations.RunPython.noop),
     ]

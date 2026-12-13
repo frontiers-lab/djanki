@@ -22,7 +22,7 @@ from apps.api.serializers.user_rights import (
 from apps.api.views.users import get_user_or_404
 from apps.core.models.revision import Revision
 from apps.core.permissions import can_review_suppressed, require
-from apps.core.selectors import visible_pages
+from apps.core.selectors import revision_tags_prefetch, visible_pages
 from apps.core.services.patrol import patrol_revision
 from apps.core.services.revisions import resolve_revision
 from apps.user.services.preferences import get_preferences
@@ -110,11 +110,15 @@ class UserContributionsView(APIView):
         """Return paginated contributions, optionally filtered by namespace."""
         require(request.user, "read")
         target = get_user_or_404(user_id)
-        queryset = Revision.objects.filter(
-            author=target,
-            deleted=False,
-            page_id__in=visible_pages(request.user).values("pk"),
-        ).select_related("page", "author")
+        queryset = (
+            Revision.objects.filter(
+                author=target,
+                deleted=False,
+                page_id__in=visible_pages(request.user).values("pk"),
+            )
+            .select_related("page", "author")
+            .prefetch_related(revision_tags_prefetch())
+        )
         namespace = request.query_params.get("namespace", "")
         if namespace.isdigit():
             queryset = queryset.filter(page__namespace=int(namespace))
