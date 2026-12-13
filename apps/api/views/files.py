@@ -21,6 +21,10 @@ from apps.file.services.files import (
     move_file,
     upload_file,
 )
+from apps.file.services.media import (
+    INLINE_IMAGE_MIME_TYPES,
+    INLINE_MEDIA_MIME_TYPES,
+)
 from apps.user.network import client_ip
 
 
@@ -53,15 +57,7 @@ class FileUploadView(APIView):
         return Response(FileSerializer(file_record).data, status=status.HTTP_201_CREATED)
 
 
-SAFE_INLINE_IMAGE_MIME_TYPES = frozenset(
-    {
-        "image/png",
-        "image/jpeg",
-        "image/gif",
-        "image/webp",
-        "image/avif",
-    }
-)
+SAFE_INLINE_IMAGE_MIME_TYPES = INLINE_IMAGE_MIME_TYPES
 
 
 class FileDownloadView(APIView):
@@ -80,13 +76,18 @@ class FileDownloadView(APIView):
 
 
 class FileInlineMediaView(APIView):
-    """Serve safe raster images inline so ``<img>`` works under ``nosniff``."""
+    """Serve allowlisted raster images and playable media inline under ``nosniff``."""
 
     def get(self, request, file_id: int):
-        """Stream allowlisted raster images inline; force attachment for all other types."""
+        """Stream allowlisted media inline; force attachment for all other types.
+
+        Images, audio and video in the service allowlists are served with their
+        declared MIME type so ``<img>``, ``<audio>`` and ``<video>`` can consume
+        them. Everything else keeps the attachment disposition.
+        """
         file_record = file_for_read(file_id=file_id, user=request.user)
         content = default_storage.open(file_record.storage_key, "rb")
-        if file_record.mime_type in SAFE_INLINE_IMAGE_MIME_TYPES:
+        if file_record.mime_type in INLINE_MEDIA_MIME_TYPES:
             return FileResponse(
                 content,
                 as_attachment=False,

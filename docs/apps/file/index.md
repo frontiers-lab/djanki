@@ -15,17 +15,75 @@ types. Production must not web-serve `MEDIA_ROOT` directly, and
 `file.File` stores:
 
 - `title`, `namespace` (default 6), `storage_key`, `original_name`, `mime_type`
-- `size`, `sha1`, `uploaded_by`, `is_deleted`, `created_at`
+- `size`, `width`, `height`, `exif`, `sha1`, `uploaded_by`, `is_deleted`,
+  `created_at`
 
-`file.FileRevision` stores the content key and metadata for every upload version.
-Replacing an existing title requires the current `base_revision`; stale uploads
-return a conflict and remove the uncommitted storage object. The browser file page
-lists the newest 50 versions with version number, timestamp, uploader, size, MIME
-type, comment and a per-version download link, marking the current version; the
-REST history endpoint paginates the rest. `GET
+`file.FileRevision` stores the content key and metadata for every upload version,
+including its own nullable `width`/`height` and bounded `exif` text (4000
+characters). Replacing an existing title requires the current `base_revision`;
+stale uploads return a conflict and remove the uncommitted storage object. The
+browser file page lists the newest 50 versions with version number, timestamp,
+uploader, size, MIME type, comment and a per-version download link, marking the
+current version; the REST history endpoint paginates the rest. `GET
 /api/v1/files/{id}/revisions/{revision_id}/download` streams one retained version
 as an attachment. A version of a deleted file is visible only to callers who may
 review deleted content.
+
+## Optional image metadata
+
+`file.services.media.extract_image_metadata()` fills `width`, `height` and `exif`
+when the uploaded MIME type is an allowlisted raster type and Pillow is installed.
+Pillow is an optional dependency, installed with `uv sync --extra images`; it is
+not required for tests or for the rest of the application. The import is lazy and
+every extraction failure is swallowed, so an upload never fails because metadata
+could not be read. EXIF is stored as JSON with per-value bounds and is truncated to
+the column limit; bytes are hex-encoded and non-JSON values are stringified. Without
+Pillow the fields stay empty (`NULL`/empty string).
+
+`width`/`height` are exposed on the file and revision REST serializers, and
+`page_images.representative_image()` copies them into `PageImage` so the REST
+`page_image` object and `prop=pageimages` clients can reserve layout space.
+
+## Server-side thumbnails
+
+`file.services.thumbnails.thumbnail(file_record, width)` generates a scaled raster
+with Pillow on first request and caches it through the default storage backend
+under:
+
+```
+thumbnails/<source-sha1>-<width>.<ext>
+```
+
+The cache is content-addressed, so an upload with new bytes always gets a new key,
+identical content shares a variant, and no invalidation hook or projection is
+needed. Only these widths are accepted: `120`, `240`, `320`, `640`, `800`, `1024`.
+Only allowlisted raster images (`png`, `jpeg`, `gif`, `webp`, `avif`) are scaled; a
+requested width at or above a known original returns `None`, and the caller keeps
+the original URL. When Pillow is missing or generation fails, `thumbnail()` and
+`thumbnail_url()` return `None` and the read path falls back to the original inline
+URL.
+
+`GET /media/thumb/<file_id>/<width>/` (route `file-thumbnail`) serves a variant
+after `file_for_read()` applies the site read policy and file-deletion rules. A
+non-allowlisted width or non-raster type is `404`; a caller without the read right
+gets `403`. Responses use the original raster MIME type with
+`Cache-Control: private, max-age=86400`. Without Pillow the endpoint redirects to
+the original inline URL instead of erroring.
+
+Deleting `MEDIA_ROOT/thumbnails/` is always safe: every variant is regenerable.
+Variants of deleted files stay until that cleanup runs. Do not delete one variant
+without checking for other files that share the same SHA-1.
+
+## Media playback
+
+The inline media endpoint (`/api/v1/files/{id}/inline/`) serves allowlisted audio
+and video types inline with their declared MIME type, so `<audio>` and `<video>`
+work under `SECURE_CONTENT_TYPE_NOSNIFF`. All other types remain
+`application/octet-stream` attachments. The file page shows an
+`<audio controls>` or `<video controls>` player for allowlisted types, and wikitext
+or Markdown `[[File:Song.mp3]]` links render the same player through the renderer's
+`media_map`. TimedText/captions are out of scope.
+
 
 ## Deletion and restoration
 
@@ -94,11 +152,12 @@ caller without read access so suppressed or deleted pages do not leak file
 metadata. The lookup costs one parse and the bounded set of queries inside
 `resolve_file_names()`, independent of the number of links.
 
-File records store no pixel dimensions, so `PageImage.width`/`height` are always
-`None`; the REST `page_image` object omits them and MediaWiki `prop=pageimages`
-emits `source` without `width`/`height`. There is no server-side scaling, so a
-`thumbnail` is the original URL and bytes. See
-[ADR 0053](../../arch/decisions/0053-pageimages-and-citethispage.md).
+`PageImage.width`/`height` come from the file record's optional metadata and are
+`None` for uploads made before extraction or with Pillow unavailable. The inline
+URL is still the original; callers that want a scaled bitmap can use the thumbnail
+endpoint. MediaWiki `prop=pageimages` keeps its existing `source` contract in this
+release. See [ADR 0053](../../arch/decisions/0053-pageimages-and-citethispage.md)
+and [ADR 0069](../../arch/decisions/0069-media-pipeline.md).
 
 `Meta.permissions` still declares `upload_file` and `move_file`; Django provides the
 built-in `delete_file` and `view_file` permissions. `move_file` is deprecated:
@@ -110,7 +169,10 @@ renames require the page-move/edit permissions.
   `base_revision`, `comment`, `description`, `license`, `author`, `source` and a
   `categories` list. The response includes the description summary.
 - `GET /api/v1/files/{id}/` downloads a live file as an attachment subject to the
-  site's read policy; `/inline/` serves allowlisted raster images inline.
+  site's read policy; `/inline/` serves allowlisted raster images, audio and video
+  inline.
+- `GET /media/thumb/{id}/{width}/` serves a cached, allowlisted-width thumbnail for
+  a readable raster image; without Pillow it redirects to the original inline URL.
 - `GET /api/v1/files/{id}/revisions/` returns immutable metadata history.
 - `GET /api/v1/files/{id}/revisions/{revision_id}/download` downloads one
   retained version; deleted files require the deleted-content review right.

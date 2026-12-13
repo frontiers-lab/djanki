@@ -81,6 +81,8 @@ class RegexWikitextParser:
         image_map=None,
         interwiki_map=None,
         existing_titles=None,
+        thumbnail_map=None,
+        media_map=None,
     ) -> str:
         """Render ``wikitext`` to escaped HTML through the v1 renderer."""
         return render_wikitext_html(
@@ -89,6 +91,8 @@ class RegexWikitextParser:
             image_map=image_map,
             interwiki_map=interwiki_map,
             existing_titles=existing_titles,
+            thumbnail_map=thumbnail_map,
+            media_map=media_map,
         )
 
     def render_markdown(
@@ -97,9 +101,17 @@ class RegexWikitextParser:
         *,
         link_prefix: str = "/wiki/",
         image_map=None,
+        thumbnail_map=None,
+        media_map=None,
     ) -> str:
         """Render native Markdown to escaped HTML."""
-        return render_markdown(text, link_prefix=link_prefix, image_map=image_map)
+        return render_markdown(
+            text,
+            link_prefix=link_prefix,
+            image_map=image_map,
+            thumbnail_map=thumbnail_map,
+            media_map=media_map,
+        )
 
 
 def _section_headings(wikitext: str) -> list[str]:

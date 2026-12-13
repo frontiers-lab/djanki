@@ -67,8 +67,9 @@ from apps.file.services.description import build_file_properties
 from apps.file.services.files import (
     delete_file,
     file_revision_history,
-    image_render_maps,
     move_file,
+    playback_kind,
+    render_file_maps,
     restore_file,
     upload_file,
 )
@@ -255,17 +256,25 @@ def page_view(request, title: str) -> HttpResponse:
             user=request.user,
             context_title=canonical_title,
         )
-        images, media_map = image_render_maps(main_text)
+        file_maps = render_file_maps(main_text)
+        media_map = file_maps.viewer
         # Convert visible source (including -{...}- rules) before rendering, then
         # convert the rendered text nodes so plugin output is covered too. Link
         # targets and attributes are protected by both passes.
         main_text = convert_markup(main_text, variant)
         if main_slot.content_model == ContentModel.MARKDOWN:
-            content = render_markdown_text(main_text, image_map=images)
+            content = render_markdown_text(
+                main_text,
+                image_map=file_maps.images,
+                thumbnail_map=file_maps.thumbnails,
+                media_map=file_maps.media,
+            )
         else:
             content = render_wikitext(
                 main_text,
-                image_map=images,
+                image_map=file_maps.images,
+                thumbnail_map=file_maps.thumbnails,
+                media_map=file_maps.media,
                 interwiki_map=interwiki_render_map(),
                 existing_titles=existing_render_titles(main_text),
             )
@@ -556,21 +565,28 @@ def edit_preview_view(request, title: str) -> JsonResponse:
         user=request.user,
         context_title=canonical_title,
     )
-    images, media_map = image_render_maps(text)
+    file_maps = render_file_maps(text)
     variant = variant_for_request(request)
     text = convert_markup(text, variant)
     if content_model == ContentModel.MARKDOWN:
-        html = render_markdown_text(text, image_map=images)
+        html = render_markdown_text(
+            text,
+            image_map=file_maps.images,
+            thumbnail_map=file_maps.thumbnails,
+            media_map=file_maps.media,
+        )
     else:
         html = render_wikitext(
             text,
-            image_map=images,
+            image_map=file_maps.images,
+            thumbnail_map=file_maps.thumbnails,
+            media_map=file_maps.media,
             interwiki_map=interwiki_render_map(),
             existing_titles=existing_render_titles(text),
         )
     html = str(apply_filters("render.html", html, page=page, content_model=content_model))
     html = convert_html(html, variant)
-    return JsonResponse({"html": html, "media": media_map})
+    return JsonResponse({"html": html, "media": file_maps.viewer})
 
 
 def properties_view(request, title: str) -> HttpResponse:
@@ -1273,15 +1289,22 @@ def _file_page_response(
 
     main_slot = state[SlotRole.MAIN]
     main_text = expand_templates(main_slot.text, user=request.user, context_title=canonical_title)
-    images, media_map = image_render_maps(main_text)
+    file_maps = render_file_maps(main_text)
     variant = variant_for_request(request)
     main_text = convert_markup(main_text, variant)
     if main_slot.content_model == ContentModel.MARKDOWN:
-        content = render_markdown_text(main_text, image_map=images)
+        content = render_markdown_text(
+            main_text,
+            image_map=file_maps.images,
+            thumbnail_map=file_maps.thumbnails,
+            media_map=file_maps.media,
+        )
     else:
         content = render_wikitext(
             main_text,
-            image_map=images,
+            image_map=file_maps.images,
+            thumbnail_map=file_maps.thumbnails,
+            media_map=file_maps.media,
             interwiki_map=interwiki_render_map(),
             existing_titles=existing_render_titles(main_text),
         )
@@ -1303,6 +1326,12 @@ def _file_page_response(
     has_more_revisions = False
     if file_record is not None:
         revision_rows, has_more_revisions = _file_revision_rows(file_record)
+    player_type = playback_kind(file_record)
+    media_url = (
+        reverse("api-file-inline", kwargs={"file_id": file_record.pk})
+        if player_type and file_record is not None
+        else ""
+    )
 
     watching = is_watching(user=request.user, page=page)
     return render(
@@ -1319,7 +1348,9 @@ def _file_page_response(
                 else ""
             ),
             "content": content,
-            "media_map": media_map,
+            "media_map": file_maps.viewer,
+            "playback_type": player_type,
+            "media_url": media_url,
             "page": page,
             "revision": revision,
             "can_edit": can(request.user, "edit", page),
@@ -1363,6 +1394,7 @@ def _file_view(request, raw_title: str) -> HttpResponse | None:
     file_record = _file_record_for_title(normalized.full_title, deleted=False)
     if file_record is not None:
         revision_rows, has_more_revisions = _file_revision_rows(file_record)
+        player_type = playback_kind(file_record)
         return render(
             request,
             "webui/file.html",
@@ -1372,6 +1404,12 @@ def _file_view(request, raw_title: str) -> HttpResponse | None:
                 "has_page": False,
                 "file_deleted": False,
                 "download_url": reverse("api-file-download", kwargs={"file_id": file_record.pk}),
+                "playback_type": player_type,
+                "media_url": (
+                    reverse("api-file-inline", kwargs={"file_id": file_record.pk})
+                    if player_type
+                    else ""
+                ),
                 "can_create": can(request.user, "edit"),
                 "can_upload": can(request.user, "upload"),
                 "version_upload_url": _file_version_upload_url(normalized.full_title),
@@ -1397,6 +1435,8 @@ def _file_view(request, raw_title: str) -> HttpResponse | None:
             "has_page": False,
             "file_deleted": True,
             "download_url": "",
+            "playback_type": "",
+            "media_url": "",
             "can_restore": can(request.user, "restore"),
             "restore_url": reverse("wiki-undelete", kwargs={"title": normalized.full_title}),
             "can_create": False,

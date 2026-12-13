@@ -35,9 +35,13 @@ def render_markdown(
     *,
     link_prefix: str = "/wiki/",
     image_map: Mapping[str, str] | None = None,
+    thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
+    media_map: Mapping[str, str] | None = None,
 ) -> str:
     """Render native Markdown to HTML with wiki links and CJK-safe emphasis."""
     images = image_map or {}
+    thumbnails = thumbnail_map or {}
+    media = media_map or {}
     tokens = _MARKDOWN.parse(text)
     for token in tokens:
         if token.type == "inline" and token.children:
@@ -49,6 +53,8 @@ def render_markdown(
                             child.content,
                             link_prefix=link_prefix,
                             images=images,
+                            thumbnails=thumbnails,
+                            media=media,
                             allow_emphasis=True,
                         )
                     )
@@ -63,6 +69,8 @@ def _transform_text(
     *,
     link_prefix: str,
     images: Mapping[str, str],
+    thumbnails: Mapping[str, Mapping[str, str]],
+    media: Mapping[str, str],
     allow_emphasis: bool,
 ) -> list[Token]:
     """Turn literal text into text/html_inline tokens for wiki links and CJK emphasis."""
@@ -78,6 +86,8 @@ def _transform_text(
                     match.group("label"),
                     link_prefix=link_prefix,
                     image_map=images,
+                    thumbnail_map=thumbnails,
+                    media_map=media,
                 ),
             )
         elif allow_emphasis:
@@ -87,6 +97,8 @@ def _transform_text(
                     inner,
                     link_prefix=link_prefix,
                     images=images,
+                    thumbnails=thumbnails,
+                    media=media,
                     allow_emphasis=False,
                 )
                 wrapper = Token("inline", "", 0)

@@ -87,6 +87,18 @@
     </section>
   {% endif %}
 
+  {% if playback_type %}
+    <section class="card">
+      <div class="card__body">
+        {% if playback_type == "audio" %}
+          <audio controls preload="metadata" src="{{ media_url }}"></audio>
+        {% else %}
+          <video controls preload="metadata" src="{{ media_url }}"></video>
+        {% endif %}
+      </div>
+    </section>
+  {% endif %}
+
   {% if revision_rows %}
     <section class="card">
       <div class="card__header"><h2 class="card__title">{% ui "File versions" %}</h2></div>

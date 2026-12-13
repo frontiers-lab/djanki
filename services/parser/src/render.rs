@@ -1534,6 +1534,12 @@ pub fn render_wiki_link(
 }
 
 /// Render a mapped file as an image with the supported MediaWiki options.
+///
+/// The render-v1 request carries only the `images`, `interwiki` and
+/// `existing_titles` maps, so this implementation always uses the URL it was
+/// given: thumbnail selection and audio/video playback markup are Python-renderer
+/// hints (ADR 0069), and a future render-v2 contract would need to add them to the
+/// request.
 fn render_image(image_url: &str, filename: &str, caption: Option<&str>) -> String {
     let options = file_parameters(caption);
     let alt = options
