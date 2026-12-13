@@ -1,6 +1,7 @@
 """Browser-facing page rendering, editing and canonical redirects."""
 
 from django.conf import settings
+from django.contrib import messages
 from django.http import (
     Http404,
     HttpResponse,
@@ -19,6 +20,7 @@ from django.views.decorators.http import require_POST
 from apps.core.constants import ContentModel, SlotRole
 from apps.core.exceptions import (
     ContentValidationError,
+    DomainError,
     EditConflict,
     InactiveTag,
     InvalidRevisionSlug,
@@ -39,11 +41,13 @@ from apps.core.namespaces import (
     namespace_name,
 )
 from apps.core.permissions import can, can_review_suppressed
+from apps.core.selectors import find_deleted_page
 from apps.core.services.content import copy_properties
 from apps.core.services.diff import diff_revisions
 from apps.core.services.moves import move_page
-from apps.core.services.pages import create_page, edit_page
+from apps.core.services.pages import create_page, delete_page, edit_page, restore_page
 from apps.core.services.parser import render_markdown_text, render_wikitext
+from apps.core.services.protection import protect_page
 from apps.core.services.revisions import get_revision_state, resolve_revision
 from apps.core.services.tags import parse_tag_names
 from apps.core.services.titles import resolve_title
@@ -68,9 +72,12 @@ from apps.webui.captcha import (
 )
 from apps.webui.forms import (
     CreatePageForm,
+    DeletePageForm,
     EditPageForm,
     MovePageForm,
     PropertiesForm,
+    ProtectPageForm,
+    UndeletePageForm,
     UploadFileForm,
 )
 from apps.webui.links import wiki_edit_url, wiki_move_url, wiki_properties_url
@@ -106,6 +113,27 @@ def page_view(request, title: str) -> HttpResponse:
             raise Http404 from exc
         if normalized.namespace == FILE or not can(request.user, "read"):
             raise Http404 from exc
+        deleted_binding = _restorable_deleted_binding(request.user, title)
+        if deleted_binding is not None:
+            return render(
+                request,
+                "webui/missing.html",
+                {
+                    "title": normalized.full_title,
+                    "edit_url": wiki_edit_url(normalized.full_title),
+                    "can_edit": can(request.user, "edit"),
+                    "undelete_url": reverse(
+                        "wiki-undelete",
+                        kwargs={
+                            "title": _full_title(
+                                deleted_binding.namespace,
+                                deleted_binding.display_title,
+                            )
+                        },
+                    ),
+                },
+                status=404,
+            )
         if normalized.namespace == CATEGORY:
             from apps.webui.views.navigation import category_view
 
@@ -237,9 +265,13 @@ def page_view(request, title: str) -> HttpResponse:
             "watch_label": "Unwatch" if watching else "Watch",
             "can_edit": can(request.user, "edit", page),
             "can_move": can(request.user, "move", page),
+            "can_delete": can(request.user, "delete", page),
+            "can_protect": can(request.user, "protect", page),
             "edit_url": wiki_edit_url(canonical_title),
             "properties_url": wiki_properties_url(canonical_title),
             "move_url": wiki_move_url(canonical_title),
+            "delete_url": reverse("wiki-delete", kwargs={"title": canonical_title}),
+            "protect_url": reverse("wiki-protect", kwargs={"title": canonical_title}),
         },
     )
 
@@ -886,9 +918,13 @@ def _file_page_response(
             "revision": revision,
             "can_edit": can(request.user, "edit", page),
             "can_move": can(request.user, "move", page),
+            "can_delete": can(request.user, "delete", page),
+            "can_protect": can(request.user, "protect", page),
             "edit_url": wiki_edit_url(canonical_title),
             "properties_url": wiki_properties_url(canonical_title),
             "move_url": wiki_move_url(canonical_title),
+            "delete_url": reverse("wiki-delete", kwargs={"title": canonical_title}),
+            "protect_url": reverse("wiki-protect", kwargs={"title": canonical_title}),
             "watching": watching,
             "watch_action": "unwatch" if watching else "watch",
             "file_info": file_info,
@@ -1078,6 +1114,259 @@ def move_view(request, title: str) -> HttpResponse:
 
     new_title = _full_title(result.page.namespace, result.new_primary)
     return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": new_title}))
+
+
+def delete_view(request, title: str) -> HttpResponse:
+    """Render a deletion confirmation and soft-delete the page through the service."""
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    try:
+        resolution = resolve_title(title)
+    except (InvalidTitle, PageNotFound, RedirectLoop) as exc:
+        raise Http404 from exc
+
+    page = resolution.page
+    canonical_title = _full_title(
+        resolution.canonical_binding.namespace,
+        resolution.canonical_binding.display_title,
+    )
+    if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
+        return HttpResponsePermanentRedirect(
+            reverse("wiki-delete", kwargs={"title": canonical_title})
+        )
+    if not can(request.user, "delete", page):
+        return HttpResponseForbidden(ui("You do not have permission to delete this page."))
+    revision = page.current_revision
+    if revision is None:
+        raise Http404
+
+    if request.method == "GET":
+        form = DeletePageForm(initial={"base_revid": revision.pk})
+        return render(
+            request,
+            "webui/delete.html",
+            {"title": canonical_title, "form": form},
+        )
+
+    form = DeletePageForm(request.POST)
+    if not form.is_valid():
+        return render(
+            request,
+            "webui/delete.html",
+            {"title": canonical_title, "form": form},
+            status=400,
+        )
+    try:
+        delete_page(
+            page_id=page.pk,
+            author=request.user,
+            base_revid=form.cleaned_data["base_revid"],
+            reason=form.cleaned_data["reason"],
+        )
+    except EditConflict:
+        form.add_error(
+            None,
+            gettext("This page changed while you were deleting it. Reload and try again."),
+        )
+        return render(
+            request,
+            "webui/delete.html",
+            {"title": canonical_title, "form": form},
+            status=409,
+        )
+    except PermissionDenied:
+        return HttpResponseForbidden(ui("You do not have permission to delete this page."))
+    except DomainError as exc:
+        form.add_error(None, exc.message)
+        return render(
+            request,
+            "webui/delete.html",
+            {"title": canonical_title, "form": form},
+            status=exc.http_status,
+        )
+
+    messages.success(request, ui("Deleted %(title)s.", title=canonical_title))
+    return HttpResponseRedirect(reverse("wiki-home"))
+
+
+def undelete_view(request, title: str) -> HttpResponse:
+    """Resolve a soft-deleted title through binding history and restore it."""
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    try:
+        normalized = normalize_title(title)
+        binding = find_deleted_page(normalized.full_title)
+    except InvalidTitle as exc:
+        raise Http404 from exc
+    if binding is None or not binding.page.is_deleted:
+        raise Http404
+
+    page = binding.page
+    if not can(request.user, "restore", page):
+        return HttpResponseForbidden(ui("You do not have permission to restore this page."))
+    revision = page.current_revision
+    if revision is None:
+        raise Http404
+    deleted_title = _full_title(binding.namespace, binding.display_title)
+
+    if request.method == "GET":
+        form = UndeletePageForm(initial={"base_revid": revision.pk})
+        return render(
+            request,
+            "webui/undelete.html",
+            {"title": deleted_title, "form": form},
+        )
+
+    form = UndeletePageForm(request.POST)
+    if not form.is_valid():
+        return render(
+            request,
+            "webui/undelete.html",
+            {"title": deleted_title, "form": form},
+            status=400,
+        )
+    try:
+        restored = restore_page(
+            page_id=page.pk,
+            author=request.user,
+            base_revid=form.cleaned_data["base_revid"],
+            reason=form.cleaned_data["reason"],
+        ).value
+    except EditConflict:
+        form.add_error(
+            None,
+            gettext("This page changed while you were restoring it. Reload and try again."),
+        )
+        return render(
+            request,
+            "webui/undelete.html",
+            {"title": deleted_title, "form": form},
+            status=409,
+        )
+    except PermissionDenied:
+        return HttpResponseForbidden(ui("You do not have permission to restore this page."))
+    except DomainError as exc:
+        form.add_error(None, exc.message)
+        return render(
+            request,
+            "webui/undelete.html",
+            {"title": deleted_title, "form": form},
+            status=exc.http_status,
+        )
+
+    restored_title = (
+        _full_title(restored.namespace, restored.primary_title)
+        if restored.primary_title
+        else deleted_title
+    )
+    messages.success(request, ui("Restored %(title)s.", title=restored_title))
+    return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": restored_title}))
+
+
+def protect_view(request, title: str) -> HttpResponse:
+    """Render and apply structured edit/move/create protection for a page."""
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    try:
+        resolution = resolve_title(title)
+    except (InvalidTitle, PageNotFound, RedirectLoop) as exc:
+        raise Http404 from exc
+
+    page = resolution.page
+    canonical_title = _full_title(
+        resolution.canonical_binding.namespace,
+        resolution.canonical_binding.display_title,
+    )
+    if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
+        return HttpResponsePermanentRedirect(
+            reverse("wiki-protect", kwargs={"title": canonical_title})
+        )
+    if not can(request.user, "protect", page):
+        return HttpResponseForbidden(ui("You do not have permission to protect this page."))
+    revision = page.current_revision
+    if revision is None:
+        raise Http404
+
+    actions = ("edit", "move", "create")
+    if request.method == "GET":
+        active = [row for row in page.protections.all() if row.is_active]
+        initial: dict[str, object] = {"base_revid": revision.pk}
+        for action in actions:
+            row = next((row for row in active if row.action == action), None)
+            initial[f"{action}_level"] = row.level if row is not None else "open"
+        expiries = {
+            row.expires_at for row in active if row.action in actions and row.expires_at is not None
+        }
+        if len(expiries) == 1:
+            initial["expires"] = expiries.pop()
+        form = ProtectPageForm(initial=initial)
+        return render(
+            request,
+            "webui/protect.html",
+            {"title": canonical_title, "form": form},
+        )
+
+    form = ProtectPageForm(request.POST)
+    if not form.is_valid():
+        return render(
+            request,
+            "webui/protect.html",
+            {"title": canonical_title, "form": form},
+            status=400,
+        )
+    try:
+        protect_page(
+            page_id=page.pk,
+            author=request.user,
+            protection={action: form.cleaned_data[f"{action}_level"] for action in actions},
+            base_revid=form.cleaned_data["base_revid"],
+            reason=form.cleaned_data["reason"],
+            expires_at=form.cleaned_data["expires"],
+        )
+    except EditConflict:
+        form.add_error(
+            None,
+            gettext("This page changed while you were protecting it. Reload and try again."),
+        )
+        return render(
+            request,
+            "webui/protect.html",
+            {"title": canonical_title, "form": form},
+            status=409,
+        )
+    except PermissionDenied:
+        return HttpResponseForbidden(ui("You do not have permission to protect this page."))
+    except DomainError as exc:
+        form.add_error(None, exc.message)
+        return render(
+            request,
+            "webui/protect.html",
+            {"title": canonical_title, "form": form},
+            status=exc.http_status,
+        )
+
+    messages.success(request, ui("Protection updated for %(title)s.", title=canonical_title))
+    return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": canonical_title}))
+
+
+def _restorable_deleted_binding(user, raw_title: str):
+    """Return a deleted title binding only when ``user`` may restore it.
+
+    The read path uses this to offer an undelete link without revealing deleted
+    titles to callers who lack the deletion right.
+    """
+    if not can(user, "restore"):
+        return None
+    try:
+        binding = find_deleted_page(raw_title)
+    except InvalidTitle:
+        return None
+    if binding is None or not can(user, "restore", binding.page):
+        return None
+    return binding
 
 
 def _missing_edit_view(request, title: str) -> HttpResponse:

@@ -111,6 +111,33 @@ def get_active_binding(namespace: int, normalized_title: str) -> TitleBinding | 
     )
 
 
+def find_deleted_page(raw_title: str, namespace: int = 0) -> TitleBinding | None:
+    """Return the newest title-binding history row for a soft-deleted page.
+
+    Deleting a page releases its active title bindings, so ordinary title
+    resolution cannot find it. Restoration needs the page id: this lookup walks
+    the released binding history for the normalized title and returns the newest
+    row whose page is still soft-deleted. It is a read-only helper; callers must
+    still run the restore permission check before exposing deleted material.
+
+    Raises:
+        InvalidTitle: If ``raw_title`` cannot be normalized.
+    """
+    from apps.core.titles import normalize_title
+
+    requested = normalize_title(raw_title, namespace)
+    return (
+        TitleBinding.objects.select_related("page", "page__current_revision")
+        .filter(
+            namespace=requested.namespace,
+            normalized_title=requested.key,
+            page__is_deleted=True,
+        )
+        .order_by("-id")
+        .first()
+    )
+
+
 def title_binding_history(
     normalized_title: str,
     *,

@@ -1,8 +1,9 @@
 # Web UI App
 
 The browser routes include `/` (redirecting to the main page), `/wiki/{title}` for
-reading and editing/history/watch actions under separate top-level prefixes (`/edit/{title}`,
-`/move/{title}`, `/history/{title}`, `/watch/{title}`) so a page title may itself be
+reading and editing/history/watch/moderation actions under separate top-level prefixes (`/edit/{title}`,
+`/move/{title}`, `/history/{title}`, `/watch/{title}`, `/delete/{title}`,
+`/protect/{title}`) so a page title may itself be
 `edit/sth` or `sth/edit` without colliding. For MediaWiki compatibility, `/wiki/{title}`
 also accepts `?action=edit`, `?action=history` and `?action=watch`; both styles resolve
 the same title and never conflict with a title containing `/edit`,
@@ -84,6 +85,11 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/edit/{title}` | `pages.edit_view` | Edit only the main slot with a summary, minor flag and comma-separated change tags; creates a new Markdown page when the title is missing |
 | `/properties/{title}` | `pages.properties_view` | Edit aliases, categories and infobox key/value rows; File pages also edit license, description, author and source |
 | `/move/{title}` | `pages.move_view` | Rename/swap a page, with an optional redirect; category moves revise member properties |
+| `/delete/{title}` | `pages.delete_view` | CSRF-protected delete form with reason and hidden `base_revid`; calls `delete_page()` and redirects home |
+| `/undelete/{title}` | `pages.undelete_view` | CSRF-protected restore form; resolves the released title binding, calls `restore_page()` and redirects to the restored page |
+| `/protect/{title}` | `pages.protect_view` | Edit/move/create levels (`open`/`autoconfirmed`/`sysop`), shared expiry and reason; calls `protect_page()` |
+| `/suppress/{revision_id}` | `navigation.suppress_revision_view` | POST: set or clear revision suppression via `suppress_revision()`, using the page's current revision as `base_revid` |
+| `/special/deleted-pages/` | `special.special_listing_view` | Deleted-page listing requiring `core.delete_page`, with each title's release history and a restore link |
 | `/paragraphs/{title}` | `paragraphs.paragraphs_view` | Paragraph list, lock state and pending merge proposals |
 | `/paragraphs/{title}/lock` | `paragraphs.paragraph_lock_view` | Claim or release a paragraph lock |
 | `/paragraphs/{title}/edit` | `paragraphs.paragraph_edit_view` | Submit a paragraph modification or deletion |
@@ -153,6 +159,24 @@ suppressed pages follow the same read-permission rules as the REST API.
   `base_revid`, the target username and a safe `next` target to
   `/rollback/{title}`; success and domain failures appear as flash messages, and
   the service re-checks page protection, blocks and history before writing.
+- Page moderation is browser-complete (ADR 0038). A permitted reader sees
+  Delete and Protect in the page's More menu; file description pages expose the
+  same links. Delete/undelete and protect reuse the service `base_revid` checks:
+  a stale submission re-renders the form with `409` and writes nothing. Deleted
+  titles are resolved through released `TitleBinding` history so the undelete
+  form works after the active binding is gone; `/special/deleted-pages/` lists
+  them for callers with `core.delete_page`, and a permitted reader visiting the
+  missing title also gets a restore link. Readers without that right see an
+  ordinary 404 and never a deleted title. Protection supports the MediaWiki
+  edit/move/create triad; `open` removes a row and one optional expiry applies to
+  every action in the submission.
+- For callers with `core.suppress_page`, history rows and revision permalinks
+  render a CSRF-protected Suppress/Restore form posting `suppressed=true|false`
+  (plus optional `reason` and safe `next`) to `/suppress/{revision_id}`. The
+  service receives the page's current revision as `base_revid`, checks page
+  protection and blocks, and resynchronizes projections when the current
+  revision changes visibility. Readers without the right lose suppressed history
+  rows, permalinks and a page whose current revision is suppressed.
 - Edit, create and upload forms accept comma-separated change tags. Unknown or
   inactive tags re-render the form with the domain error and write nothing.
 - `Special:Tags` lists the tag registry with name, display name, description,

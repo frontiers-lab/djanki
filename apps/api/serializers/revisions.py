@@ -20,6 +20,13 @@ def serialize_slots(revision) -> dict:
     return slots
 
 
+class SuppressRevisionSerializer(serializers.Serializer):
+    """Input for setting or clearing a revision's suppression flag."""
+
+    suppressed = serializers.BooleanField()
+    reason = serializers.CharField(required=False, allow_blank=True, default="")
+
+
 class RevisionBriefSerializer(serializers.ModelSerializer):
     """Summary of a revision without its content."""
 

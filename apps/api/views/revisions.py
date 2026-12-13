@@ -1,14 +1,20 @@
 """Revision API views."""
 
+from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.api.serializers import RevisionSerializer
+from apps.api.serializers import (
+    RevisionBriefSerializer,
+    RevisionSerializer,
+    SuppressRevisionSerializer,
+)
 from apps.api.serializers.revisions import serialize_slots
 from apps.core.exceptions import RevisionNotFound
 from apps.core.models.revision import Revision
 from apps.core.permissions import can_review_suppressed, require
 from apps.core.services.diff import diff_revisions
+from apps.core.services.pages import suppress_revision
 from apps.core.services.revisions import resolve_revision
 
 
@@ -47,6 +53,31 @@ class RevisionSlotsView(APIView):
                 "slots": serialize_slots(revision),
             }
         )
+
+
+class RevisionSuppressView(APIView):
+    """Set or clear a revision's suppression flag."""
+
+    serializer_class = SuppressRevisionSerializer
+
+    @extend_schema(
+        request=SuppressRevisionSerializer,
+        responses=RevisionBriefSerializer,
+    )
+    def post(self, request, lookup: str):
+        """Apply suppression after the service's page-level permission check."""
+        revision = resolve_revision(lookup)
+        serializer = SuppressRevisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        suppress_revision(
+            revision_id=revision.pk,
+            author=request.user,
+            suppressed=serializer.validated_data["suppressed"],
+            base_revid=revision.page.current_revision_id,
+            reason=serializer.validated_data.get("reason", ""),
+        )
+        revision.refresh_from_db()
+        return Response(RevisionBriefSerializer(revision).data)
 
 
 class RevisionDiffView(APIView):

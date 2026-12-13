@@ -90,11 +90,14 @@ def page_lifecycle_payload(*, page_id: int) -> dict[str, Any]:
 
 
 def revision_visibility_payload(
-    *, page_id: int, revision_id: int, suppressed: bool
+    *, page_id: int, revision_id: int, suppressed: bool, reason: str = ""
 ) -> dict[str, Any]:
     """Return the payload for ``revision.deleted`` / ``revision.restored``."""
-    return {
+    payload: dict[str, Any] = {
         "page_id": page_id,
         "revision_id": revision_id,
         "suppressed": suppressed,
     }
+    if reason:
+        payload["reason"] = reason
+    return payload

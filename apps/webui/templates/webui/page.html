@@ -62,6 +62,12 @@
         {% if can_move %}
           <a class="action-menu__item" href="{{ move_url }}">{% icon "arrow-right" %}{% ui "Move" %}</a>
         {% endif %}
+        {% if can_protect %}
+          <a class="action-menu__item" href="{{ protect_url }}">{% icon "shield" %}{% ui "Protect" %}</a>
+        {% endif %}
+        {% if can_delete %}
+          <a class="action-menu__item" href="{{ delete_url }}">{% icon "trash" %}{% ui "Delete" %}</a>
+        {% endif %}
         <a class="action-menu__item" href="{% url 'wiki-paragraphs' title=title %}">{% icon "list" %}{% ui "Paragraph review" %}</a>
         <a class="action-menu__item" href="{% url 'wiki-special-page-info' %}?title={{ title|urlencode }}">{% icon "info" %}{% ui "Page information" %}</a>
       </div>

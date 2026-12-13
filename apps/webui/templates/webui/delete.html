@@ -1,0 +1,41 @@
+{% extends base_template|default:"webui/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Deleting %(title)s" title=title %} — Djanki{% endblock %}
+
+{% block content %}
+<div class="page-column page-column--narrow">
+  <header class="doc-head">
+    <p class="faint"><a href="{% url 'wiki-page' title=title %}">{{ title }}</a></p>
+    <h1 class="doc-title">{% ui "Deleting %(title)s" title=title %}</h1>
+    <p class="doc-subtitle">{% ui "The page leaves the wiki but its revisions remain restorable by administrators." %}</p>
+  </header>
+
+  <p class="muted"><a href="{% url 'wiki-special-log' 'delete' %}">{% ui "Deletion log" %}</a></p>
+
+  {% if form.non_field_errors %}
+    <div class="notice notice--danger" role="alert">
+      <span class="notice__icon" aria-hidden="true">{% icon "x-circle" %}</span>
+      <span class="notice__text">
+        <span class="notice__title">{% ui "The page was not deleted" %}</span>
+        {{ form.non_field_errors }}
+      </span>
+    </div>
+  {% endif %}
+
+  <form class="form card form-card" method="post">
+    {% csrf_token %}
+    {{ form.base_revid }}
+    <div class="field">
+      {{ form.reason.label_tag }}
+      {{ form.reason }}
+      {{ form.reason.errors }}
+      <p class="field__hint">{% ui "Shown in the deletion log and in recent changes." %}</p>
+    </div>
+    <div class="form-actions">
+      <button class="button button--danger" type="submit">{% icon "trash" %}{% ui "Delete page" %}</button>
+      <a class="button button--quiet" href="{% url 'wiki-page' title=title %}">{% ui "Cancel" %}</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

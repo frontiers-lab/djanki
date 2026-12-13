@@ -47,6 +47,7 @@ from apps.api.views import (
     RevisionDetailView,
     RevisionDiffView,
     RevisionSlotsView,
+    RevisionSuppressView,
     TagDetailView,
     TagListCreateView,
     TagRevisionsView,
@@ -214,6 +215,11 @@ urlpatterns = [
         "revisions/<str:lookup>/patrol",
         RevisionPatrolView.as_view(),
         name="api-revision-patrol",
+    ),
+    path(
+        "revisions/<str:lookup>/suppress",
+        RevisionSuppressView.as_view(),
+        name="api-revision-suppress",
     ),
     path(
         "revisions/<str:lookup>/slots/",

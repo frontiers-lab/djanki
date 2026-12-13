@@ -35,6 +35,7 @@ from django.utils.translation import gettext
 from apps.core.constants import ContentModel, SlotRole
 from apps.core.exceptions import (
     DomainError,
+    EditConflict,
     InvalidRevisionSlug,
     InvalidTitle,
     PageNotFound,
@@ -51,6 +52,7 @@ from apps.core.selectors import (
     page_history,
     revision_tags_prefetch,
 )
+from apps.core.services.pages import suppress_revision
 from apps.core.services.parser import render_markdown_text, render_wikitext
 from apps.core.services.patrol import patrol_revision
 from apps.core.services.revisions import get_revision_state, resolve_revision
@@ -130,6 +132,7 @@ def history_view(request, title: str) -> HttpResponse:
         revisions = revisions.filter(suppressed=False)
     page_obj = Paginator(revisions, 50).get_page(request.GET.get("page"))
     rollback_allowed = can(request.user, "rollback", page) and can(request.user, "edit", page)
+    suppress_allowed = can(request.user, "suppress", page)
     rows = [
         {
             "revision": revision,
@@ -141,6 +144,8 @@ def history_view(request, title: str) -> HttpResponse:
                 and revision.author_id is not None
             ),
             "rollback_user": revision.author.username if revision.author_id else "",
+            "can_suppress": suppress_allowed,
+            "suppress_value": "false" if revision.suppressed else "true",
         }
         for revision in page_obj
     ]
@@ -199,6 +204,8 @@ def revision_view(request, lookup: str) -> HttpResponse:
             "content": content,
             "page_url": _page_url(page),
             "history_url": wiki_history_url(_full_title(page.namespace, page_title)),
+            "can_suppress": can(request.user, "suppress", page),
+            "suppress_value": "false" if revision.suppressed else "true",
         },
     )
 
@@ -677,6 +684,72 @@ def patrol_revision_view(request, revision_id: int) -> HttpResponse:
     ):
         target = reverse("wiki-recent-changes")
     return HttpResponseRedirect(target)
+
+
+def _safe_action_redirect(request, default: str) -> str:
+    """Return the submitted ``next`` target when it is same-origin, else ``default``."""
+    target = request.POST.get("next") or default
+    if not url_has_allowed_host_and_scheme(
+        target,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return default
+    return target
+
+
+def suppress_revision_view(request, revision_id: int) -> HttpResponse:
+    """POST: set or clear revision suppression through the core service.
+
+    The service receives the page's current revision as ``base_revid`` so a
+    concurrent edit is reported instead of silently changing visibility under an
+    outdated page state. Permission, block and conflict failures are flashed and
+    leave the revision untouched.
+    """
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    try:
+        revision = Revision.objects.select_related("page").get(pk=revision_id)
+    except Revision.DoesNotExist as exc:
+        raise Http404 from exc
+    page = revision.page
+    if not can(request.user, "suppress", page):
+        return HttpResponseForbidden(ui("You may not change revision visibility."))
+
+    raw = (request.POST.get("suppressed") or "").strip().lower()
+    if raw not in {"true", "false", "1", "0"}:
+        return HttpResponseBadRequest(ui("suppressed must be true or false."))
+    suppressed = raw in {"true", "1"}
+    reason = (request.POST.get("reason") or "").strip()
+
+    try:
+        suppress_revision(
+            revision_id=revision.pk,
+            author=request.user,
+            suppressed=suppressed,
+            base_revid=page.current_revision_id,
+            reason=reason,
+        )
+    except EditConflict:
+        messages.error(
+            request,
+            ui(
+                "This page changed while you were updating revision visibility. Reload and try again."
+            ),
+        )
+    except DomainError as exc:
+        messages.error(request, exc.message)
+    else:
+        messages.success(
+            request,
+            ui("The revision was suppressed.") if suppressed else ui("The revision was restored."),
+        )
+    return HttpResponseRedirect(
+        _safe_action_redirect(
+            request,
+            reverse("wiki-revision", kwargs={"lookup": revision.pk}),
+        )
+    )
 
 
 def _rollback_redirect(request, page) -> HttpResponseRedirect:
