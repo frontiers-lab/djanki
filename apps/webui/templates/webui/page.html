@@ -95,6 +95,7 @@
       </div>
     {% endif %}
     <div class="prose" data-page-body>{{ content|safe }}</div>
+    {% if media_map %}{{ media_map|json_script:"djanki-media-map" }}{% endif %}
 
     {% if subcategory_rows %}
       <section class="section">

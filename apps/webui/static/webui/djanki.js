@@ -423,25 +423,44 @@
    * Editor: toolbar, preview, shortcuts and unsaved-change guard
    * ---------------------------------------------------------------------- */
 
+  /** Replace one range while keeping the browser's undo stack where possible. */
+  function replaceRange(textarea, start, end, replacement) {
+    textarea.focus();
+    textarea.setSelectionRange(start, end);
+    var applied = false;
+    try {
+      // execCommand("insertText") participates in native undo; setRangeText does
+      // not in every browser. The fallback still edits correctly, it just may
+      // make the change a separate undo step.
+      applied = document.execCommand("insertText", false, replacement);
+    } catch (error) {
+      applied = false;
+    }
+    if (!applied) {
+      if (typeof textarea.setRangeText === "function") {
+        textarea.setRangeText(replacement, start, end, "end");
+      } else {
+        textarea.value =
+          textarea.value.slice(0, start) + replacement + textarea.value.slice(end);
+      }
+    }
+    // Native insertion usually fires input itself; dispatching here keeps the
+    // counter, dirty flag and overlay correct in browsers where it does not.
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
   /** Replace the selection (or insert a placeholder) and keep focus stable. */
   function wrapSelection(textarea, before, after, placeholder) {
     var start = textarea.selectionStart;
     var end = textarea.selectionEnd;
     var selected = textarea.value.slice(start, end);
     var text = selected || placeholder;
-    var replacement = before + text + after;
-    if (typeof textarea.setRangeText === "function") {
-      textarea.setRangeText(replacement, start, end, "end");
-    } else {
-      textarea.value =
-        textarea.value.slice(0, start) + replacement + textarea.value.slice(end);
-    }
+    replaceRange(textarea, start, end, before + text + after);
     if (!selected) {
       var innerStart = start + before.length;
       textarea.setSelectionRange(innerStart, innerStart + placeholder.length);
     }
     textarea.focus();
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   /** Prefix every selected line (headings, lists and quotes). */
@@ -461,13 +480,8 @@
         return prefix + line;
       })
       .join("\n");
-    if (typeof textarea.setRangeText === "function") {
-      textarea.setRangeText(prefixed, lineStart, lineEnd, "end");
-    } else {
-      textarea.value = value.slice(0, lineStart) + prefixed + value.slice(lineEnd);
-    }
+    replaceRange(textarea, lineStart, lineEnd, prefixed);
     textarea.focus();
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   /** Apply one toolbar command to the editor textarea. */
@@ -494,9 +508,430 @@
       case "quote":
         prefixLines(textarea, "> ");
         break;
+      case "template":
+        wrapSelection(textarea, "{{", "}}", "Template");
+        break;
       default:
         break;
     }
+  }
+
+  /* ---------------------------------------------------------------------- *
+   * Editor: client-side syntax highlighting and find/replace
+   * ---------------------------------------------------------------------- */
+
+  var HTML_ESCAPES = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  };
+
+  var INLINE_TOKEN_RE =
+    /<!--[\s\S]*?-->|\{\{[^{}\n]*\}\}|!?\[[^\]\n]*\]\([^)\n]*\)|\[\[[^\]\n]*\]\]|\[https?:\/\/[^\]\n]+\]|'''[^'\n]+'''|''[^'\n]+''|\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|<\/?[A-Za-z][^>\n]*>/g;
+
+  /** Escape source text before it is placed in generated overlay HTML. */
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, function (character) {
+      return HTML_ESCAPES[character];
+    });
+  }
+
+  /** Wrap one already-escaped token in its highlight class. */
+  function highlightSpan(kind, text) {
+    return '<span class="' + kind + '">' + escapeHtml(text) + "</span>";
+  }
+
+  /** Classify one inline token and return its escaped, wrapped markup. */
+  function highlightToken(token) {
+    if (token.slice(0, 4) === "<!--") {
+      return highlightSpan("tok-comment", token);
+    }
+    if (token.slice(0, 2) === "{{") {
+      return highlightSpan("tok-template", token);
+    }
+    if (token.slice(0, 2) === "[[") {
+      return highlightSpan("tok-link", token);
+    }
+    if (token.slice(0, 1) === "!" || token.slice(0, 1) === "[") {
+      return highlightSpan("tok-link", token);
+    }
+    if (token.slice(0, 3) === "'''") {
+      return highlightSpan("tok-bold", token);
+    }
+    if (token.slice(0, 2) === "''") {
+      return highlightSpan("tok-italic", token);
+    }
+    if (token.slice(0, 2) === "**") {
+      return highlightSpan("tok-bold", token);
+    }
+    if (token.slice(0, 1) === "*") {
+      return highlightSpan("tok-italic", token);
+    }
+    if (token.slice(0, 1) === "`") {
+      return highlightSpan("tok-code", token);
+    }
+    if (token.slice(0, 1) === "<") {
+      return highlightSpan("tok-tag", token);
+    }
+    return escapeHtml(token);
+  }
+
+  /** Highlight inline tokens in one line, escaping all unmatched text. */
+  function highlightInline(text) {
+    var output = "";
+    var cursor = 0;
+    var match;
+    INLINE_TOKEN_RE.lastIndex = 0;
+    while ((match = INLINE_TOKEN_RE.exec(text)) !== null) {
+      output += escapeHtml(text.slice(cursor, match.index));
+      output += highlightToken(match[0]);
+      cursor = match.index + match[0].length;
+    }
+    output += escapeHtml(text.slice(cursor));
+    return output;
+  }
+
+  /** Highlight one line, carrying fenced-code and comment state across lines. */
+  function highlightLine(line, state) {
+    if (state.comment) {
+      var commentEnd = line.indexOf("-->");
+      if (commentEnd === -1) {
+        return highlightSpan("tok-comment", line);
+      }
+      state.comment = false;
+      return (
+        highlightSpan("tok-comment", line.slice(0, commentEnd + 3)) +
+        highlightLine(line.slice(commentEnd + 3), state)
+      );
+    }
+
+    var fence = /^\s*```/.test(line);
+    if (state.fence) {
+      if (fence) {
+        state.fence = false;
+      }
+      return highlightSpan("tok-code", line);
+    }
+    if (fence) {
+      state.fence = true;
+      return highlightSpan("tok-code", line);
+    }
+
+    var openComment = line.indexOf("<!--");
+    if (openComment !== -1 && line.indexOf("-->", openComment + 4) === -1) {
+      state.comment = true;
+      return (
+        highlightInline(line.slice(0, openComment)) +
+        highlightSpan("tok-comment", line.slice(openComment))
+      );
+    }
+
+    if (/^#{1,6}\s+/.test(line)) {
+      return highlightSpan("tok-heading", line);
+    }
+    var wikiHeading = line.match(/^(={1,6})(.*?)(={1,6})\s*$/);
+    if (
+      wikiHeading !== null &&
+      wikiHeading[1].length === wikiHeading[3].length &&
+      wikiHeading[2].trim() !== ""
+    ) {
+      return highlightSpan("tok-heading", line);
+    }
+    var list = line.match(/^(\s*)([*#:;+>-]+)(\s+)([\s\S]*)$/);
+    if (list !== null) {
+      return (
+        escapeHtml(list[1]) +
+        highlightSpan("tok-list", list[2]) +
+        escapeHtml(list[3]) +
+        highlightInline(list[4])
+      );
+    }
+    var table = line.match(/^(\s*)(\{\||\|\}|\|\+|\|-|\||!)([\s\S]*)$/);
+    if (table !== null) {
+      return (
+        escapeHtml(table[1]) +
+        highlightSpan("tok-punct", table[2]) +
+        highlightInline(table[3])
+      );
+    }
+    return highlightInline(line);
+  }
+
+  /** Build and maintain the highlight overlay behind one editor textarea. */
+  function initHighlighter(form, input) {
+    var surface = form.querySelector(".editor-surface");
+    var highlight = form.querySelector("[data-editor-highlight]");
+    if (!surface || !highlight) {
+      return null;
+    }
+    var code = highlight.querySelector("code") || highlight;
+    var state = { fence: false, comment: false };
+    var frame = 0;
+
+    var render = function () {
+      state.fence = false;
+      state.comment = false;
+      var lines = input.value.split("\n");
+      var output = [];
+      for (var index = 0; index < lines.length; index += 1) {
+        output.push(highlightLine(lines[index], state));
+      }
+      // The trailing newline keeps the overlay's last line aligned with the
+      // textarea's own trailing empty line.
+      code.innerHTML = output.join("\n") + "\n";
+    };
+
+    var measure = function () {
+      if (!input.clientWidth || !input.clientHeight) {
+        return;
+      }
+      highlight.style.width = input.clientWidth + "px";
+      highlight.style.height = input.clientHeight + "px";
+      highlight.scrollTop = input.scrollTop;
+      highlight.scrollLeft = input.scrollLeft;
+    };
+
+    var syncScroll = function () {
+      highlight.scrollTop = input.scrollTop;
+      highlight.scrollLeft = input.scrollLeft;
+    };
+
+    var schedule = function () {
+      if (frame) {
+        return;
+      }
+      var request = window.requestAnimationFrame || function (callback) {
+        return window.setTimeout(callback, 16);
+      };
+      frame = request(function () {
+        frame = 0;
+        render();
+        // The appearance or disappearance of a scrollbar changes the content
+        // width, so re-measure on every content update.
+        measure();
+      });
+    };
+
+    highlight.setAttribute(
+      "data-language",
+      surface.getAttribute("data-editor-language") || "markdown"
+    );
+    render();
+    measure();
+    // Add the transparency switch only after the overlay has content, so a
+    // failure earlier in this function leaves ordinary visible text.
+    surface.classList.add("has-highlight");
+    input.addEventListener("input", schedule);
+    input.addEventListener("scroll", syncScroll);
+    // An IME's uncommitted text is not always reflected in textarea.value, so
+    // hide the overlay while composing and let the textarea show its own text.
+    input.addEventListener("compositionstart", function () {
+      surface.classList.remove("has-highlight");
+    });
+    input.addEventListener("compositionend", function () {
+      surface.classList.add("has-highlight");
+      schedule();
+    });
+    window.addEventListener("resize", measure);
+    if (window.ResizeObserver) {
+      new ResizeObserver(measure).observe(input);
+    }
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(measure);
+    }
+    return { measure: measure, syncScroll: syncScroll };
+  }
+
+  /** Escape a string for use inside a regular expression. */
+  function escapeRegExp(text) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  /** Return every case-insensitive match of ``query`` with original offsets. */
+  function findMatches(value, query) {
+    var matches = [];
+    if (!query) {
+      return matches;
+    }
+    var pattern = new RegExp(escapeRegExp(query), "gi");
+    var match;
+    while ((match = pattern.exec(value)) !== null) {
+      matches.push({ start: match.index, end: match.index + match[0].length });
+      if (match[0].length === 0) {
+        pattern.lastIndex += 1;
+      }
+    }
+    return matches;
+  }
+
+  /** Wire the find/replace panel and its keyboard shortcuts for one editor. */
+  function initFind(form, input, highlighter) {
+    var panel = form.querySelector("[data-editor-find]");
+    var openButton = form.querySelector("[data-editor-find-open]");
+    var queryInput = form.querySelector("[data-find-query]");
+    var replacementInput = form.querySelector("[data-find-replacement]");
+    var status = form.querySelector("[data-find-status]");
+    if (!panel || !queryInput || !replacementInput) {
+      return null;
+    }
+    var noMatches = panel.getAttribute("data-no-matches") || "No matches";
+    var replacedAll = panel.getAttribute("data-replaced-all") || "Replaced all";
+
+    var setStatus = function (message) {
+      if (status) {
+        status.textContent = message || "";
+      }
+    };
+
+    var focusEditor = function () {
+      input.focus();
+      if (highlighter) {
+        highlighter.syncScroll();
+      }
+    };
+
+    var open = function () {
+      panel.hidden = false;
+      if (openButton) {
+        openButton.setAttribute("aria-expanded", "true");
+      }
+      queryInput.focus();
+      queryInput.select();
+    };
+
+    var close = function () {
+      panel.hidden = true;
+      if (openButton) {
+        openButton.setAttribute("aria-expanded", "false");
+      }
+      setStatus("");
+      focusEditor();
+    };
+
+    var selectMatch = function (matches, chosen) {
+      input.focus();
+      input.setSelectionRange(matches[chosen].start, matches[chosen].end);
+      if (highlighter) {
+        highlighter.syncScroll();
+      }
+      setStatus(chosen + 1 + " / " + matches.length);
+    };
+
+    var move = function (backwards) {
+      var query = queryInput.value;
+      var matches = findMatches(input.value, query);
+      if (matches.length === 0) {
+        setStatus(query ? noMatches : "");
+        return;
+      }
+      var boundary = backwards ? input.selectionStart : input.selectionEnd;
+      var chosen = -1;
+      if (backwards) {
+        for (var index = matches.length - 1; index >= 0; index -= 1) {
+          if (matches[index].end <= boundary) {
+            chosen = index;
+            break;
+          }
+        }
+        if (chosen === -1) {
+          chosen = matches.length - 1;
+        }
+      } else {
+        for (var next = 0; next < matches.length; next += 1) {
+          if (matches[next].start >= boundary) {
+            chosen = next;
+            break;
+          }
+        }
+        if (chosen === -1) {
+          chosen = 0;
+        }
+      }
+      selectMatch(matches, chosen);
+    };
+
+    var replaceCurrent = function () {
+      var query = queryInput.value;
+      if (!query) {
+        return;
+      }
+      var selected = input.value.slice(input.selectionStart, input.selectionEnd);
+      if (selected.toLowerCase() === query.toLowerCase()) {
+        replaceRange(
+          input,
+          input.selectionStart,
+          input.selectionEnd,
+          replacementInput.value
+        );
+      }
+      move(false);
+    };
+
+    var replaceAll = function () {
+      var query = queryInput.value;
+      if (!query) {
+        return;
+      }
+      var pattern = new RegExp(escapeRegExp(query), "gi");
+      var replacement = replacementInput.value;
+      var result = input.value.replace(pattern, function () {
+        return replacement;
+      });
+      if (result === input.value) {
+        setStatus(noMatches);
+        return;
+      }
+      replaceRange(input, 0, input.value.length, result);
+      setStatus(replacedAll);
+    };
+
+    if (openButton) {
+      openButton.addEventListener("click", open);
+    }
+    var bind = function (selector, handler) {
+      var node = panel.querySelector(selector);
+      if (node) {
+        node.addEventListener("click", handler);
+      }
+    };
+    bind("[data-find-close]", close);
+    bind("[data-find-next]", function () {
+      move(false);
+    });
+    bind("[data-find-prev]", function () {
+      move(true);
+    });
+    bind("[data-find-replace]", replaceCurrent);
+    bind("[data-find-replace-all]", replaceAll);
+
+    queryInput.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        move(event.shiftKey);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+      }
+    });
+    replacementInput.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+      }
+    });
+
+    return {
+      open: open,
+      close: close,
+      isOpen: function () {
+        return !panel.hidden;
+      },
+      contains: function (node) {
+        return panel.contains(node);
+      },
+    };
   }
 
   /** Switch the editor between writing and a server-rendered preview. */
@@ -537,6 +972,7 @@
       })
       .then(function (data) {
         preview.innerHTML = data.html || "";
+        initMediaViewer(preview, data.media || {});
       })
       .catch(function () {
         preview.innerHTML = "";
@@ -563,6 +999,8 @@
       var counter = form.querySelector("[data-editor-count]");
       var initial = input.value;
       var dirty = false;
+      var highlighter = initHighlighter(form, input);
+      var findPanel = initFind(form, input, highlighter);
 
       var updateCount = function () {
         if (counter) {
@@ -585,8 +1023,17 @@
 
       form.querySelectorAll("[data-editor-mode]").forEach(function (button) {
         button.addEventListener("click", function () {
-          if (surface && preview) {
-            showPreview(form, surface, preview, button.getAttribute("data-editor-mode"));
+          if (!surface || !preview) {
+            return;
+          }
+          var mode = button.getAttribute("data-editor-mode");
+          if (mode === "preview" && findPanel && findPanel.isOpen()) {
+            findPanel.close();
+          }
+          showPreview(form, surface, preview, mode);
+          if (mode !== "preview" && highlighter) {
+            highlighter.measure();
+            highlighter.syncScroll();
           }
         });
       });
@@ -604,6 +1051,22 @@
       });
 
       form.addEventListener("keydown", function (event) {
+        if (
+          findPanel &&
+          (event.metaKey || event.ctrlKey) &&
+          !event.altKey &&
+          event.key.toLowerCase() === "f" &&
+          (document.activeElement === input || findPanel.contains(document.activeElement))
+        ) {
+          event.preventDefault();
+          findPanel.open();
+          return;
+        }
+        if (findPanel && event.key === "Escape" && findPanel.isOpen()) {
+          event.preventDefault();
+          findPanel.close();
+          return;
+        }
         if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
           event.preventDefault();
           if (typeof form.requestSubmit === "function") {
@@ -622,6 +1085,236 @@
         event.returnValue = "";
       });
     });
+  }
+
+  /* ---------------------------------------------------------------------- *
+   * Media viewer
+   * ---------------------------------------------------------------------- */
+
+  var mediaViewer = null;
+  var mediaTrigger = null;
+
+  /** Return the page's inline-URL to file-metadata map, or an empty object. */
+  function mediaMap() {
+    var script = document.getElementById("djanki-media-map");
+    if (!script) {
+      return {};
+    }
+    try {
+      return JSON.parse(script.textContent || "{}");
+    } catch (error) {
+      return {};
+    }
+  }
+
+  /** Look up viewer metadata for an image's source URL. */
+  function mediaEntry(map, image) {
+    var source = image.getAttribute("src") || "";
+    if (map[source]) {
+      return map[source];
+    }
+    try {
+      var path = new URL(source, window.location.href).pathname;
+      return map[path] || null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /** Close the lightbox and return focus to the control that opened it. */
+  function closeMediaViewer() {
+    if (!mediaViewer) {
+      return;
+    }
+    if (typeof mediaViewer.close === "function" && mediaViewer.open) {
+      mediaViewer.close();
+      return;
+    }
+    mediaViewer.removeAttribute("open");
+    if (mediaTrigger && mediaTrigger.isConnected) {
+      mediaTrigger.focus();
+    }
+  }
+
+  /** Open the shared lightbox for one rendered image. */
+  function openMediaViewer(image, entry, caption, trigger) {
+    if (!mediaViewer) {
+      mediaViewer = document.querySelector("[data-media-viewer]");
+    }
+    if (!mediaViewer) {
+      return;
+    }
+    mediaTrigger = trigger || image;
+    var picture = mediaViewer.querySelector("[data-media-image]");
+    var captionNode = mediaViewer.querySelector("[data-media-caption]");
+    var fileLink = mediaViewer.querySelector("[data-media-file-link]");
+    var downloadLink = mediaViewer.querySelector("[data-media-download]");
+
+    if (picture) {
+      picture.src = image.currentSrc || image.src;
+      picture.alt = caption || image.getAttribute("alt") || "";
+    }
+    if (captionNode) {
+      captionNode.textContent = caption || "";
+    }
+    if (caption) {
+      mediaViewer.setAttribute("aria-labelledby", "djanki-media-caption");
+      mediaViewer.removeAttribute("aria-label");
+    } else {
+      mediaViewer.removeAttribute("aria-labelledby");
+      mediaViewer.setAttribute("aria-label", mediaViewer.getAttribute("data-title") || "Image");
+    }
+    if (fileLink) {
+      if (entry && entry.page) {
+        fileLink.href = entry.page;
+        fileLink.hidden = false;
+      } else {
+        fileLink.hidden = true;
+      }
+    }
+    if (downloadLink) {
+      if (entry && entry.download) {
+        downloadLink.href = entry.download;
+        downloadLink.hidden = false;
+      } else {
+        downloadLink.hidden = true;
+      }
+    }
+
+    if (typeof mediaViewer.showModal === "function") {
+      if (!mediaViewer.open) {
+        mediaViewer.showModal();
+      }
+    } else {
+      mediaViewer.setAttribute("open", "");
+      var focusables = mediaViewer.querySelectorAll(
+        'button:not([hidden]), a[href]:not([hidden]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusables.length) {
+        focusables[0].focus();
+      }
+    }
+    var closeButton = mediaViewer.querySelector("[data-media-close]");
+    if (closeButton) {
+      closeButton.focus();
+    }
+  }
+
+  /** Add a view affordance to each rendered content image in ``scope``. */
+  function enhanceMedia(scope, map) {
+    var images = scope.querySelectorAll(".prose img, [data-page-body] img, .editor-preview img");
+    images.forEach(function (image) {
+      if (image.hasAttribute("data-media-ready")) {
+        return;
+      }
+      image.setAttribute("data-media-ready", "");
+
+      var entry = mediaEntry(map, image);
+      var alt = image.getAttribute("alt") || (entry && entry.name) || "";
+      var caption = alt;
+      var figure = image.closest("figure");
+      var figcaption = figure ? figure.querySelector("figcaption") : null;
+      if (figcaption && figcaption.textContent.trim()) {
+        caption = figcaption.textContent.trim();
+      }
+
+      var link = image.closest("a");
+      var container = document.createElement("span");
+      container.className = "media-thumb";
+      if (link) {
+        // Keep the link intact: the image still navigates, and the view button
+        // sits beside the link rather than nested inside it.
+        link.parentNode.insertBefore(container, link);
+        container.appendChild(link);
+      } else {
+        image.parentNode.insertBefore(container, image);
+        container.appendChild(image);
+      }
+
+      var trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.className = "media-thumb__view";
+      trigger.setAttribute("data-media-open", "");
+      var viewLabel = (mediaViewer && mediaViewer.getAttribute("data-view-label")) || "View image";
+      trigger.setAttribute("aria-label", alt ? viewLabel + ": " + alt : viewLabel);
+      trigger.title = viewLabel;
+      trigger.innerHTML =
+        '<svg class="icon icon--small" aria-hidden="true" focusable="false"><use href="#i-eye"></use></svg>';
+      trigger.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        openMediaViewer(image, entry, caption, trigger);
+      });
+      container.appendChild(trigger);
+
+      if (!link) {
+        // The button carries the keyboard action; the image itself is a
+        // pointer shortcut, so it does not become a second tab stop.
+        image.classList.add("media-thumb__image");
+        image.addEventListener("click", function (event) {
+          event.preventDefault();
+          openMediaViewer(image, entry, caption, trigger);
+        });
+      }
+    });
+  }
+
+  /** Initialise the lightbox and enhance the images in ``scope`` (and descendants). */
+  function initMediaViewer(scope, map) {
+    mediaViewer = mediaViewer || document.querySelector("[data-media-viewer]");
+    if (mediaViewer && !mediaViewer.hasAttribute("data-media-wired")) {
+      mediaViewer.setAttribute("data-media-wired", "");
+      var closeButton = mediaViewer.querySelector("[data-media-close]");
+      if (closeButton) {
+        closeButton.addEventListener("click", closeMediaViewer);
+      }
+      mediaViewer.addEventListener("click", function (event) {
+        if (event.target === mediaViewer) {
+          closeMediaViewer();
+          return;
+        }
+        if (event.target.closest && event.target.closest("a[href]")) {
+          closeMediaViewer();
+        }
+      });
+      mediaViewer.addEventListener("cancel", function (event) {
+        event.preventDefault();
+        closeMediaViewer();
+      });
+      mediaViewer.addEventListener("close", function () {
+        if (mediaTrigger && mediaTrigger.isConnected) {
+          mediaTrigger.focus();
+        }
+      });
+      mediaViewer.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeMediaViewer();
+          return;
+        }
+        // Browsers without dialog.showModal() get the same Tab containment by
+        // hand; native modal dialogs already trap focus.
+        if (event.key !== "Tab" || typeof mediaViewer.showModal === "function") {
+          return;
+        }
+        var focusables = mediaViewer.querySelectorAll(
+          'button:not([hidden]), a[href]:not([hidden]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (!focusables.length) {
+          return;
+        }
+        var first = focusables[0];
+        var last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      });
+    }
+    enhanceMedia(scope || document, map || mediaMap());
   }
 
   /* ---------------------------------------------------------------------- *
@@ -907,6 +1600,7 @@
   function initPage() {
     initOutline();
     initEditor();
+    initMediaViewer(document);
     initPropertyRows();
     initDropzones();
     initRecentChangesLive();
