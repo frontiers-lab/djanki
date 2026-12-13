@@ -128,8 +128,9 @@ def test_maniptags_rejects_unknown_tag_and_requires_permission(api_client, user)
         {"action": "maniptags", "revid": revision.pk, "addtags": "nope"},
         format="json",
     )
-    assert unknown.status_code == 400
-    assert unknown.data["error"]["code"] == "unknown_tag"
+    assert unknown.status_code == 200
+    assert unknown.data["error"]["code"] == "badvalue"
+    assert unknown.data["error"]["djanki_code"] == "unknown_tag"
 
     reader = make_user(username="mw-reader")
     reader.groups.add(Group.objects.get(name="suppress"))
@@ -140,8 +141,9 @@ def test_maniptags_rejects_unknown_tag_and_requires_permission(api_client, user)
         {"action": "maniptags", "revid": revision.pk, "addtags": "rollback"},
         format="json",
     )
-    assert denied.status_code == 403
-    assert denied.data["error"]["code"] == "permission_denied"
+    assert denied.status_code == 200
+    assert denied.data["error"]["code"] == "permissiondenied"
+    assert denied.data["error"]["djanki_code"] == "permission_denied"
 
 
 def test_maniptags_is_atomic_when_removal_fails(api_client, user):
@@ -160,8 +162,9 @@ def test_maniptags_is_atomic_when_removal_fails(api_client, user):
         },
         format="json",
     )
-    assert response.status_code == 400
-    assert response.data["error"]["code"] == "unknown_tag"
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
+    assert response.data["error"]["djanki_code"] == "unknown_tag"
     assert not RevisionTag.objects.filter(revision=revision, tag__name="mw-replace").exists()
 
 

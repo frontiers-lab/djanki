@@ -232,6 +232,13 @@ page/revision/user/block not found, 409 edit/title conflict or redirect loop.
 `BlockNotFound` uses `block_not_found`; an inactive block-id lift returns
 `400 invalid_block`.
 
+`/api.php` is the exception: it uses MediaWiki's `{"error": {"code", "info",
+"details"?}}` envelope and HTTP 200 for API-level 4xx failures, preserving the
+Djanki code as `error.djanki_code` and the structured payload as
+`error.details`. See
+[ADR 0045](../../arch/decisions/0045-action-api-protocol-compatibility.md).
+
+
 ## Block request
 
 ```json
@@ -326,8 +333,34 @@ subset. Queries use GET; edits, moves and user-management actions use POST and
 require `baserevid` where applicable. Namespace prefixes from the
 current namespace registry are recognized. Requests are translated to the same core
 services as REST; unsupported actions and properties are not emulated. Success uses
-MediaWiki-style response objects, while errors keep Djanki's standard error envelope.
-The domain model remains independent of MediaWiki response shapes.
+MediaWiki-style response objects, while errors use MediaWiki's
+`{"error": {"code", "info", "details"?}}` envelope and HTTP 200 for API-level 4xx
+failures (the Djanki code is kept in `error.djanki_code`). The domain model
+remains independent of MediaWiki response shapes. See
+[ADR 0045](../../arch/decisions/0045-action-api-protocol-compatibility.md).
+
+### Global parameters
+
+The adapter validates and applies the standard Action API globals:
+
+- `formatversion=1|2` selects the output shape (default `1`); other values are a
+  `badvalue` error. The supported v2 subset is `action=parse` (`text` is a plain
+  string instead of `{"*": ...}`) and `prop=revisions` (`content` and
+  `contentmodel` replace the classic `"*"` key). Other query lists and metas keep
+  their existing shapes under both versions.
+- `maxlag=<integer>` is a compatibility no-op; Djanki has no replica lag, so an
+  in-range value always succeeds. Non-integers are a `badvalue`.
+- `assert=user|bot|anon` and `assertuser=<name>` are checked against the
+  authenticated request user before the action runs. Failures return
+  `assertuserfailed`, `assertbotfailed`, `assertanonfailed` or
+  `assertnameduserfailed`; `assert=bot` checks the `user.bot` right. `assertuser`
+  implies `assert=user` when `assert` is absent.
+- `requestid=<printable ASCII, max 255>` is echoed at the response top level
+  (including error responses); over-long or non-printable values are `badvalue`.
+- `curtimestamp=1` adds a top-level `curtimestamp` to successful responses.
+
+Unknown parameters are still rejected; only these globals were added to the
+allowlist.
 
 `action=edit`, `move`, `delete`, `undelete`, `protect` and `upload` accept a
 pipe-separated `tags` parameter. The adapter calls the same tag-aware services, so
@@ -378,6 +411,7 @@ for callers without `hideuser`.
 `action=parse` (GET or POST) takes `page` (or `title`) plus the namespace and
 returns `parse: {title, pageid, revid, text: {"*": html}}`, where the HTML is
 produced by `expand_templates` + `render_wikitext` under the caller's read rights.
+With `formatversion=2`, `text` is the rendered HTML string instead.
 
 `action=query` supports
 `list=allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist|usercontribs|blocks|tags`
@@ -393,7 +427,7 @@ user, timestamp, comment, flags, patrol state and `tags`. Log rows carry
 `type=log`, `logid`, `logtype`, `logaction`, `details`, `revid: null`, and
 `pageid` when the target is a page or revision. `rclogtype` narrows log rows to
 `delete`, `block`, `rights`, `upload`, `move` or `patrol` and an unknown value
-is a `400`. The module accepts `rchide`/`rcshow` (`minor`, `bot`, `anons`,
+is a `badvalue` error. The module accepts `rchide`/`rcshow` (`minor`, `bot`, `anons`,
 `liu`, `patrolled`, `myself`, `hidelog`, plus change-tag names), `rctag` /
 `tagfilter`, `rcnamespace` and `rcuser`. Delete/restore rows require the
 deleted-content review right, every block row requires `user.block_user`, and
@@ -413,14 +447,14 @@ MediaWiki log type/action (`letype`/`lelimit`) and hides delete logs without the
 delete review right; `tags` lists the change-tag registry
 (`tgtag`/`tglimit`/`tgcontinue`/`tgprop`).
 Deleted and suppressed pages are hidden without the review rights; unknown list
-modules or log types are a `400`.
+modules or log types are a `badvalue` error.
 
 `list=tags` accepts `tgtag` (repeatable or pipe/comma-separated names),
 `tglimit` (1–500, default 10), `tgcontinue` (offset) and `tgprop`
 (`name`, `displayname`, `description`, `active`, `defined`, `count`; default
 `name`). `defined` emits the ISO-8601 definition timestamp and `definedby`
 emits the defining actor snapshot; `count` is the number of revision
-applications. Unknown `tgprop` values are a `400`, and an exhausted scan omits
+applications. Unknown `tgprop` values are a `badvalue` error, and an exhausted scan omits
 `continue`. The module requires `core.read`.
 
 List modules support MediaWiki continuation: a response that has more rows includes
@@ -432,11 +466,12 @@ An exhausted module omits `continue`.
 `action=query` supports `meta=siteinfo|userinfo` without a title: `siteinfo` returns
 the site name, namespace registry and page/file counts; `userinfo` returns the
 caller's id/name/groups, held MediaWiki rights, edit count, registration timestamp,
-email and preference options, or the anonymous marker. Unknown metas are a `400`.
+email and preference options, or the anonymous marker. Unknown metas are a
+`badvalue` error.
 
 `action=query` supports `prop=info|revisions|categories|links|images|imageinfo|fileusage`.
 `inprop=url|protection` adds `fullurl` and a MediaWiki-style
-`editurl` (`/wiki/{title}?action=edit`), plus active protection rows to `prop=info`; unknown inprops are a `400`. `categories` reads
+`editurl` (`/wiki/{title}?action=edit`), plus active protection rows to `prop=info`; unknown inprops are a `badvalue` error. `categories` reads
 the properties slot and emits registered category-namespace titles with their effective
 `sortkey`; `links` uses the
 parser's link extraction, strips fragments, deduplicates and resolves namespace
@@ -450,8 +485,9 @@ the primary title); `categories` on a File title reads its description page and 
 (1–500, default 10) and `rvprop=ids|timestamp|user|comment|size|flags|content|tags`
 select the returned fields; revisions are newest first, suppressed revisions are
 hidden without the delete/suppress review rights, and `content` is returned under
-the classic `"*"` key. Unknown props or rvprops are a `400` instead of being
-ignored.
+the classic `"*"` key. With `formatversion=2` the content is returned under
+`content` with a sibling `contentmodel` key instead. Unknown props or rvprops are a
+`badvalue` error instead of being ignored.
 
 ## Tests
 

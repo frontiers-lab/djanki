@@ -271,11 +271,14 @@ def test_mediawiki_parse_action_renders_html(api_client):
 
 
 def test_mediawiki_parse_requires_a_page(api_client):
-    """Parsing without page or title is an explicit validation error."""
+    """Parsing without page or title is an explicit MediaWiki badvalue error."""
     response = api_client.get("/api.php", {"action": "parse"})
 
-    assert response.status_code == 400
-    assert "page" in response.data["error"]["details"]
+    assert response.status_code == 200
+    error = response.data["error"]
+    assert error["code"] == "badvalue"
+    assert error["djanki_code"] == "validation_error"
+    assert "page" in error["details"]
 
 
 def test_mediawiki_parse_enforces_read_permission(user):
@@ -290,7 +293,9 @@ def test_mediawiki_parse_enforces_read_permission(user):
 
     response = APIClient().get("/api.php", {"action": "parse", "page": "Private Parse"})
 
-    assert response.status_code == 403
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "permissiondenied"
+    assert response.data["error"]["djanki_code"] == "permission_denied"
 
 
 def test_mediawiki_upload_action(api_client, settings, tmp_path):
@@ -318,15 +323,17 @@ def test_mediawiki_upload_action(api_client, settings, tmp_path):
 
 
 def test_mediawiki_upload_requires_a_file_and_post(api_client):
-    """Upload without a file, or over GET, is rejected."""
+    """Upload without a file, or over GET, is rejected with HTTP 200 errors."""
     missing = api_client.post(
         "/api.php", {"action": "upload", "filename": "Missing.txt"}, format="json"
     )
     get_request = api_client.get("/api.php", {"action": "upload", "filename": "Missing.txt"})
 
-    assert missing.status_code == 400
+    assert missing.status_code == 200
+    assert missing.data["error"]["code"] == "badvalue"
     assert "file" in missing.data["error"]["details"]
-    assert get_request.status_code == 400
+    assert get_request.status_code == 200
+    assert get_request.data["error"]["code"] == "badvalue"
 
 
 def test_mediawiki_protect_action(api_client):
@@ -372,12 +379,13 @@ def test_mediawiki_protect_validation_is_explicit(api_client):
     )
     get_request = api_client.get("/api.php", common)
 
-    assert malformed.status_code == 400
+    assert malformed.status_code == 200
+    assert malformed.data["error"]["code"] == "badvalue"
     assert "protections" in malformed.data["error"]["details"]
-    assert bad_level.status_code == 400
-    assert bad_expiry.status_code == 400
+    assert bad_level.status_code == 200
+    assert bad_expiry.status_code == 200
     assert "expiry" in bad_expiry.data["error"]["details"]
-    assert get_request.status_code == 400
+    assert get_request.status_code == 200
 
 
 def test_mediawiki_delete_and_undelete_actions(api_client):
@@ -425,8 +433,11 @@ def test_mediawiki_delete_requires_post_and_permission(plain_user, user, api_cli
         format="json",
     )
 
-    assert get_response.status_code == 400
-    assert post_response.status_code == 403
+    assert get_response.status_code == 200
+    assert get_response.data["error"]["code"] == "badvalue"
+    assert post_response.status_code == 200
+    assert post_response.data["error"]["code"] == "permissiondenied"
+    assert post_response.data["error"]["djanki_code"] == "permission_denied"
 
 
 def test_mediawiki_query_categories_and_links(api_client):
@@ -571,7 +582,8 @@ def test_mediawiki_prop_info_inprop(user, api_client):
     assert page["fullurl"] == "/wiki/Compat%20Info"
     assert page["editurl"] == "/wiki/Compat%20Info?action=edit"
     assert page["protection"] == [{"type": "edit", "level": "sysop", "expiry": "infinite"}]
-    assert unknown.status_code == 400
+    assert unknown.status_code == 200
+    assert unknown.data["error"]["code"] == "badvalue"
     assert "inprop" in unknown.data["error"]["details"]
 
 
@@ -747,7 +759,8 @@ def test_mediawiki_query_list_logevents_rejects_unknown_types(api_client):
         {"action": "query", "list": "logevents", "letype": "nonsense"},
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
     assert "letype" in response.data["error"]["details"]
 
 
@@ -772,7 +785,8 @@ def test_mediawiki_query_list_prefixsearch_requires_a_term(api_client):
     """Prefix search without a term is an explicit validation error."""
     response = api_client.get("/api.php", {"action": "query", "list": "prefixsearch"})
 
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
     assert "pssearch" in response.data["error"]["details"]
 
 
@@ -1035,9 +1049,11 @@ def test_mediawiki_query_list_validation_is_explicit(api_client):
     unknown = api_client.get("/api.php", {"action": "query", "list": "random"})
     missing_term = api_client.get("/api.php", {"action": "query", "list": "search"})
 
-    assert unknown.status_code == 400
+    assert unknown.status_code == 200
+    assert unknown.data["error"]["code"] == "badvalue"
     assert "list" in unknown.data["error"]["details"]
-    assert missing_term.status_code == 400
+    assert missing_term.status_code == 200
+    assert missing_term.data["error"]["code"] == "badvalue"
     assert "srsearch" in missing_term.data["error"]["details"]
 
 
@@ -1052,9 +1068,11 @@ def test_mediawiki_adapter_rejects_unimplemented_query_properties(api_client):
         {"action": "query", "title": "Main Page", "rvdir": "older"},
     )
 
-    assert bad_prop.status_code == 400
+    assert bad_prop.status_code == 200
+    assert bad_prop.data["error"]["code"] == "badvalue"
     assert "prop" in bad_prop.data["error"]["details"]
-    assert bad_parameter.status_code == 400
+    assert bad_parameter.status_code == 200
+    assert bad_parameter.data["error"]["code"] == "badvalue"
     assert "unsupported_parameters" in bad_parameter.data["error"]["details"]
 
 
@@ -1212,7 +1230,8 @@ def test_mediawiki_meta_rejects_unknown_modules(api_client):
     """Unknown meta modules are explicit validation errors."""
     response = api_client.get("/api.php", {"action": "query", "meta": "nonsense"})
 
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
     assert "meta" in response.data["error"]["details"]
 
 

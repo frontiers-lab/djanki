@@ -135,8 +135,9 @@ def test_list_tags_rejects_unknown_prop(api_client):
         "/api.php",
         {"action": "query", "list": "tags", "tgprop": "name|nope"},
     )
-    assert response.status_code == 400
-    assert response.data["error"]["code"] == "validation_error"
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
+    assert response.data["error"]["djanki_code"] == "validation_error"
     assert response.data["error"]["details"]["tgprop"] == ["nope"]
 
 
@@ -146,5 +147,6 @@ def test_list_tags_requires_read():
     client = APIClient()
     client.force_authenticate(user=user)
     response = client.get("/api.php", {"action": "query", "list": "tags"})
-    assert response.status_code == 403
-    assert response.data["error"]["code"] == "permission_denied"
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "permissiondenied"
+    assert response.data["error"]["djanki_code"] == "permission_denied"
