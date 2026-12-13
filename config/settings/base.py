@@ -88,6 +88,7 @@ INSTALLED_APPS = [
     "apps.api",
     "apps.file",
     "apps.core",
+    "apps.checkuser",
     "apps.interface",
     "apps.parser",
     "apps.property",
@@ -114,6 +115,8 @@ MIDDLEWARE = [
     "apps.user.middleware.DeletedUserMiddleware",
     "apps.user.middleware.SessionSecurityMiddleware",
     "apps.user.middleware.UserTimezoneMiddleware",
+    # Captures IP, user agent and request id for the CheckUser event recorder.
+    "apps.checkuser.middleware.CheckUserContextMiddleware",
     # Rejects anonymous requests from blocked IPs/ranges; must stay after auth.
     "apps.user.middleware.BlockedIpMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -235,6 +238,8 @@ DJANKI_REVOKE_SESSIONS_ON_BLOCK = _env_bool("DJANKI_REVOKE_SESSIONS_ON_BLOCK", F
 """Revoke every session when an account is blocked."""
 DJANKI_PROTECTION_EXPIRY_WARNING_DAYS = _env_int("DJANKI_PROTECTION_EXPIRY_WARNING_DAYS", 7)
 """Days before a page-protection expiry to warn protectors and watchers."""
+DJANKI_CHECKUSER_RETENTION_DAYS = _env_int("DJANKI_CHECKUSER_RETENTION_DAYS", 90)
+"""Days CheckUser events are kept before ``purge_checkuser`` may delete them."""
 _CAPTCHA_MODE = os.environ.get("DJANKI_CAPTCHA", "off").strip().lower()
 DJANKI_CAPTCHA = _CAPTCHA_MODE if _CAPTCHA_MODE in {"off", "simple"} else "off"
 """Anti-abuse challenge mode: ``off`` (default) or ``simple``.

@@ -1,0 +1,189 @@
+{% extends "webui/special/base.html" %}
+{% load i18n %}
+
+{% block title %}{% trans "CheckUser" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% trans "CheckUser" %}</h1>
+    <p class="doc-subtitle">
+      {% blocktrans %}Look up an account, IP address or user agent and correlate the events recorded for each.{% endblocktrans %}
+    </p>
+  </header>
+
+  <section class="card">
+    <div class="card__header">
+      <h2 class="card__title">{% trans "Privacy and retention" %}</h2>
+    </div>
+    <div class="card__body">
+      <p>
+        {% blocktrans %}CheckUser data contains personal information: IP addresses, user agents and account names. Every lookup on this page is recorded in the operation log as <code>checkuser.lookup</code>. Events are retained for {{ retention_days }} days by default; run <code>purge_checkuser</code> to enforce the window.{% endblocktrans %}
+      </p>
+    </div>
+  </section>
+
+  {% if error %}<div class="notice notice--warning">{{ error }}</div>{% endif %}
+
+  <section class="card">
+    <div class="card__header">
+      <h2 class="card__title">{% trans "Look up an account" %}</h2>
+    </div>
+    <div class="card__body">
+      <form class="filter" method="get">
+        <input type="hidden" name="mode" value="user">
+        <div class="field">
+          <label class="field__label" for="checkuser-user">{% trans "Username" %}</label>
+          <input class="input" id="checkuser-user" name="user" value="{{ user_query }}" maxlength="150">
+        </div>
+        <button class="button button--primary" type="submit">{% trans "Look up" %}</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card__header">
+      <h2 class="card__title">{% trans "Look up an IP address" %}</h2>
+    </div>
+    <div class="card__body">
+      <form class="filter" method="get">
+        <input type="hidden" name="mode" value="ip">
+        <div class="field">
+          <label class="field__label" for="checkuser-ip">{% trans "IP address" %}</label>
+          <input class="input" id="checkuser-ip" name="ip" value="{{ ip_query }}" maxlength="64">
+        </div>
+        <button class="button button--primary" type="submit">{% trans "Look up" %}</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card__header">
+      <h2 class="card__title">{% trans "Look up a user agent" %}</h2>
+    </div>
+    <div class="card__body">
+      <form class="filter" method="get">
+        <input type="hidden" name="mode" value="ua">
+        <div class="field">
+          <label class="field__label" for="checkuser-ua">{% trans "User agent" %}</label>
+          <input class="input" id="checkuser-ua" name="ua" value="{{ ua_query }}" maxlength="512">
+        </div>
+        <button class="button button--primary" type="submit">{% trans "Look up" %}</button>
+      </form>
+    </div>
+  </section>
+
+  {% if result %}
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">
+          {% blocktrans with subject=result.subject %}Results for {{ subject }}{% endblocktrans %}
+        </h2>
+        <span class="muted">
+          {% blocktrans count total=result.total_events %}{{ total }} event{% plural %}{{ total }} events{% endblocktrans %}
+          {% if result.truncated %}{% trans "(showing the newest results only)" %}{% endif %}
+        </span>
+      </div>
+      <div class="card__body">
+        <div class="table-wrap">
+          <table class="table table--responsive">
+            <thead>
+              <tr>
+                <th>{% trans "Timestamp" %}</th>
+                <th>{% trans "Event" %}</th>
+                <th>{% trans "Actor" %}</th>
+                <th>{% trans "Target" %}</th>
+                <th>{% trans "IP address" %}</th>
+                <th>{% trans "User agent" %}</th>
+                <th>{% trans "Request" %}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for event in result.events %}
+                <tr>
+                  <td>{{ event.timestamp|date:"Y-m-d H:i:s" }}</td>
+                  <td>{{ event.event }}{% if event.hidden %} <span class="chip">{% trans "hidden" %}</span>{% endif %}</td>
+                  <td>
+                    {% if event.actor_id %}
+                      <a href="{% url 'wiki-contributions' username=event.username %}">{{ event.username }}</a>
+                    {% else %}
+                      {{ event.username|default:"—" }}
+                    {% endif %}
+                  </td>
+                  <td>{{ event.target_title|default:"—" }}</td>
+                  <td>{{ event.ip_address|default:"—" }}</td>
+                  <td>{{ event.user_agent|default:"—"|truncatechars:80 }}</td>
+                  <td>{{ event.request_id|default:"—" }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="7">{% trans "No events matched this lookup." %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">{% trans "IP addresses" %}</h2>
+      </div>
+      <div class="card__body">
+        <div class="table-wrap">
+          <table class="table table--responsive">
+            <thead><tr><th>{% trans "IP address" %}</th><th>{% trans "Events" %}</th></tr></thead>
+            <tbody>
+              {% for item in result.ips %}
+                <tr><td>{{ item.value }}</td><td>{{ item.count }}</td></tr>
+              {% empty %}
+                <tr><td colspan="2">{% trans "No IP addresses recorded." %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">{% trans "User agents" %}</h2>
+      </div>
+      <div class="card__body">
+        <div class="table-wrap">
+          <table class="table table--responsive">
+            <thead><tr><th>{% trans "User agent" %}</th><th>{% trans "Events" %}</th></tr></thead>
+            <tbody>
+              {% for item in result.user_agents %}
+                <tr><td>{{ item.value }}</td><td>{{ item.count }}</td></tr>
+              {% empty %}
+                <tr><td colspan="2">{% trans "No user agents recorded." %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">{% trans "Related accounts" %}</h2>
+      </div>
+      <div class="card__body">
+        <div class="table-wrap">
+          <table class="table table--responsive">
+            <thead><tr><th>{% trans "Account" %}</th><th>{% trans "Events" %}</th></tr></thead>
+            <tbody>
+              {% for item in result.accounts %}
+                <tr>
+                  <td><a href="{% url 'wiki-contributions' username=item.value %}">{{ item.value }}</a></td>
+                  <td>{{ item.count }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="2">{% trans "No related accounts found." %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

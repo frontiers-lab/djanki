@@ -674,6 +674,19 @@ When `DJANKI_LOGIN_NOTIFY_NEW_DEVICE` is on, a login from an unseen `(device, IP
 emails a confirmed address at most once per hour. Notification failures are logged and
 never block sign-in.
 
+## CheckUser events
+
+Successful sign-ins additionally produce a private `checkuser.CheckUserEvent` row
+with the request IP, user agent and request id. The `user_logged_in` signal in
+`apps/checkuser/signals.py` records it through
+`apps.checkuser.services.record_login`; it writes audit state only and never
+changes the account. Page, block and rights events are recorded from the shared
+`operation` hook, so this app does not add a second domain write path. CheckUser
+rows are append-only, retained for `DJANKI_CHECKUSER_RETENTION_DAYS` days
+(default 90) and readable only by superusers through `/special/checkuser/`,
+which logs every lookup. See [the checkuser app](../checkuser/index.md) and
+[ADR 0063](../../arch/decisions/0063-checkuser.md).
+
 ## Soft deletion
 
 `apps.user.services.accounts.soft_delete_user` requires `user.change_user_rights`,
