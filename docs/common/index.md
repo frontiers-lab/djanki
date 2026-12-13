@@ -8,6 +8,9 @@
   `apps.extension`; the registry itself imports no Django model.
 - `utils.actor_name` — the display name or IP used for revision and operation authors.
 - `admin` — read-only admin base classes shared by app admin registrations.
+- `zh_variant` — Chinese variant normalization, `zhconv` text conversion,
+  MediaWiki `-{...}-` markup/rule handling, and text-node-only HTML conversion.
+  It imports no Django model; request/catalogue helpers read Django lazily.
 
 Domain-specific helpers stay with their owning app:
 

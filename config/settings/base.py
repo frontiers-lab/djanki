@@ -104,6 +104,9 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
+    # Maps a regional Chinese code to its zh_Hans/zh_Hant catalogue while keeping
+    # the regional code on the request for content conversion.
+    "apps.webui.middleware.ChineseVariantMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -289,7 +292,16 @@ AUTH_PASSWORD_VALIDATORS = [
 LANGUAGE_CODE = "en-us"
 LANGUAGES = [
     ("en", _("English")),
-    ("zh-hans", _("Simplified Chinese")),
+    # Chinese options use their native names so a reader can recognize the
+    # script and region without relying on the current interface language.
+    ("zh-hans", _("简体中文")),
+    ("zh-hant", _("繁體中文")),
+    ("zh-cn", _("大陆简体")),
+    ("zh-sg", _("新加坡简体")),
+    ("zh-my", _("马来西亚简体")),
+    ("zh-tw", _("台灣正體")),
+    ("zh-hk", _("香港繁體")),
+    ("zh-mo", _("澳門繁體")),
 ]
 LOCALE_PATHS = [BASE_DIR / "locale"]
 

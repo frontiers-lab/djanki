@@ -57,6 +57,7 @@ from apps.special.models import OperationLog
 from apps.special.services.operations import DELETE_EVENTS
 from apps.template.services.transclusion import expand_templates
 from common.hooks import apply_filters
+from common.zh_variant import convert_html, convert_markup, variant_for_request
 from apps.user.models import Block, WikiUser
 from apps.user.services.blocks import (
     block_ip,
@@ -609,7 +610,9 @@ class MediaWikiActionView(APIView):
             raise serializers.ValidationError("The page has no current revision.")
         main_slot = get_revision_state(revision)["main"]
         full_title = _full_title(page.primary_title, page.namespace)
+        variant = variant_for_request(request)
         if page.namespace == MODULE:
+            # Module pages expose Lua source; never convert it as prose.
             html = f"<pre><code>{escape(main_slot.text)}</code></pre>"
         else:
             expanded = expand_templates(
@@ -617,6 +620,7 @@ class MediaWikiActionView(APIView):
                 user=request.user,
                 context_title=full_title,
             )
+            expanded = convert_markup(expanded, variant)
             html = (
                 render_markdown_text(expanded)
                 if main_slot.content_model == ContentModel.MARKDOWN
@@ -630,6 +634,7 @@ class MediaWikiActionView(APIView):
                     content_model=main_slot.content_model,
                 )
             )
+            html = convert_html(html, variant)
         return Response(
             {
                 "parse": {

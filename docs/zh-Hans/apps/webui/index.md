@@ -14,6 +14,14 @@
 已链接的上传文件通过图像映射渲染，包括 `thumb` 图、`NNpx` 宽度和图注；更广泛的导航和
 非数字图像尺寸仍待完成。
 
+中文读者可在页脚或偏好设置中选择脚本或区域变体。
+`apps.webui.middleware.ChineseVariantMiddleware` 为内容转换保留区域代码（`zh-tw`），
+并激活共享的 `locale/zh_Hans`/`locale/zh_Hant` 目录。读取路径在渲染前对展开后的
+源文本调用 `common.zh_variant.convert_markup()`（因此 `-{...}-` 规则可用），并在
+`render.html` 过滤器之后对渲染文本节点调用 `convert_html()`。链接目标、属性、
+存储修订、编辑框和 API 源字段永不转换；编辑预览和浏览器差异属于显示表面，会被
+转换。见 [ADR 0033](../../arch/decisions/0033-chinese-variant-conversion.md)。
+
 ## 路由
 
 | 路由 | 视图 | 用途 |
@@ -94,13 +102,19 @@ REST API 相同的读取权限规则。
 - `templatetags/webui_tags.py` 还提供 `{% icon "name" %}`；图标符号集中在
   `webui/_icons.html` 的内联 SVG sprite 中，不需要网络请求或图标字体。
 - 页脚语言表单携带 `next` POST 到 Django 的 `set_language`；已登录读者的
-  `UserPreferences.language` 仍会在下次保存偏好时优先生效。
+  `UserPreferences.language` 仍会在下次保存偏好时优先生效。选择器列出英文和
+  八个中文选项（原生标签），`page_language` 在 `<html lang>` 上保留区域代码
+  （例如 `zh-tw`），即使 Django 读取的是 `zh_Hant` 目录。
+- 读取视图在渲染前调用 `convert_markup()`，并在 `render.html` 过滤器之后调用
+  `convert_html()`；`common.zh_variant` 保护链接目标、模板、URL、HTML 标签/属性
+  和代码。Module 命名空间页面仍是转义的 Lua 源文本，绝不转换。
 - `seo.py` 从渲染后的页面推导元描述、规范 URL 和 `Article` JSON-LD；
   `context_processors.page_meta` 提供规范 URL 和语言。
 - `templatetags/webui_tags.py` 提供 `diff_rows`，为差异视图对统一差异行进行分类。
 - 界面文本通过 `apps.interface` 的 `{% ui %}` 渲染；英文源字符串是默认值与
   gettext msgid，`MediaWiki:<key>` 页面可覆盖它。表单标签使用 `ui_lazy` 获得相同行为。
-  每个新增 `{% ui %}` 字符串都必须同时加入 `locale/zh_Hans/LC_MESSAGES/django.po`；
+  每个新增 `{% ui %}` 字符串都必须同时加入 `locale/zh_Hans/LC_MESSAGES/django.po`
+  （并由其生成 `locale/zh_Hant/LC_MESSAGES/django.po`）；
   提取器会维护 `apps/interface/contracts/messages.json`。
 - `base.html` 通过 `{% block site_styles %}`/`{% block site_scripts %}` 注入
   `MediaWiki:Common.css` 与 `MediaWiki:Common.js`；`{% block head_extra %}` 仍是自由
@@ -120,6 +134,10 @@ REST API 相同的读取权限规则。
   `visible_pages`、`search_documents`、`search_snippet`、`render_wikitext`、
   `permissions.can`、`register_user` 和 `SiteConfig.get_solo`。
 - 通过 `apps/webui/templates/webui/` 下的 Django 模板渲染。
+- 变体显示使用
+  `common.zh_variant.convert_markup`/`convert_html`/`variant_for_request`；
+  `apps.webui.middleware.ChineseVariantMiddleware` 在 `LocaleMiddleware` 之后记录
+  请求变体并激活 `zh_Hans`/`zh_Hant`。
 
 ## 非目标
 

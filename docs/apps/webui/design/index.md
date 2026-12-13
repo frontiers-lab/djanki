@@ -296,13 +296,17 @@ Templates render interface text through `{% ui %}`, which layers the
 MediaWiki-namespace overrides of `apps.interface` over the same gettext catalogues
 described in [ADR 0019](../../../arch/decisions/0019-mediawiki-namespace-interface-messages.md).
 The English source string remains the gettext msgid, and `ui_lazy` gives form labels
-the same runtime resolution. `LANGUAGES` ships English and Simplified Chinese;
-`locale/zh_Hans/LC_MESSAGES/django.po` holds the messages with `nplurals=1` (Chinese
-has one plural form). The footer language switch (and the sign-in card) is a POST to
-`set_language` carrying `next`, so the reader stays where they were; the same choice
-is available in Preferences. Dates use the unambiguous `Y-m-d H:i` shape so a
-localized month name never changes the reading rhythm, and language-sensitive
-numerals use `tabular-nums`.
+the same runtime resolution. `LANGUAGES` ships English plus eight Chinese options
+(Simplified, Traditional and six regional variants); `locale/zh_Hans` and
+`locale/zh_Hant` hold the messages with `nplurals=1` (Chinese has one plural form).
+A regional Chinese code keeps its identity for content conversion while
+`ChineseVariantMiddleware` activates the shared `zh_Hans`/`zh_Hant` catalogue. The
+footer language switch (and the sign-in card) is a POST to `set_language` carrying
+`next`, so the reader stays where they were; the same choice is available in
+Preferences. Page prose, captions and `-{...}-` conversion rules are converted for
+display, while link targets, attributes and stored revisions are not. Dates use the
+unambiguous `Y-m-d H:i` shape so a localized month name never changes the reading
+rhythm, and language-sensitive numerals use `tabular-nums`.
 
 ## Extension seams
 

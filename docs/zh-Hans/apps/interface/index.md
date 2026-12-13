@@ -16,8 +16,9 @@
 5. 该英文默认值对应的 Django gettext 翻译。
 
 原有 `{% translate "..." %}` 已逐一转换。键就是英文源字符串，也是 gettext
-msgid，因此现有 `locale/zh_Hans` 目录无需重新生成即可继续工作。新代码可以用
-点分稳定键并显式给出默认值：
+msgid，因此现有 `locale/zh_Hans` 和生成的 `locale/zh_Hant` 目录无需重新生成即可
+继续工作。区域中文代码（`zh-tw`、`zh-hk` 等）通过共享脚本目录解析界面文本；
+内容变体由 `common.zh_variant` 单独管理。新代码可以用点分稳定键并显式给出默认值：
 
 ```django
 {% ui "page.edit" "Edit" %}

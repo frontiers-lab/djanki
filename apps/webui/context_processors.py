@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.http import HttpRequest
 from django.utils.translation import get_language
+
+from common.zh_variant import language_options, variant_for_request, variant_label
 
 FRAGMENT_HEADER = "X-Djanki-Fragment"
 """Request header asking for the content region alone.
@@ -25,13 +28,21 @@ def fragment_base(request: HttpRequest) -> dict[str, str]:
     return {}
 
 
-def page_meta(request: HttpRequest) -> dict[str, str]:
+def page_meta(request: HttpRequest) -> dict[str, object]:
     """Provide the head defaults every page needs.
 
     The canonical URL drops the query string: ``?page=2`` and ``?diff=…`` are
-    views of the same document, not documents of their own.
+    views of the same document, not documents of their own. ``page_language``
+    keeps the regional Chinese variant (``zh-tw``) even though Django's active
+    catalogue is the script form (``zh-hant``); the footer and preferences use
+    the same value so the selected option is the reader's choice.
     """
+    variant = variant_for_request(request)
+    active_language = variant or get_language() or settings.LANGUAGE_CODE
     return {
         "canonical_url": request.build_absolute_uri(request.path),
-        "page_language": get_language() or "",
+        "page_language": active_language,
+        "content_variant": variant or "",
+        "content_variant_label": variant_label(variant) if variant else "",
+        "language_options": language_options(active_language),
     }

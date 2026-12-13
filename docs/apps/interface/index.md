@@ -18,8 +18,11 @@ with `MediaWiki:<key>/<language>` subpages for a single language and
 
 Existing `{% translate "..." %}` tags were converted one-for-one. The key is the
 English source string, which is also the gettext msgid, so the shipped
-`locale/zh_Hans` catalogues keep working without regeneration. Dotted stable keys
-with an explicit default are supported for new code:
+`locale/zh_Hans` and generated `locale/zh_Hant` catalogues keep working without
+regeneration. Regional Chinese codes (`zh-tw`, `zh-hk`, ...) resolve interface text
+through the shared script catalogue; the content variant is managed separately by
+`common.zh_variant`. Dotted stable keys with an explicit default are supported for
+new code:
 
 ```django
 {% ui "page.edit" "Edit" %}
