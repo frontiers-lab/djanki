@@ -13,6 +13,17 @@ from django.utils import timezone
 MIN_IPV4_PREFIXLEN = 16
 MIN_IPV6_PREFIXLEN = 64
 
+BLOCKABLE_ACTIONS = frozenset({"edit", "create", "move", "delete", "upload", "email"})
+"""Actions a partial block may name in an ``action`` restriction (ADR 0035).
+
+``send_email`` checks map to ``email``; every other action name matches the
+``apps.core.permissions.PERMISSION_MAP`` key. ``read`` is deliberately absent:
+partial blocks never restrict reading.
+"""
+
+WRITE_BLOCK_ACTIONS = frozenset({"edit", "create", "move", "delete", "upload"})
+"""Action restrictions that imply a write, used by the anonymous IP-block gate."""
+
 
 class Block(models.Model):
     """A block against a user account, an IP address or an IP range.
@@ -198,7 +209,8 @@ class Block(models.Model):
 
         CIDR containment cannot be expressed portably across SQLite and PostgreSQL,
         so candidate rows are fetched with an indexed filter and matched in Python
-        with :mod:`ipaddress`.
+        with :mod:`ipaddress`. Restrictions are prefetched so a caller can evaluate
+        a partial block without a query per row.
         """
         try:
             address = ipaddress.ip_address(str(ip))
@@ -213,6 +225,7 @@ class Block(models.Model):
             .filter(
                 Q(target_ip=str(address)) | ~Q(target_range=""),
             )
+            .prefetch_related("restrictions")
         )
         matches: list[Block] = []
         for block in candidates:
@@ -229,6 +242,25 @@ class Block(models.Model):
         """Return whether an active block for ``ip`` forbids new accounts."""
         return any(block.no_create for block in cls.active_blocks_for_ip(ip))
 
+    @property
+    def is_partial(self) -> bool:
+        """Return whether this block has at least one partial restriction.
+
+        A block with no restriction rows is sitewide. Callers that already hold a
+        queryset should prefetch ``restrictions`` so this property does not query
+        once per row.
+        """
+        return bool(self.restrictions.all())
+
+    @property
+    def restriction_summary(self) -> list[dict[str, str]]:
+        """Return the block's restrictions as ``{"kind", "value"}`` dictionaries."""
+        return [{"kind": row.kind, "value": row.value} for row in self.restrictions.all()]
+
+    def restriction_values(self, kind: str) -> list[str]:
+        """Return the values of one restriction ``kind`` in display order."""
+        return [row.value for row in self.restrictions.all() if row.kind == kind]
+
     @classmethod
     def normalize_range(cls, value: str) -> str:
         """Return the canonical CIDR text for a range, validating its width.
@@ -243,3 +275,44 @@ class Block(models.Model):
         if network.version == 6 and network.prefixlen < MIN_IPV6_PREFIXLEN:
             raise ValueError(f"IPv6 range blocks must be /{MIN_IPV6_PREFIXLEN} or narrower")
         return str(network)
+
+
+class BlockRestriction(models.Model):
+    """One partial-block restriction attached to a :class:`Block`.
+
+    A block with no restriction rows is sitewide. Any rows make it partial and the
+    active rows are unioned at evaluation time (ADR 0035). ``value`` stores an
+    action name (``edit``/``create``/``move``/``delete``/``upload``/``email``), a
+    normalized page-title key, or a namespace id rendered as text.
+    """
+
+    class Kind(models.TextChoices):
+        """The dimension a restriction applies to."""
+
+        ACTION = "action", "Action"
+        PAGE = "page", "Page"
+        NAMESPACE = "namespace", "Namespace"
+
+    block = models.ForeignKey(
+        Block,
+        on_delete=models.CASCADE,
+        related_name="restrictions",
+        verbose_name="Block",
+    )
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    value = models.CharField(max_length=255)
+
+    class Meta:
+        verbose_name = "Block restriction"
+        verbose_name_plural = "Block restrictions"
+        ordering = ["kind", "value"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["block", "kind", "value"],
+                name="block_restriction_unique",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return a compact human-readable restriction description."""
+        return f"{self.kind}:{self.value}"

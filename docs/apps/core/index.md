@@ -177,12 +177,21 @@ transaction. REST `POST /api/v1/pages/{id}/rollback`, MediaWiki
 `permissions.py` exposes `block_restriction(user, action, page, *, title, namespace,
 title_key)` and consults it from `can()`/`require()` before the normal global,
 object-level and protection checks. Reads are not restricted by a block.
-`send_email` is denied only when an active block has `noemail`; other actions remain
-blocked except editing the user's own `User talk:` page when every active block sets
-`allow_usertalk`. The page comparison uses the canonical binding key; the creation
-path passes an already-normalized `title_key`. `can_view_hidden_users(user)` and
+
+A block with no `BlockRestriction` rows is sitewide and keeps the ADR 0029 behaviour:
+every non-read action is denied, `send_email` is governed by `noemail`, and the
+own-`User talk:` edit exception applies when every active block sets
+`allow_usertalk`. A sitewide block overrides partial ones. Otherwise the active
+partial restrictions are unioned: an `action` restriction matching the permission
+action, a `page` restriction matching the canonical title key, or a `namespace`
+restriction matching `page.namespace` denies the action. On the creation path
+(`page=None` plus a supplied title/namespace/key) `edit` also matches `edit` and
+`create` restrictions, and page/namespace restrictions are compared with the intended
+title. `send_email` is denied by `noemail` or an `email` action restriction.
+`allow_usertalk` still requires unanimity across every active block. Active blocks and
+their restrictions are prefetched once per check. `can_view_hidden_users(user)` and
 `can_view_hidden_block(user, block)` gate `hide_user` redaction, with the target always
-seeing its own block. See [ADR 0029](../../arch/decisions/0029-block-parity.md).
+seeing its own block. See [ADR 0035](../../arch/decisions/0035-partial-blocks.md).
 
 ## Structured protection
 

@@ -1159,7 +1159,8 @@ class MediaWikiActionView(APIView):
             blocks = list(
                 Block.active()
                 .filter(target__username__in=names)
-                .select_related("target", "blocked_by")[:limit]
+                .select_related("target", "blocked_by")
+                .prefetch_related("restrictions")[:limit]
             )
         else:
             try:
@@ -1169,6 +1170,10 @@ class MediaWikiActionView(APIView):
             blocks = Block.active_blocks_for_ip(address)[:limit]
         rows = []
         for block in blocks:
+            summary = block.restriction_summary
+            pages = [row["value"] for row in summary if row["kind"] == "page"]
+            namespaces = [row["value"] for row in summary if row["kind"] == "namespace"]
+            actions = [row["value"] for row in summary if row["kind"] == "action"]
             rows.append(
                 {
                     "id": block.pk,
@@ -1183,6 +1188,10 @@ class MediaWikiActionView(APIView):
                     "noemail": block.noemail,
                     "allowusertalk": block.allow_usertalk,
                     "hideuser": block.hide_user,
+                    "restrictions": pages,
+                    "pagerestrictions": pages,
+                    "namespacerestrictions": [int(value) for value in namespaces],
+                    "actionrestrictions": actions,
                 }
             )
         return rows
@@ -1508,6 +1517,18 @@ class MediaWikiActionView(APIView):
                 {"user": "Enter a username, an IP address or a CIDR range."}
             ) from exc
 
+    def _block_restrictions(self, values: dict) -> list[dict]:
+        """Translate MediaWiki pipe-separated block restrictions to service input."""
+        restrictions: list[dict] = []
+        for kind, field_name in (
+            ("action", "actionrestrictions"),
+            ("page", "pagerestrictions"),
+            ("namespace", "namespacerestrictions"),
+        ):
+            for value in sorted(self._split_flags(values.get(field_name, ""))):
+                restrictions.append({"kind": kind, "value": value})
+        return restrictions
+
     def _block(self, request, values: dict) -> Response:
         """Place a block through the user block services."""
         kind, target = self._resolve_block_target(values["user"].strip())
@@ -1517,6 +1538,7 @@ class MediaWikiActionView(APIView):
             raise serializers.ValidationError(
                 {"user": "hideuser and allowusertalk require a username target."}
             )
+        restrictions = self._block_restrictions(values)
         kwargs = {
             "blocked_by": request.user,
             "reason": values.get("reason", ""),
@@ -1524,18 +1546,19 @@ class MediaWikiActionView(APIView):
             "autoblock": values.get("autoblock", False),
             "no_create": values.get("nocreate", False),
             "noemail": values.get("noemail", True),
+            "restrictions": restrictions or None,
         }
         if kind == "user":
-            block_user(
+            block = block_user(
                 target=target,
                 allow_usertalk=allow_usertalk,
                 hide_user=hide_user,
                 **kwargs,
             )
         elif kind == "ip":
-            block_ip(ip=target, soft=values.get("softblock", False), **kwargs)
+            block = block_ip(ip=target, soft=values.get("softblock", False), **kwargs)
         else:
-            block_ip(range=target, soft=values.get("softblock", False), **kwargs)
+            block = block_ip(range=target, soft=values.get("softblock", False), **kwargs)
         return Response(
             {
                 "block": {
@@ -1544,6 +1567,7 @@ class MediaWikiActionView(APIView):
                     "noemail": values.get("noemail", True),
                     "allowusertalk": allow_usertalk,
                     "hideuser": hide_user,
+                    "restrictions": block.restriction_summary,
                 }
             }
         )

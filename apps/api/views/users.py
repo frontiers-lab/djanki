@@ -55,6 +55,7 @@ class UserBlockView(APIView):
             noemail=data.get("noemail", True),
             allow_usertalk=data.get("allow_usertalk", False),
             hide_user=data.get("hide_user", False),
+            restrictions=data.get("restrictions"),
         )
         return Response(
             BlockSerializer(block, context={"request": request}).data,
@@ -88,7 +89,11 @@ class UserBlocksView(APIView):
         """Return paginated block rows."""
         require(request.user, "read")
         target = get_user_or_404(user_id)
-        queryset = target.blocks.select_related("target", "blocked_by").order_by("-start_at", "-id")
+        queryset = (
+            target.blocks.select_related("target", "blocked_by")
+            .prefetch_related("restrictions")
+            .order_by("-start_at", "-id")
+        )
         paginator = PageNumberPagination()
         blocks: list[Block] = paginator.paginate_queryset(queryset, request, view=self) or []
         return paginator.get_paginated_response(
@@ -113,6 +118,7 @@ class PlaceBlockView(APIView):
             "autoblock": data.get("autoblock", False),
             "no_create": data.get("no_create", False),
             "noemail": data.get("noemail", True),
+            "restrictions": data.get("restrictions"),
         }
         if data["target_kind"] == "user":
             block = block_user(

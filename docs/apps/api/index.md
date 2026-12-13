@@ -206,7 +206,12 @@ page/revision/user/block not found, 409 edit/title conflict or redirect loop.
   "no_create": false,
   "noemail": true,
   "allow_usertalk": false,
-  "hide_user": false
+  "hide_user": false,
+  "restrictions": [
+    {"kind": "action", "value": "edit"},
+    {"kind": "page", "value": "Protected Article"},
+    {"kind": "namespace", "value": "1"}
+  ]
 }
 ```
 
@@ -216,9 +221,18 @@ allow email. `allow_usertalk` and `hide_user` are accepted only for user targets
 `hide_user` requires `user.hide_user` and returns `400 invalid_block` otherwise.
 Past expiries, self-blocks and blocks against deleted users return `400 invalid_block`.
 
-Block create/list responses expose the three flags. Hidden targets are serialized as
-`target: null`, `target_username: null` and `target_label: "(hidden)"` unless the
-caller is the target or holds `user.hide_user`. `POST /blocks/{id}/lift/` returns
+`restrictions` is optional. Omitted or `null` means a sitewide block. A non-empty list
+of `{kind, value}` objects creates a partial block: `action` values are whitelisted
+(`edit`, `create`, `move`, `delete`, `upload`, `email`), `page` values are normalized
+title keys and `namespace` values are registry ids (or namespace names). An empty
+list, a duplicate pair, an unknown kind/action/namespace or an invalid title returns
+`400`, either as `invalid_block` or as a `validation_error` envelope when the serializer
+rejects the shape first. `hide_user` cannot be combined with restrictions.
+
+Block create/list responses expose the flags and a nested `restrictions` array.
+Hidden targets are serialized as `target: null`, `target_username: null` and
+`target_label: "(hidden)"` and their restrictions are emptied unless the caller is the
+target or holds `user.hide_user`. `POST /blocks/{id}/lift/` returns
 `{"unblocked": N, "block_id": id}` and lifts the row plus its derived autoblocks.
 
 ## Protection request

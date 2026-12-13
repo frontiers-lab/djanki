@@ -158,6 +158,25 @@ def group_rights_view(request: HttpRequest) -> HttpResponse:
     )
 
 
+def _form_restrictions(cleaned: dict) -> list[dict] | None:
+    """Translate the block form's restriction inputs into service input.
+
+    Returns ``None`` when no restriction was supplied, which keeps the block
+    sitewide. Page titles are split on newlines or commas and normalized by the
+    block service.
+    """
+    restrictions: list[dict] = []
+    for action in cleaned.get("action_restrictions") or []:
+        restrictions.append({"kind": "action", "value": action})
+    for raw in re.split(r"[\n,]+", cleaned.get("page_restrictions") or ""):
+        title = raw.strip()
+        if title:
+            restrictions.append({"kind": "page", "value": title})
+    for namespace in cleaned.get("namespace_restrictions") or []:
+        restrictions.append({"kind": "namespace", "value": namespace})
+    return restrictions or None
+
+
 def _resolve_target(value: str):
     """Resolve a username, IP address or CIDR range for block actions.
 
@@ -183,10 +202,14 @@ def _resolve_target(value: str):
 def _active_blocks(kind: str, target) -> list[Block]:
     """Return the active blocks for a resolved target."""
     if kind == "user":
-        return list(Block.active_for(target).select_related("target", "blocked_by"))
+        return list(
+            Block.active_for(target)
+            .select_related("target", "blocked_by")
+            .prefetch_related("restrictions")
+        )
     if kind == "ip":
         return Block.active_blocks_for_ip(target)
-    return list(Block.active().filter(target_range=target))
+    return list(Block.active().filter(target_range=target).prefetch_related("restrictions"))
 
 
 _BLOCK_ID_RE = re.compile(r"^#?(\d+)$")
@@ -200,7 +223,12 @@ def _parse_block_id(value: str) -> int | None:
 
 def _block_by_id(block_id: int) -> Block | None:
     """Return an active block by id, or ``None`` when absent or inactive."""
-    block = Block.objects.select_related("target", "blocked_by").filter(pk=block_id).first()
+    block = (
+        Block.objects.select_related("target", "blocked_by")
+        .prefetch_related("restrictions")
+        .filter(pk=block_id)
+        .first()
+    )
     return block if block is not None and block.is_active else None
 
 
@@ -236,6 +264,7 @@ def block_view(request: HttpRequest) -> HttpResponse:
             form.add_error("target", exc.message)
         else:
             kind, target = resolved
+            restrictions = _form_restrictions(form.cleaned_data)
             if kind == "user" and form.cleaned_data["soft"]:
                 form.add_error("soft", _("Soft blocks only apply to IP addresses and ranges."))
             elif kind != "user" and (
@@ -258,6 +287,7 @@ def block_view(request: HttpRequest) -> HttpResponse:
                             noemail=form.cleaned_data["noemail"],
                             allow_usertalk=form.cleaned_data["allow_usertalk"],
                             hide_user=form.cleaned_data["hide_user"],
+                            restrictions=restrictions,
                         )
                     else:
                         kwargs = {
@@ -268,6 +298,7 @@ def block_view(request: HttpRequest) -> HttpResponse:
                             "no_create": form.cleaned_data["no_create"],
                             "noemail": form.cleaned_data["noemail"],
                             "soft": form.cleaned_data["soft"],
+                            "restrictions": restrictions,
                         }
                         if kind == "ip":
                             block_ip(ip=target, **kwargs)

@@ -166,12 +166,128 @@ def can_view_hidden_block(user, block) -> bool:
 
 
 def _active_blocks_for(user) -> list:
-    """Return the blocks currently applying to ``user`` as a list."""
+    """Return the blocks currently applying to ``user`` as a list.
+
+    Restrictions are prefetched because partial blocks are now evaluated in the
+    permission path; this keeps the check at two queries regardless of the number
+    of active rows.
+    """
     if not getattr(user, "pk", None):
         return []
     from apps.user.models.block import Block
 
-    return list(Block.active_for(user))
+    return list(Block.active_for(user).prefetch_related("restrictions"))
+
+
+def _block_has_restrictions(block) -> bool:
+    """Return whether ``block`` is partial without re-querying a prefetched relation."""
+    return bool(block.restrictions.all())
+
+
+def _is_creation_path(
+    action: str,
+    page,
+    title: str | None,
+    namespace: int | None,
+    title_key: str | None,
+) -> bool:
+    """Return whether a page-less check describes creation of a new page.
+
+    ``create_page`` passes the already-normalized title/namespace/key through
+    ``can()``; that context lets a ``create`` action restriction or a page/namespace
+    restriction deny the new page even though no ``Page`` row exists yet.
+    """
+    return (
+        page is None
+        and action == "edit"
+        and (title is not None or namespace is not None or title_key is not None)
+    )
+
+
+def _restriction_matches(
+    restriction,
+    action_values: set[str],
+    page,
+    title_key: str | None,
+    namespace: int | None,
+) -> bool:
+    """Return whether one partial-block restriction covers the requested action."""
+    if restriction.kind == "action":
+        return restriction.value in action_values
+    if restriction.kind == "page":
+        key = getattr(page, "canonical_title_key", None) if page is not None else title_key
+        return bool(key) and restriction.value == key
+    if restriction.kind == "namespace":
+        page_namespace = getattr(page, "namespace", None) if page is not None else namespace
+        return page_namespace is not None and restriction.value == str(page_namespace)
+    return False
+
+
+def block_restriction(
+    user,
+    action: str,
+    page=None,
+    *,
+    title=None,
+    namespace=None,
+    title_key=None,
+) -> str | None:
+    """Return the active-block restriction that denies ``action``, or ``None``.
+
+    Reads are never restricted by a block. A block with no restriction rows is
+    sitewide and behaves exactly as before ADR 0035: every non-read action is
+    denied, ``send_email`` is governed by ``noemail``, and the own-``User talk:``
+    edit exception applies only when every active block sets ``allow_usertalk``.
+    A sitewide block overrides partial ones.
+
+    A partial block (at least one restriction row) denies only actions, pages and
+    namespaces named by its restrictions. Multiple active partial blocks union
+    their restrictions. On the creation path (``page is None`` with a title or
+    namespace supplied) an ``edit`` restriction also covers ``create`` and page and
+    namespace restrictions are matched against the intended title. ``send_email``
+    is denied by either ``noemail`` or an ``email`` action restriction.
+
+    The talk-page exception is deliberately narrow: it grants only editing the
+    user's own ``User talk:`` page, and only when every active block allows it, so
+    a stale permissive row cannot override a newer restrictive block.
+    """
+    if action == "read":
+        return None
+    blocks = _active_blocks_for(user)
+    if not blocks:
+        return None
+
+    own_talk = action == "edit" and _own_user_talk_title(user, page, namespace, title, title_key)
+    if action == "send_email":
+        if any(block.noemail for block in blocks):
+            return "email"
+        if any(
+            restriction.kind == "action" and restriction.value == "email"
+            for block in blocks
+            if _block_has_restrictions(block)
+            for restriction in block.restrictions.all()
+        ):
+            return "email"
+        return None
+
+    if any(not _block_has_restrictions(block) for block in blocks):
+        # A sitewide block overrides every partial block.
+        if own_talk:
+            return None if all(block.allow_usertalk for block in blocks) else "blocked"
+        return "blocked"
+
+    creation = _is_creation_path(action, page, title, namespace, title_key)
+    action_values = {"edit", "create"} if creation else {action}
+    matched = any(
+        _restriction_matches(restriction, action_values, page, title_key, namespace)
+        for block in blocks
+        for restriction in block.restrictions.all()
+    )
+    if not matched:
+        return None
+    if own_talk and all(block.allow_usertalk for block in blocks):
+        return None
+    return "blocked"
 
 
 def _own_user_talk_title(user, page, namespace, title, title_key=None) -> bool:
@@ -213,38 +329,6 @@ def _own_user_talk_title(user, page, namespace, title, title_key=None) -> bool:
     if username_title.namespace != USER_TALK:
         return False
     return key == username_title.key
-
-
-def block_restriction(
-    user,
-    action: str,
-    page=None,
-    *,
-    title=None,
-    namespace=None,
-    title_key=None,
-) -> str | None:
-    """Return the active-block restriction that denies ``action``, or ``None``.
-
-    Reads are never restricted by a block. ``send_email`` is denied only when an
-    active block sets ``noemail``; every other action is denied while blocked,
-    except editing the user's own ``User talk:`` page when every active block
-    allows it. The exception is deliberately narrow: it does not grant creation
-    of other pages, moves, deletes or edits to another user's talk page. Multiple
-    active rows are unioned conservatively: any restriction applies, and the
-    talk-page exception requires unanimity so a stale permissive row cannot
-    override a newer restrictive block.
-    """
-    if action == "read":
-        return None
-    blocks = _active_blocks_for(user)
-    if not blocks:
-        return None
-    if action == "send_email":
-        return "email" if any(block.noemail for block in blocks) else None
-    if action == "edit" and _own_user_talk_title(user, page, namespace, title, title_key):
-        return None if all(block.allow_usertalk for block in blocks) else "blocked"
-    return "blocked"
 
 
 def can(

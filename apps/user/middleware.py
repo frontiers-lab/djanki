@@ -15,7 +15,7 @@ from rest_framework.exceptions import AuthenticationFailed
 from apps.core.exceptions import IpBlocked
 from apps.user.authentication import OAuth2IntrospectionAuthentication
 from apps.user.models import ApiToken, BotCredential
-from apps.user.models.block import Block
+from apps.user.models.block import WRITE_BLOCK_ACTIONS, Block
 from apps.user.network import client_ip
 from apps.user.services.sessions import enforce_session_lifecycle
 
@@ -116,6 +116,25 @@ class UserTimezoneMiddleware:
             timezone.deactivate()
 
 
+def _applies_to_request(block: Block, safe_method: bool) -> bool:
+    """Return whether a block's restrictions cover this method-only request.
+
+    Sitewide blocks always apply. A partial block never restricts reads, and an
+    anonymous request has no resolved page, so only action restrictions that imply
+    a write are enforceable here; page and namespace restrictions on IP targets are
+    enforced by :mod:`apps.core.permissions` for authenticated callers.
+    """
+    restrictions = list(block.restrictions.all())
+    if not restrictions:
+        return True
+    if safe_method:
+        return False
+    return any(
+        restriction.kind == "action" and restriction.value in WRITE_BLOCK_ACTIONS
+        for restriction in restrictions
+    )
+
+
 class BlockedIpMiddleware:
     """Enforce hard anonymous IP blocks and soft edit-only IP blocks.
 
@@ -142,8 +161,12 @@ class BlockedIpMiddleware:
             has_credentials = self._has_credentials(request)
             if not safe_method or not has_credentials:
                 blocks = Block.active_blocks_for_ip(ip)
-                soft_blocked = not safe_method and any(block.soft for block in blocks)
-                hard_blocked = not has_credentials and any(not block.soft for block in blocks)
+                soft_blocked = not safe_method and any(
+                    block.soft and _applies_to_request(block, safe_method) for block in blocks
+                )
+                hard_blocked = not has_credentials and any(
+                    not block.soft and _applies_to_request(block, safe_method) for block in blocks
+                )
                 if soft_blocked or hard_blocked:
                     error = IpBlocked(details={"ip": ip})
                     return JsonResponse({"error": error.as_dict()}, status=error.http_status)

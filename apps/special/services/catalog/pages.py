@@ -163,12 +163,18 @@ def _active_blocks(request, params):
         queryset = queryset.exclude(target_range="")
     if params.get("autoblock") == "1":
         queryset = queryset.filter(autoblock=True)
-    return queryset.select_related("target").order_by("-start_at", "-pk")
+    return (
+        queryset.select_related("target")
+        .prefetch_related("restrictions")
+        .order_by("-start_at", "-pk")
+    )
 
 
 def _block_flags(block: Block) -> str:
     """Return compact badges for the block list."""
     flags = []
+    for restriction in block.restriction_summary:
+        flags.append(f"{restriction['kind']}: {restriction['value']}")
     if block.hide_user:
         flags.append("hidden")
     if block.noemail:

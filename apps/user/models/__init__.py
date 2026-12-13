@@ -1,6 +1,7 @@
 from .api_token import ApiToken as ApiToken
 from .auth_event import AuthEvent as AuthEvent
 from .block import Block as Block
+from .block import BlockRestriction as BlockRestriction
 from .bot_credential import BotCredential as BotCredential
 from .group_grant import GroupGrant as GroupGrant
 from .preferences import UserPreferences as UserPreferences
@@ -19,6 +20,7 @@ __all__ = [
     "ApiToken",
     "AuthEvent",
     "Block",
+    "BlockRestriction",
     "BotCredential",
     "GroupGrant",
     "ProtectionExpiryKind",

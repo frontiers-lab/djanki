@@ -161,7 +161,9 @@ The MediaWiki adapter exposes `meta=userinfo` (rights, options, edit count,
 registration, email), `action=options`, `action=userrights`, `action=block`,
 `action=unblock`, `action=patrol`, `list=usercontribs` and `list=blocks`; `list=allusers`
 accepts `augroup`/`auprefix`/`auprop`, and `list=recentchanges` accepts
-`rchide`/`rcshow`/`rcnamespace`/`rcuser`.
+`rchide`/`rcshow`/`rcnamespace`/`rcuser`. Partial blocks use the pipe/comma-separated
+`actionrestrictions`, `pagerestrictions` and `namespacerestrictions` parameters on
+`action=block`; `list=blocks` returns the grouped arrays.
 
 ## Blocks
 
@@ -174,21 +176,52 @@ accepts `augroup`/`auprefix`/`auprop`, and `list=recentchanges` accepts
 - `autoblock`, `autoblock_source`, `soft`, `no_create`, `is_deleted`, `created_at`
 - `noemail` (default `True`), `allow_usertalk` (default `False`),
   `hide_user` (default `False`)
+- reverse relation `restrictions` (`BlockRestriction`)
+
+`BlockRestriction` has `block` (CASCADE), `kind` (`action`/`page`/`namespace`) and
+`value` (action name, normalized page-title key, or namespace id as text), unique on
+`(block, kind, value)` and ordered by `kind`/`value`. A block with **zero** rows is
+sitewide; one or more rows make it partial. There is no boolean partial flag, so the
+rows remain the single source of truth. `Block.is_partial`,
+`Block.restriction_summary` and `Block.restriction_values()` expose them to read paths
+(see [ADR 0035](../../arch/decisions/0035-partial-blocks.md)).
 
 A block is active when it is not lifted/deleted, has started and has not expired.
-`block_user()` creates a new history row; `unblock_user()` lifts every active block and
-returns the count. `unblock_block(block_id=...)` lifts exactly one row plus its derived
-autoblocks. All three require `user.block_user` / `user.unblock_user`. Blocking
-yourself, blocking a deleted user, or setting a past expiry raises `InvalidBlock`; a
-missing block id raises `BlockNotFound`.
+`block_user()` and `block_ip()` create a new history row; `unblock_user()` lifts every
+active block and returns the count. `unblock_block(block_id=...)` lifts exactly one row
+plus its derived autoblocks. All three require `user.block_user` /
+`user.unblock_user`. Blocking yourself, blocking a deleted user, or setting a past
+expiry raises `InvalidBlock`; a missing block id raises `BlockNotFound`.
 
-Evaluation is action-aware (`apps.core.permissions.block_restriction`): reads stay
-allowed; `send_email` is denied only when an active block has `noemail`; every other
-action stays blocked except editing the target's own `User talk:` page when **every**
-active block sets `allow_usertalk`. The exception never grants creation/move/delete of
-other pages or edits to another user's talk page. The talk-page match uses the page's
-canonical binding key (namespace `3` plus normalized title), not a re-parsed display
-title.
+`block_user()`/`block_ip()` accept
+`restrictions: Sequence[dict | tuple] | None`. Each item is `{"kind", "value"}` or a
+`(kind, value)` pair. Normalization is shared by every surface:
+
+- `action`: `edit`, `create`, `move`, `delete`, `upload` or `email`
+  (`BLOCKABLE_ACTIONS`); `read` cannot be restricted.
+- `page`: `normalize_title(value).key`, namespace-prefix aware.
+- `namespace`: a known registry id, or a configured namespace name.
+
+`None` means sitewide. A supplied empty sequence, an unknown kind/action/namespace, an
+invalid title, a duplicate pair, or a missing member raises `InvalidBlock` and writes
+nothing. `hide_user` cannot be combined with partial restrictions; `noemail` and
+`allow_usertalk` can. Autoblocks derived from a partial user block inherit the same
+restrictions, and the operation-log `details` records them.
+
+Evaluation is action-aware (`apps.core.permissions.block_restriction`) and prefetches
+active blocks plus restrictions once per check. Reads stay allowed. A sitewide block
+(the legacy path) denies every non-read action; a partial block denies only matching
+`action` restrictions, `page` restrictions for the page's canonical title key, and
+`namespace` restrictions for `page.namespace`. Multiple partial blocks union their
+restrictions, and any sitewide row overrides partial ones. On the creation path
+(`page=None` with `title`/`namespace`/`title_key` from `create_page()`), `edit` is
+treated as creation, so an `edit` or `create` action restriction and page/namespace
+restrictions apply to the intended title. `send_email` is denied by `noemail` or an
+`email` action restriction. Editing the target's own `User talk:` page remains exempt
+when **every** active block sets `allow_usertalk`; the exemption never grants
+creation/move/delete of other pages or edits to another user's talk page. The
+talk-page match uses the page's canonical binding key (namespace `3` plus normalized
+title), not a re-parsed display title.
 
 `hide_user=True` requires `user.hide_user` (seeded to `suppress`) and redacts the
 username from operation-log rows and every block read path through
@@ -199,8 +232,10 @@ blocks record `noemail` for parity but reject the account-only flags.
 Authenticated session and token requests update `WikiUser.last_used_ip` from
 `REMOTE_ADDR`. A user block with `autoblock=True` creates a linked, soft IP block for
 that address; it allows safe reads and rejects write methods. Lifting the user block
-also lifts its derived block. Hard IP/range blocks continue to reject anonymous
-traffic on all methods.
+also lifts its derived block. Restriction-free IP/range blocks continue to reject
+anonymous traffic on all methods. A partial IP block never denies safe methods and
+denies an unsafe method only when it names a write action; anonymous page/namespace
+enforcement remains a middleware limitation documented in ADR 0035.
 
 API:
 

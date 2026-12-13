@@ -25,9 +25,12 @@
     <div class="field field--checkbox">{{ form.noemail }} {{ form.noemail.label_tag }}<p class="field__hint">{{ form.noemail.help_text }}</p></div>
     <div class="field field--checkbox">{{ form.allow_usertalk }} {{ form.allow_usertalk.label_tag }}<p class="field__hint">{{ form.allow_usertalk.help_text }}</p></div>
     {% if can_hide_user %}
-      <div class="field field--checkbox">{{ form.hide_user }} {{ form.hide_user.label_tag }}<p class="field__hint">{{ form.hide_user.help_text }}</p></div>
+      <div class="field field--checkbox">{{ form.hide_user }} {{ form.hide_user.label_tag }}{{ form.hide_user.errors }}<p class="field__hint">{{ form.hide_user.help_text }}</p></div>
     {% endif %}
     <div class="field field--checkbox">{{ form.soft }} {{ form.soft.label_tag }}<p class="field__hint">{{ form.soft.help_text }}</p></div>
+    <div class="field">{{ form.action_restrictions.label_tag }}{{ form.action_restrictions }}{{ form.action_restrictions.errors }}<p class="field__hint">{{ form.action_restrictions.help_text }}</p></div>
+    <div class="field">{{ form.page_restrictions.label_tag }}{{ form.page_restrictions }}{{ form.page_restrictions.errors }}<p class="field__hint">{{ form.page_restrictions.help_text }}</p></div>
+    <div class="field">{{ form.namespace_restrictions.label_tag }}{{ form.namespace_restrictions }}{{ form.namespace_restrictions.errors }}<p class="field__hint">{{ form.namespace_restrictions.help_text }}</p></div>
     <div class="form-actions">
       <button class="button button--danger" type="submit">{% icon "shield" %}{% ui "Place block" %}</button>
       <a class="button button--quiet" href="{% url 'wiki-special-listing' 'blocks' %}">{% ui "Active blocks" %}</a>
@@ -46,11 +49,16 @@
               <tr>
                 <td data-label="{% ui 'Target' %}">{% block_target block request.user %}</td>
                 <td data-label="{% ui 'Restrictions' %}">
+                  {% for restriction in block.restriction_summary %}
+                    {% if restriction.kind == "action" %}<span class="badge">{% ui "action" %}: {{ restriction.value }}</span>
+                    {% elif restriction.kind == "page" %}<span class="badge">{% ui "page" %}: {{ restriction.value }}</span>
+                    {% else %}<span class="badge">{% ui "namespace" %}: {{ restriction.value }}</span>{% endif %}
+                  {% endfor %}
                   {% if block.hide_user %}<span class="badge">{% ui "hidden" %}</span>{% endif %}
                   {% if block.noemail %}<span class="badge">{% ui "no email" %}</span>{% endif %}
                   {% if block.allow_usertalk %}<span class="badge">{% ui "talk allowed" %}</span>{% endif %}
                   {% if block.soft %}<span class="badge">{% ui "soft" %}</span>{% endif %}
-                  {% if not block.noemail and not block.allow_usertalk and not block.hide_user and not block.soft %}—{% endif %}
+                  {% if not block.noemail and not block.allow_usertalk and not block.hide_user and not block.soft and not block.restriction_summary %}—{% endif %}
                 </td>
                 <td data-label="{% ui 'Reason' %}">{{ block.reason|default:"—" }}</td>
                 <td data-label="{% ui 'By' %}">{{ block.blocked_by_name|default:"—" }}</td>

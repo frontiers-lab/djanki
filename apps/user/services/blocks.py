@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+from collections.abc import Mapping, Sequence
 from typing import NoReturn
 
 from django.conf import settings
@@ -10,14 +11,23 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.core.exceptions import InvalidTitle
 from apps.core.hooks import emit_operation
+from apps.core.namespaces import is_known_namespace, namespace_registry
 from apps.core.permissions import require
 from apps.core.services.hooks_helpers import emit_block_before_create, emit_block_before_lift
+from apps.core.titles import normalize_title
 from apps.user.exceptions import BlockNotFound, InvalidBlock
-from apps.user.models.block import Block
+from apps.user.models.block import (
+    BLOCKABLE_ACTIONS,
+    Block,
+    BlockRestriction,
+)
 from apps.user.services.sessions import revoke_all_sessions
 from common.hooks import HookVeto
 from common.utils import actor_name
+
+_RESTRICTION_KINDS = frozenset({"action", "page", "namespace"})
 
 
 def _validate_expiry(expires_at) -> None:
@@ -38,6 +48,109 @@ def _require_hide_permission(user) -> None:
         return
     if not user.has_perm("user.hide_user"):
         raise InvalidBlock("You may not hide users from block logs and listings")
+
+
+def _normalize_action_restriction(value: object) -> str:
+    """Return a whitelisted block action name or raise ``InvalidBlock``."""
+    action = str(value).strip().casefold()
+    if action not in BLOCKABLE_ACTIONS:
+        allowed = ", ".join(sorted(BLOCKABLE_ACTIONS))
+        raise InvalidBlock(f"Unknown block action {value!r}; expected one of {allowed}")
+    return action
+
+
+def _normalize_namespace_restriction(value: object) -> str:
+    """Return a known namespace id rendered as text or raise ``InvalidBlock``.
+
+    Numeric ids and configured namespace names (case-insensitive, underscores and
+    spaces folded) are accepted so REST, MediaWiki and the web form can share the
+    same service validation.
+    """
+    if isinstance(value, bool):
+        raise InvalidBlock("Namespace restrictions must name a namespace")
+    if isinstance(value, int):
+        namespace = value
+    else:
+        text = str(value).strip()
+        if not text:
+            raise InvalidBlock("Namespace restrictions must not be empty")
+        if text.lstrip("-").isdigit():
+            namespace = int(text)
+        else:
+            folded = text.casefold().replace("_", " ")
+            matches = [
+                number
+                for number, definition in namespace_registry().items()
+                if definition["name"] and definition["name"].casefold() == folded
+            ]
+            if len(matches) != 1:
+                raise InvalidBlock(f"Unknown namespace: {text}")
+            namespace = matches[0]
+    if not is_known_namespace(namespace):
+        raise InvalidBlock(f"Unknown namespace: {namespace}")
+    return str(namespace)
+
+
+def _normalize_page_restriction(value: object) -> str:
+    """Return the normalized title key for a page restriction."""
+    raw = str(value).strip()
+    if not raw:
+        raise InvalidBlock("Page restrictions must not be empty")
+    try:
+        return normalize_title(raw).key
+    except InvalidTitle as exc:
+        raise InvalidBlock(f"Invalid page restriction {raw!r}: {exc.message}") from exc
+
+
+def _normalize_restrictions(
+    restrictions: Sequence[dict | tuple] | None,
+) -> list[tuple[str, str]]:
+    """Validate and canonicalize partial-block restrictions.
+
+    ``None`` means a sitewide block and returns an empty list. A supplied sequence
+    must be non-empty, contain only ``{"kind", "value"}`` mappings or two-item
+    pairs, and may not repeat a ``(kind, value)`` pair (the database also enforces
+    that uniqueness).
+
+    Raises:
+        InvalidBlock: If the sequence is empty or a kind/value is unknown, empty or
+            duplicated.
+    """
+    if restrictions is None:
+        return []
+    if isinstance(restrictions, (str, bytes)) or len(restrictions) == 0:
+        raise InvalidBlock("A partial block requires at least one restriction")
+
+    pairs: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for item in restrictions:
+        if isinstance(item, Mapping):
+            kind = item.get("kind")
+            value = item.get("value")
+        elif isinstance(item, (tuple, list)) and len(item) == 2:
+            kind, value = item
+        else:
+            raise InvalidBlock("Each restriction must be a {kind, value} mapping or a pair")
+        if kind is None or value is None:
+            raise InvalidBlock("Each restriction requires both kind and value")
+
+        kind_text = str(kind).strip().casefold()
+        if kind_text not in _RESTRICTION_KINDS:
+            allowed = ", ".join(sorted(_RESTRICTION_KINDS))
+            raise InvalidBlock(f"Unknown restriction kind {kind!r}; expected one of {allowed}")
+        if kind_text == "action":
+            normalized = _normalize_action_restriction(value)
+        elif kind_text == "page":
+            normalized = _normalize_page_restriction(value)
+        else:
+            normalized = _normalize_namespace_restriction(value)
+
+        pair = (kind_text, normalized)
+        if pair in seen:
+            raise InvalidBlock(f"Duplicate block restriction: {kind_text}:{normalized}")
+        seen.add(pair)
+        pairs.append(pair)
+    return pairs
 
 
 def _target_info(block: Block) -> tuple[str, object, int | None, str]:
@@ -61,6 +174,7 @@ def block_user(
     noemail: bool = True,
     allow_usertalk: bool = False,
     hide_user: bool = False,
+    restrictions: Sequence[dict | tuple] | None = None,
     revoke_sessions: bool | None = None,
 ) -> Block:
     """Create a block for user ``target``.
@@ -73,6 +187,12 @@ def block_user(
     username from operation-log rows. ``revoke_sessions=None`` follows
     ``DJANKI_REVOKE_SESSIONS_ON_BLOCK``; otherwise the flag decides whether the
     target's active sessions are revoked with the block.
+
+    ``restrictions`` turns the block into a partial block (ADR 0035): ``None`` means
+    sitewide, while a non-empty sequence of ``{"kind", "value"}`` mappings or
+    ``(kind, value)`` pairs restricts the listed actions, page titles or namespaces.
+    ``hide_user`` cannot be combined with partial restrictions because hiding is a
+    sitewide privacy action.
     """
     require(blocked_by, "block")
     if target.pk == getattr(blocked_by, "pk", None):
@@ -82,6 +202,9 @@ def block_user(
     _validate_expiry(expires_at)
     if hide_user:
         _require_hide_permission(blocked_by)
+    normalized_restrictions = _normalize_restrictions(restrictions)
+    if normalized_restrictions and hide_user:
+        raise InvalidBlock("hide_user cannot be combined with partial block restrictions")
 
     with transaction.atomic():
         block = _place_block(
@@ -94,6 +217,7 @@ def block_user(
             noemail=noemail,
             allow_usertalk=allow_usertalk,
             hide_user=hide_user,
+            restrictions=normalized_restrictions,
         )
         if autoblock and target.last_used_ip:
             ip = str(ipaddress.ip_address(target.last_used_ip))
@@ -106,6 +230,7 @@ def block_user(
                 no_create=no_create,
                 soft=True,
                 noemail=noemail,
+                restrictions=normalized_restrictions,
                 autoblock_source=block,
             )
         should_revoke = (
@@ -127,6 +252,7 @@ def block_ip(
     soft: bool = False,
     no_create: bool = False,
     noemail: bool = True,
+    restrictions: Sequence[dict | tuple] | None = None,
 ) -> Block:
     """Create a block against an IP address or CIDR range.
 
@@ -134,15 +260,20 @@ def block_ip(
     ``/64`` or narrower. Requires the ``user.block_user`` permission. ``noemail``
     is recorded for parity but only matters for authenticated accounts; ``hide_user``
     and ``allow_usertalk`` are account-only and intentionally absent here.
+    ``restrictions`` follows :func:`block_user`; action restrictions are enforced
+    for anonymous requests by the IP middleware, while page and namespace
+    restrictions need an authenticated permission check.
 
     Raises:
         InvalidBlock: If neither or both of ``ip``/``range`` are given, if the
-            value is not a valid address/CIDR, or the expiry is in the past.
+            value is not a valid address/CIDR, the expiry is in the past, or the
+            restrictions are invalid.
     """
     require(blocked_by, "block")
     _validate_expiry(expires_at)
     if (ip is None) == (range is None):
         raise InvalidBlock("Provide exactly one of target_ip or target_range")
+    normalized_restrictions = _normalize_restrictions(restrictions)
 
     try:
         if ip is not None:
@@ -156,6 +287,7 @@ def block_ip(
                 soft=soft,
                 no_create=no_create,
                 noemail=noemail,
+                restrictions=normalized_restrictions,
             )
         if range is None:  # unreachable after the guard above; keeps types honest
             raise InvalidBlock("Provide exactly one of target_ip or target_range")
@@ -172,6 +304,7 @@ def block_ip(
         soft=soft,
         no_create=no_create,
         noemail=noemail,
+        restrictions=normalized_restrictions,
     )
 
 
@@ -190,8 +323,15 @@ def _place_block(
     target_ip: str | None = None,
     target_range: str | None = None,
     autoblock_source: Block | None = None,
+    restrictions: Sequence[tuple[str, str]] | None = None,
 ) -> Block:
-    """Insert one block row for any target kind inside a transaction."""
+    """Insert one block row (and its restriction rows) inside a transaction.
+
+    ``restrictions`` must already be normalized by :func:`_normalize_restrictions`;
+    the rows are written in the same outer transaction so a block is never visible
+    as sitewide before its restrictions land.
+    """
+    restriction_pairs = list(restrictions or [])
     if target is not None:
         target_type = "user"
         target_id = target.pk
@@ -236,6 +376,13 @@ def _place_block(
             hide_user=hide_user,
             autoblock_source=autoblock_source,
         )
+        if restriction_pairs:
+            BlockRestriction.objects.bulk_create(
+                [
+                    BlockRestriction(block=block, kind=kind, value=value)
+                    for kind, value in restriction_pairs
+                ]
+            )
         emit_operation(
             "user.blocked",
             target_type=target_type,
@@ -253,6 +400,9 @@ def _place_block(
                 "allow_usertalk": allow_usertalk,
                 "hide_user": hide_user,
                 "autoblock_source_id": autoblock_source.pk if autoblock_source else None,
+                "restrictions": [
+                    {"kind": kind, "value": value} for kind, value in restriction_pairs
+                ],
             },
         )
         return block

@@ -34,6 +34,11 @@
             <li class="list__item">
               <span class="list__title">#{{ block.pk }} — {% block_target block request.user %}</span>
               <span class="faint">{{ block.reason|default:"—" }}</span>
+              {% for restriction in block.restriction_summary %}
+                {% if restriction.kind == "action" %}<span class="badge">{% ui "action" %}: {{ restriction.value }}</span>
+                {% elif restriction.kind == "page" %}<span class="badge">{% ui "page" %}: {{ restriction.value }}</span>
+                {% else %}<span class="badge">{% ui "namespace" %}: {{ restriction.value }}</span>{% endif %}
+              {% endfor %}
               {% if block.hide_user %}<span class="badge">{% ui "hidden" %}</span>{% endif %}
               {% if block.noemail %}<span class="badge">{% ui "no email" %}</span>{% endif %}
               {% if block.allow_usertalk %}<span class="badge">{% ui "talk allowed" %}</span>{% endif %}

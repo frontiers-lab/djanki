@@ -3563,3 +3563,67 @@ msgstr "标签已保存。"
 #: apps/webui/views/tags.py
 msgid "You may not manage change tags."
 msgstr "您无权管理更改标签。"
+
+#: apps/webui/forms.py
+msgid "action"
+msgstr "操作"
+
+#: apps/webui/forms.py
+msgid "page"
+msgstr "页面"
+
+#: apps/webui/forms.py
+msgid "namespace"
+msgstr "命名空间"
+
+#: apps/webui/forms.py
+msgid "Restrict actions"
+msgstr "限制操作"
+
+#: apps/webui/forms.py
+msgid "Restrict pages"
+msgstr "限制页面"
+
+#: apps/webui/forms.py
+msgid "Restrict namespaces"
+msgstr "限制命名空间"
+
+#: apps/webui/forms.py
+msgid "Edit pages"
+msgstr "编辑页面"
+
+#: apps/webui/forms.py
+msgid "Create pages"
+msgstr "创建页面"
+
+#: apps/webui/forms.py
+msgid "Move pages"
+msgstr "移动页面"
+
+#: apps/webui/forms.py
+msgid "Delete pages"
+msgstr "删除页面"
+
+#: apps/webui/forms.py
+msgid "Upload files"
+msgstr "上传文件"
+
+#: apps/webui/forms.py
+msgid "Send email"
+msgstr "发送电子邮件"
+
+#: apps/webui/forms.py
+msgid "A partial block restricts only the checked actions."
+msgstr "部分封禁只限制选中的操作。"
+
+#: apps/webui/forms.py
+msgid "A partial block restricts only the selected namespaces."
+msgstr "部分封禁只限制选中的命名空间。"
+
+#: apps/webui/forms.py
+msgid "One page title per line. Adds a partial page restriction."
+msgstr "每行一个页面标题。添加部分页面限制。"
+
+#: apps/webui/forms.py
+msgid "Hiding a username cannot be combined with partial restrictions."
+msgstr "隐藏用户名不能与部分限制同时使用。"

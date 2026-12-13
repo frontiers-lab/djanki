@@ -56,7 +56,7 @@ browser diff are display surfaces and are converted. See
 | `/user/{name}` / `/user/{name}/talk` | `users.user_page_view` / `user_talk_view` | Redirect to the `User:`/`User talk:` page |
 | `/special/user-rights/` | `special_users.user_rights_view` | Load an account and change groups |
 | `/special/group-rights/` | `special_users.group_rights_view` | Group × permission matrix |
-| `/special/block/` / `/special/unblock/` | `special_users.block_view` / `unblock_view` | Place or lift a block; options include no-email, own-talk and hide-user, and unblock accepts `#123` |
+| `/special/block/` / `/special/unblock/` | `special_users.block_view` / `unblock_view` | Place or lift a block; options include no-email, own-talk, hide-user and partial action/page/namespace restrictions, and unblock accepts `#123` |
 | `/special/tags/` | `tags.tags_view` | List the change-tag registry with usage, define/update tags, and activate/deactivate without deleting history; `/wiki/Special:Tags` redirects here |
 | `/special/bot-passwords/` | `users.bot_passwords_view` | Owner-scoped bot-password list/create/revoke; the generated secret is shown once with `no-store`; `/wiki/Special:BotPasswords` redirects here |
 | `/special/log/{type}/` | `special.special_log_view` | One dedicated MediaWiki log (`delete`, `block`, `rights`, `upload`, `move`, `patrol`); unknown types 404 |
@@ -97,6 +97,13 @@ suppressed pages follow the same read-permission rules as the REST API.
   `target`, `performer` and `days`, 50 rows per page, a shared tab strip and
   event-cell links from the unified log. Visibility follows the shared
   `visible_log_history()` rules; the block log requires `user.block_user`.
+- `Special:Block` renders action checkboxes, a one-title-per-line page textarea and a
+  namespace multi-select. Leaving them empty creates a sitewide block; filling any of
+  them creates partial `BlockRestriction` rows through the shared block service, so
+  invalid titles/actions are reported on the form and nothing is written. The block
+  and unblock pages render restriction badges (`action: …`, `page: …`,
+  `namespace: …`) alongside the existing flags. `hide_user` cannot be combined with
+  restrictions. See [ADR 0035](../../arch/decisions/0035-partial-blocks.md).
 - Recent changes understands `days`, `limit`, `namespace`, `user`, `tag`,
   `hideminor`, `hidebots`, `hideanons`, `hideliu`, `hidemyself`, `hidepatrolled`
   and `since=last`. Rows carry diff/history links, byte deltas,

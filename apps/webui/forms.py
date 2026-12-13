@@ -8,6 +8,7 @@ from django import forms
 from django.conf import settings
 from django.utils import timezone
 from apps.interface.services.messages import ui_lazy as _
+from apps.core.namespaces import namespace_registry
 from apps.user.services.accounts import MIN_PASSWORD_LENGTH
 from apps.user.services.rights import assignable_group_options
 
@@ -596,6 +597,26 @@ class UserRightsForm(forms.Form):
         return expires
 
 
+def _block_action_choices() -> list[tuple[str, str]]:
+    """Return the partial-block action whitelist with display labels."""
+    return [
+        ("edit", _("Edit pages")),
+        ("create", _("Create pages")),
+        ("move", _("Move pages")),
+        ("delete", _("Delete pages")),
+        ("upload", _("Upload files")),
+        ("email", _("Send email")),
+    ]
+
+
+def _namespace_choices() -> list[tuple[str, str]]:
+    """Return selectable namespace restrictions from the registry."""
+    return [
+        (str(number), definition["name"] or _("(Main)"))
+        for number, definition in sorted(namespace_registry().items())
+    ]
+
+
 class BlockForm(forms.Form):
     """Place a block on a user, IP address or CIDR range."""
 
@@ -638,6 +659,26 @@ class BlockForm(forms.Form):
         required=False,
         help_text=_("Only applies to IP and range targets."),
     )
+    action_restrictions = forms.MultipleChoiceField(
+        label=_("Restrict actions"),
+        choices=_block_action_choices,
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text=_("A partial block restricts only the checked actions."),
+    )
+    page_restrictions = forms.CharField(
+        label=_("Restrict pages"),
+        required=False,
+        widget=forms.Textarea(attrs={"class": "textarea", "rows": 2}),
+        help_text=_("One page title per line. Adds a partial page restriction."),
+    )
+    namespace_restrictions = forms.MultipleChoiceField(
+        label=_("Restrict namespaces"),
+        choices=_namespace_choices,
+        required=False,
+        widget=forms.SelectMultiple(attrs={"class": "input"}),
+        help_text=_("A partial block restricts only the selected namespaces."),
+    )
 
     def clean_expires(self):
         """Reject an expiry in the past."""
@@ -645,6 +686,21 @@ class BlockForm(forms.Form):
         if expires is not None and expires <= timezone.now():
             raise forms.ValidationError(_("The expiry must be in the future."))
         return expires
+
+    def clean(self):
+        """Reject hide-user combined with any partial restriction."""
+        cleaned = super().clean() or {}
+        has_restrictions = bool(
+            cleaned.get("action_restrictions")
+            or cleaned.get("page_restrictions", "").strip()
+            or cleaned.get("namespace_restrictions")
+        )
+        if has_restrictions and cleaned.get("hide_user"):
+            self.add_error(
+                "hide_user",
+                _("Hiding a username cannot be combined with partial restrictions."),
+            )
+        return cleaned
 
 
 class UnblockForm(forms.Form):

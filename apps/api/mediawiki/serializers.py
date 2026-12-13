@@ -7,6 +7,36 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
 
+from apps.core.exceptions import InvalidTitle
+from apps.core.namespaces import is_known_namespace, namespace_registry
+from apps.core.titles import normalize_title
+from apps.user.models.block import BLOCKABLE_ACTIONS
+
+
+def _split_restriction_values(raw: str) -> list[str]:
+    """Split a MediaWiki pipe/comma-separated restriction list."""
+    return [item.strip() for item in raw.replace(",", "|").split("|") if item.strip()]
+
+
+def _validate_namespace_restriction(value: str) -> None:
+    """Raise ``ValueError`` unless ``value`` names a known namespace.
+
+    Numeric ids and configured namespace names are accepted, mirroring the block
+    service. The canonical value is produced later by the service.
+    """
+    if value.lstrip("-").isdigit():
+        if not is_known_namespace(int(value)):
+            raise ValueError(f"Unknown namespace: {value}")
+        return
+    folded = value.casefold().replace("_", " ")
+    known = {
+        definition["name"].casefold()
+        for definition in namespace_registry().values()
+        if definition["name"]
+    }
+    if folded not in known:
+        raise ValueError(f"Unknown namespace: {value}")
+
 
 class MediaWikiActionSerializer(serializers.Serializer):
     """Validate query, parse, edit, move, lifecycle, protection and upload parameters."""
@@ -71,6 +101,9 @@ class MediaWikiActionSerializer(serializers.Serializer):
     noemail = serializers.BooleanField(required=False, default=True)
     allowusertalk = serializers.BooleanField(required=False, default=False)
     hideuser = serializers.BooleanField(required=False, default=False)
+    pagerestrictions = serializers.CharField(required=False, allow_blank=True, default="")
+    namespacerestrictions = serializers.CharField(required=False, allow_blank=True, default="")
+    actionrestrictions = serializers.CharField(required=False, allow_blank=True, default="")
     patrolled = serializers.BooleanField(required=False, default=True)
     language = serializers.CharField(required=False, allow_blank=True)
     timezone = serializers.CharField(required=False, allow_blank=True)
@@ -335,4 +368,51 @@ class MediaWikiActionSerializer(serializers.Serializer):
             target = attrs.get("user", "").strip()
             if attrs.get("hideuser") and not target:
                 raise serializers.ValidationError({"hideuser": "hideuser requires a user target."})
+            self._validate_block_restrictions(attrs)
+        elif any(
+            attrs.get(name)
+            for name in ("pagerestrictions", "namespacerestrictions", "actionrestrictions")
+        ):
+            raise serializers.ValidationError(
+                {
+                    "actionrestrictions": (
+                        "pagerestrictions, namespacerestrictions and actionrestrictions "
+                        "are only supported for action=block."
+                    )
+                }
+            )
         return attrs
+
+    def _validate_block_restrictions(self, attrs: dict) -> None:
+        """Validate the pipe-separated partial-block restriction parameters."""
+        actions = _split_restriction_values(attrs.get("actionrestrictions", ""))
+        pages = _split_restriction_values(attrs.get("pagerestrictions", ""))
+        namespaces = _split_restriction_values(attrs.get("namespacerestrictions", ""))
+        invalid_actions = sorted(
+            {value for value in actions if value.casefold() not in BLOCKABLE_ACTIONS}
+        )
+        if invalid_actions:
+            raise serializers.ValidationError(
+                {
+                    "actionrestrictions": (
+                        f"Unknown block actions: {', '.join(invalid_actions)}. "
+                        f"Expected one of {', '.join(sorted(BLOCKABLE_ACTIONS))}."
+                    )
+                }
+            )
+        for value in namespaces:
+            try:
+                _validate_namespace_restriction(value)
+            except ValueError as exc:
+                raise serializers.ValidationError({"namespacerestrictions": str(exc)}) from exc
+        for value in pages:
+            try:
+                normalize_title(value)
+            except InvalidTitle as exc:
+                raise serializers.ValidationError(
+                    {"pagerestrictions": f"Invalid page title {value!r}: {exc.message}"}
+                ) from exc
+        if attrs.get("hideuser") and (actions or pages or namespaces):
+            raise serializers.ValidationError(
+                {"hideuser": "hideuser cannot be combined with partial block restrictions"}
+            )
