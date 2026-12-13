@@ -2,17 +2,56 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
+from urllib.parse import parse_qsl, urlencode
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings
+from django.db import IntegrityError
 
 from apps.user.exceptions import InvalidPreferences
-from apps.user.models import UserPreferences
+from apps.user.models import RecentChangesBookmark, UserPreferences
 
 MAX_DAYS = 3650
 MAX_ROWS = 500
 """Bounds shared by recent changes and the watchlist."""
+
+SAVED_FILTER_KEYS = frozenset(
+    {
+        "days",
+        "limit",
+        "namespace",
+        "user",
+        "tag",
+        "logtype",
+        "since",
+        "from",
+        "to",
+        "subpageof",
+        "hideminor",
+        "hidebots",
+        "hideanons",
+        "hideliu",
+        "hidemyself",
+        "hidepatrolled",
+        "hidelog",
+        "hidecategorization",
+        "group",
+    }
+)
+"""Query parameters a saved recent-changes filter may store."""
+
+SAVED_FILTER_MAX_LENGTH = 2000
+"""Maximum stored length of one saved filter query string."""
+
+HIGHLIGHT_FIELDS = frozenset({"title", "namespace", "tag"})
+"""Fields a saved highlight rule can match."""
+
+DEFAULT_HIGHLIGHT_CLASS = "rc-highlight"
+"""CSS class used when a rule names a pattern but no class."""
+
+_CSS_CLASS_RE = re.compile(r"^[A-Za-z_-][A-Za-z0-9_-]{0,63}$")
 
 BOOLEAN_FIELDS = frozenset(
     {
@@ -198,3 +237,116 @@ def watchlist_defaults(user) -> dict[str, Any]:
         }
     )
     return defaults
+
+
+def _sanitize_saved_filter_query(query: str) -> str:
+    """Return only allow-listed filter parameters from ``query``.
+
+    Unknown keys, blank values and the ``page``/``highlight`` controls are dropped,
+    so a saved bookmark can never smuggle an unrelated query string into the next
+    request. Repeated values such as multiple tags are preserved.
+
+    Raises:
+        InvalidPreferences: If the sanitized query exceeds the storage bound.
+    """
+    pairs = [
+        (key, value[:500])
+        for key, value in parse_qsl(query or "", keep_blank_values=False)
+        if key in SAVED_FILTER_KEYS
+    ]
+    sanitized = urlencode(pairs)
+    if len(sanitized) > SAVED_FILTER_MAX_LENGTH:
+        raise InvalidPreferences("That filter is too long to save.")
+    return sanitized
+
+
+def _validate_highlight(*, field: str, pattern: str, css_class: str) -> tuple[str, str, str]:
+    """Validate and normalize one optional highlight rule.
+
+    A blank field, pattern and class mean "no highlighting". Supplying any part
+    requires a known field and a non-empty pattern; a missing class falls back to
+    :data:`DEFAULT_HIGHLIGHT_CLASS`. The class must be a plain CSS identifier so it
+    can be placed in a template attribute safely.
+
+    Raises:
+        InvalidPreferences: If the rule is incomplete or the class is unsafe.
+    """
+    normalized_field = (field or "").strip().lower()
+    normalized_pattern = (pattern or "").strip()
+    normalized_class = (css_class or "").strip()
+    if not normalized_field and not normalized_pattern and not normalized_class:
+        return "", "", ""
+    if normalized_field not in HIGHLIGHT_FIELDS:
+        raise InvalidPreferences("Choose title, namespace or tag for a highlight rule.")
+    if not normalized_pattern:
+        raise InvalidPreferences("A highlight rule needs a pattern.")
+    if len(normalized_pattern) > 255:
+        raise InvalidPreferences("The highlight pattern must be 255 characters or fewer.")
+    if not normalized_class:
+        normalized_class = DEFAULT_HIGHLIGHT_CLASS
+    if not _CSS_CLASS_RE.match(normalized_class):
+        raise InvalidPreferences(
+            "The CSS class must start with a letter, underscore or hyphen and "
+            "contain only letters, digits, underscores and hyphens."
+        )
+    return normalized_field, normalized_pattern, normalized_class
+
+
+def list_recent_changes_bookmarks(user) -> list[RecentChangesBookmark]:
+    """Return the caller's saved recent-changes filters ordered by name."""
+    return list(RecentChangesBookmark.objects.filter(user=user))
+
+
+def get_recent_changes_bookmark(user, bookmark_id: int) -> RecentChangesBookmark | None:
+    """Return one bookmark owned by ``user``, or ``None`` for another owner."""
+    return RecentChangesBookmark.objects.filter(user=user, pk=bookmark_id).first()
+
+
+def save_recent_changes_bookmark(
+    user,
+    *,
+    name: str,
+    query: str,
+    highlight_field: str = "",
+    highlight_pattern: str = "",
+    highlight_css_class: str = "",
+) -> RecentChangesBookmark:
+    """Create or replace one named recent-changes filter for ``user``.
+
+    Saving the same name again updates the stored query and rule, which keeps the
+    bookmark list bounded without a separate edit screen.
+
+    Raises:
+        InvalidPreferences: If the name, query or highlight rule is invalid.
+    """
+    normalized_name = (name or "").strip()
+    if not normalized_name:
+        raise InvalidPreferences("Give the saved filter a name.")
+    if len(normalized_name) > 100:
+        raise InvalidPreferences("The saved filter name must be 100 characters or fewer.")
+    sanitized_query = _sanitize_saved_filter_query(query)
+    field, pattern, css_class = _validate_highlight(
+        field=highlight_field,
+        pattern=highlight_pattern,
+        css_class=highlight_css_class,
+    )
+    try:
+        bookmark, _created = RecentChangesBookmark.objects.update_or_create(
+            user=user,
+            name=normalized_name,
+            defaults={
+                "query": sanitized_query,
+                "highlight_field": field,
+                "highlight_pattern": pattern,
+                "highlight_css_class": css_class,
+            },
+        )
+    except IntegrityError as exc:
+        raise InvalidPreferences("That saved filter name is already in use.") from exc
+    return bookmark
+
+
+def delete_recent_changes_bookmark(user, bookmark_id: int) -> bool:
+    """Delete one bookmark owned by ``user`` and report whether a row was removed."""
+    deleted, _counts = RecentChangesBookmark.objects.filter(user=user, pk=bookmark_id).delete()
+    return bool(deleted)

@@ -10,7 +10,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.core.models.revision import Revision
-from apps.core.services.pages import create_page, delete_page
+from apps.core.services.pages import create_page, delete_page, edit_page
 from apps.special.models import OperationLog
 from apps.user.services.blocks import block_user
 from tests.factories import make_user
@@ -189,3 +189,63 @@ def test_recentchanges_log_row_carries_pageid_for_page_targets(api_client, user)
     assert rows[0]["pageid"] == page.pk
     assert rows[0]["title"] == "MW RC Move"
     assert rows[0]["details"]["old_title"] == "Old"
+
+
+def test_recentchanges_rcstart_and_rcend_bound_the_stream(api_client, user):
+    """``rcstart`` is the newer bound and ``rcend`` the older one."""
+    base = timezone.now()
+    older = create_page(title="MW RC Older", main_content="x", author=user).value
+    middle = create_page(title="MW RC Middle", main_content="x", author=user).value
+    newer = create_page(title="MW RC Newer", main_content="x", author=user).value
+    for page, offset in ((older, 2), (middle, 1), (newer, 0)):
+        assert page.current_revision is not None
+        Revision.objects.filter(pk=page.current_revision.pk).update(
+            created_at=base - timedelta(hours=offset)
+        )
+
+    response = _query(
+        api_client,
+        rclimit=20,
+        rcstart=(base - timedelta(minutes=30)).isoformat(),
+        rcend=(base - timedelta(minutes=90)).isoformat(),
+    )
+
+    rows = response.data["query"]["recentchanges"]
+    assert [row["title"] for row in rows] == ["MW RC Middle"]
+
+
+def test_recentchanges_rejects_invalid_rcstart_and_rcend(api_client):
+    """A malformed bound is a ``badvalue`` error naming the parameter."""
+    bad_start = _query(api_client, rcstart="not-a-date")
+    bad_end = _query(api_client, rcend="not-a-date")
+
+    assert bad_start.data["error"]["code"] == "badvalue"
+    assert "rcstart" in bad_start.data["error"]["details"]
+    assert bad_end.data["error"]["code"] == "badvalue"
+    assert "rcend" in bad_end.data["error"]["details"]
+
+
+def test_recentchanges_hide_categorization(api_client, user):
+    """``rchide=categorization`` removes property-only revisions."""
+    page = create_page(title="MW RC Categories", main_content="x", author=user).value
+    assert page.current_revision is not None
+    created_id = page.current_revision.pk
+    property_edit = edit_page(
+        page_id=page.pk,
+        author=user,
+        base_revid=created_id,
+        properties={
+            "schema": 1,
+            "titles": {"primary": "MW RC Categories", "aliases": []},
+            "redirect": None,
+            "categories": ["Category:People"],
+            "default_sort_key": "",
+            "infobox": {},
+        },
+    ).value
+
+    rows = _query(api_client, rchide="categorization", rclimit=20).data["query"]["recentchanges"]
+
+    revision_ids = {row.get("revid") for row in rows}
+    assert created_id in revision_ids
+    assert property_edit.pk not in revision_ids

@@ -11,6 +11,7 @@ from .protection_notice import (
 from .protection_notice import (
     ProtectionExpiryNotice as ProtectionExpiryNotice,
 )
+from .recent_changes import RecentChangesBookmark as RecentChangesBookmark
 from .session import UserSession as UserSession
 from .totp import UserTOTP as UserTOTP
 from .user import WikiUser as WikiUser
@@ -26,6 +27,7 @@ __all__ = [
     "GroupGrant",
     "ProtectionExpiryKind",
     "ProtectionExpiryNotice",
+    "RecentChangesBookmark",
     "UserPreferences",
     "UserSession",
     "UserTOTP",

@@ -4,7 +4,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from apps.abuse.views import abuse_filter_log_view, abuse_filter_view
-from apps.webui.feeds import RecentChangesFeed, WatchlistFeed
+from apps.webui.feeds import RecentChangesAtomFeed, RecentChangesFeed, WatchlistFeed
 from apps.webui.views.accounts import login_view, logout_view, register_view
 from apps.webui.views.navigation import (
     history_view,
@@ -115,6 +115,11 @@ urlpatterns = [
         name="wiki-recent-changes-updates",
     ),
     path("recent-changes/feed/", RecentChangesFeed(), name="wiki-recent-changes-feed"),
+    path(
+        "recent-changes/feed/atom/",
+        RecentChangesAtomFeed(),
+        name="wiki-recent-changes-feed-atom",
+    ),
     path("watchlist/", watchlist_view, name="wiki-watchlist"),
     path(
         "watchlist/feed/<str:token>/",

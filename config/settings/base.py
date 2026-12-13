@@ -183,6 +183,8 @@ DJANKI_PARSER_SERVICE_URL = os.environ.get("DJANKI_PARSER_SERVICE_URL", "")
 """Base URL of the Rust parse-v1 service; empty keeps the in-process parser."""
 DJANKI_SEARCH_SERVICE_URL = os.environ.get("DJANKI_SEARCH_SERVICE_URL", "")
 """Base URL of the Rust search-v1 service; empty keeps database search."""
+DJANKI_RC_MAX_AGE_DAYS = _env_int("DJANKI_RC_MAX_AGE_DAYS", 90)
+"""Largest ``days`` window /recent-changes/ accepts, the $wgRCMaxAge equivalent."""
 
 DJANKI_SEARCH_SUGGEST_SCAN_LIMIT = _env_int("DJANKI_SEARCH_SUGGEST_SCAN_LIMIT", 2000)
 """Maximum rows read by each bounded scan behind did-you-mean suggestions.

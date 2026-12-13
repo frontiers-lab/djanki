@@ -108,9 +108,10 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/paragraphs/{title}/edit` | `paragraphs.paragraph_edit_view` | Submit a paragraph modification or deletion |
 | `/paragraphs/{title}/proposals/{id}/…` | `paragraphs.proposal_*` | Decide, apply or withdraw a merge proposal |
 | `/r/{revid-or-slug}` | `navigation.revision_view` | Render one revision with metadata |
-| `/recent-changes/` | `navigation.recent_changes_view` | Newest visible revisions and operation-log rows with MediaWiki-style filters, byte deltas, log-type chips and patrol state; `group=page` paginates over page groups and `live=1` arms client polling |
+| `/recent-changes/` | `navigation.recent_changes_view` | Newest visible revisions and operation-log rows with MediaWiki-style filters, byte deltas, log-type chips and patrol state; `group=page` paginates over page groups and `live=1` arms client polling. A signed-in POST saves or deletes a named filter bookmark |
 | `/recent-changes/updates/` | `navigation.recent_changes_updates_view` | JSON `{"rows", "latest"}` of rows newer than `since`, using the page's filters and visibility rules (max 100 rows) |
-| `/recent-changes/feed/` | `feeds.RecentChangesFeed` | RSS feed of the newest merged revision and log rows |
+| `/recent-changes/feed/` | `feeds.RecentChangesFeed` | RSS feed of the newest merged revision and log rows; `?format=atom` serves the same items as Atom |
+| `/recent-changes/feed/atom/` | `feeds.RecentChangesAtomFeed` | Atom 1.0 feed of the newest merged revision and log rows |
 | `/patrol/{revision_id}` | `navigation.patrol_revision_view` | POST: mark a revision patrolled |
 | `/rollback/{title}` | `navigation.rollback_view` | POST: revert one editor's newest consecutive edits (ADR 0031) |
 | `/search/` | `navigation.search_view` | Search form and paginated current-revision results, with an optional namespace filter, highlighted terms and did-you-mean links when a query matches few pages |
@@ -181,7 +182,8 @@ given source page through active `LinkBinding` projections.
   delete/restore, block/unblock, rights, upload, move and patrol. It understands
   `days`, `limit`, `namespace`, `user`, `tag`, `hideminor`, `hidebots`,
   `hideanons`, `hideliu`, `hidemyself`, `hidepatrolled`, `hidelog`,
-  `logtype=<delete|block|rights|upload|move|patrol>` and `since=last`. The merge
+  `hidecategorization`, `logtype=<delete|block|rights|upload|move|patrol>`,
+  `since=last`, `from`, `to` and `subpageof`. The merge
   is newest first with revisions before log rows on an exact timestamp tie.
   Revision rows carry diff/history links, byte deltas,
   new/minor/bot/patrolled flags, change-tag chips, user/talk/contributions links
@@ -189,7 +191,39 @@ given source page through active `LinkBinding` projections.
   `/special/log/{type}/`, the action label, the shared operation-detail summary
   and a target link for page, file, revision or user targets. History rows also
   show tag chips. See
-  [ADR 0037](../../arch/decisions/0037-recent-changes-log-rows.md).
+  [ADR 0037](../../arch/decisions/0037-recent-changes-log-rows.md) and
+  [ADR 0067](../../arch/decisions/0067-recent-changes-filters-and-bookmarks.md).
+- `from` and `to` accept an ISO-8601 timestamp or a `YYYY-MM-DD` date. `from` is an
+  inclusive lower bound (date-only starts at the beginning of that day) and `to`
+  an inclusive upper bound (date-only ends at the last instant of that day).
+  Both are combined with the `days` window by taking the later lower bound, so a
+  query never widens past the configured history. `DJANKI_RC_MAX_AGE_DAYS`
+  (default 90, the `$wgRCMaxAge` equivalent) clamps `days` and the day options in
+  the filter bar. An invalid timestamp or subpage title is a `400`.
+- `subpageof=Title` keeps only changes to pages whose active primary title is
+  `Title/...` in the same namespace. Matching uses the normalized title key with a
+  slash boundary, so `Doc` matches `Doc/Child` but not `Docu`, `Doc` itself or
+  `Talk:Doc/Child`. Page-target and revision-target operation-log rows follow the
+  same rule.
+- `hidecategorization` is the property-slot approximation of MediaWiki's flag:
+  revisions whose main slot is unchanged (property-only edits, including the
+  category membership change) are hidden while edits that also change body text
+  remain. The comparison uses main `Content` ids, so paging and counts stay exact;
+  other property-only edits such as alias changes are hidden too. Log rows are
+  unaffected. See [ADR 0067](../../arch/decisions/0067-recent-changes-filters-and-bookmarks.md).
+- `/recent-changes/feed/atom/` serves Atom 1.0 and `?format=atom` switches the RSS
+  route to the same generator; both reuse `RecentChangesFeed`'s item rendering and
+  anonymous visibility.
+- Signed-in readers can save the current filter string under a name and attach one
+  simple highlight rule (`title`, `namespace` or `tag` → CSS class). Saving is a
+  CSRF-protected POST to `/recent-changes/`; unknown query keys are dropped and the
+  CSS class must be a plain identifier. Applying a bookmark is an ordinary GET
+  link with its stored query plus `highlight=<id>`; the page loads that row only
+  for its owner and adds the class to matching table rows. Bookmarks are
+  owner-scoped rows in `apps.user.models.RecentChangesBookmark` (migration
+  `0017`), because `UserPreferences` has no JSON column and the model keeps the
+  per-rule validation and uniqueness explicit. See
+  [ADR 0067](../../arch/decisions/0067-recent-changes-filters-and-bookmarks.md).
 - `group=page` groups the same visible stream by page or log target and pages
   over groups, not rows: `limit` becomes groups per page, each group shows its
   newest five rows and a no-JavaScript `details` "show all" disclosure, and
@@ -211,8 +245,8 @@ given source page through active `LinkBinding` projections.
   need the deleted-content right, deleted/suppressed targets follow the shared
   log selectors, every block row needs `user.block_user`, and hidden block
   targets render `(hidden)`. A change-tag filter applies to revision
-  applications and therefore omits log rows. The RSS feed uses the same merge
-  with anonymous visibility.
+  applications and therefore omits log rows. The RSS and Atom feeds use the same
+  merge with anonymous visibility.
 - For callers with `core.rollback`, history and recent changes render a
   CSRF-protected rollback form on a page's current revision. It posts
   `base_revid`, the target username and a safe `next` target to
