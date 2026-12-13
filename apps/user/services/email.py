@@ -156,6 +156,47 @@ def send_new_device_email(
     )
 
 
+def send_protection_expiry_email(
+    *,
+    user: WikiUser,
+    page_title: str,
+    protection_action: str,
+    kind: str,
+    expires_at,
+    page_url: str,
+    log_url: str,
+) -> None:
+    """Tell ``user`` that a page protection has expired or is about to.
+
+    The caller owns eligibility (confirmed address, opt-in) and deduplication; this
+    helper only formats and sends the message. ``kind`` is ``"soon"`` or
+    ``"expired"``. Send failures are raised so the sweep can count and log them.
+    """
+    _require_email()
+    address = _clean_address(user.email)
+    when = expires_at.strftime("%Y-%m-%d %H:%M UTC")
+    if kind == "expired":
+        subject = f"Protection expired on {page_title}"
+        lead = f"The {protection_action} protection on {page_title} expired on {when}."
+    else:
+        subject = f"Protection expiring soon on {page_title}"
+        lead = f"The {protection_action} protection on {page_title} expires on {when}."
+    send_mail(
+        subject=f"[Djanki] {subject}",
+        message=(
+            f"Hello {user.get_username()},\n\n"
+            f"{lead}\n\n"
+            f"Review the page: {page_url}\n"
+            f"Protection log: {log_url}\n\n"
+            "You received this message because you set the protection or watch the "
+            "page. Change your email options in preferences to stop these notices."
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[address],
+        fail_silently=False,
+    )
+
+
 def send_user_email(*, sender, target, subject: str, body: str) -> None:
     """Send one wiki-mediated email from ``sender`` to ``target``.
 

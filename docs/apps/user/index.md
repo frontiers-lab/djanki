@@ -12,7 +12,7 @@
 - `is_deleted`, `last_used_ip`
 - `is_currently_blocked` property
 - `BotCredential` records, hashed passwords, expiry/revocation state and last use
-- `UserPreferences` (one-to-one) and `GroupGrant` records
+- `UserPreferences` (one-to-one), `GroupGrant` and `ProtectionExpiryNotice` records
 
 Block state is not stored on the user. It lives in the append-only `Block` model and
 is derived through `Block.active_for(user)`.
@@ -95,6 +95,30 @@ Configuration lives in `config/settings/base.py`: the console backend is the def
 (so a local wiki can exercise the flows), and production uses SMTP when
 `DJANKI_EMAIL_HOST` is set. Tests use the locmem backend through an autouse fixture.
 
+## Protection expiry notifications
+
+`user.ProtectionExpiryNotice` records one successful notice per
+`(protection, kind, expires_at, user)`. `kind` is `soon` or `expired`; `expires_at`
+snapshots the protection expiry at send time, so changing the date produces a new
+notice; `sent_at` records delivery. Both foreign keys cascade.
+
+`apps.user.services.protection_notifications.notify_protection_expiry()` scans
+non-null `PageProtection.expires_at` rows and classifies them as `expired`
+(`expires_at <= now`) or `soon` (`now < expires_at <= now + warning_days`). It skips
+soft-deleted or suppressed pages (including a suppressed current revision) and
+`open` levels. Recipients are the protector (`set_by`) plus
+the page's watchers; each must be active, not deleted, have a confirmed address and
+not have `UserPreferences.email_allow=False` (a missing row means allowed). When
+email is unavailable every candidate is counted as skipped. Delivery failures are
+logged and counted as failed without a dedupe row, so a later run retries.
+
+`manage.py notify_protection_expiry [--days N]` is the cron entry point and prints
+`sent=… skipped=… failed=…`. `DJANKI_PROTECTION_EXPIRY_WARNING_DAYS` (default 7)
+sets the warning window and also drives the protection-log `soon` filter. Messages
+link to the page and to `/special/protection-log/` through `DJANKI_SITE_URL`.
+`send_protection_expiry_email()` formats one message; the sweep owns eligibility and
+deduplication.
+
 ## Browser routes
 
 | Route | Behaviour |
@@ -110,6 +134,7 @@ Configuration lives in `config/settings/base.py`: the console backend is the def
 | `GET /special/group-rights/` | Group × permission matrix |
 | `GET/POST /special/block/` | Place a block (`user.block_user`) |
 | `GET/POST /special/unblock/` | Lift blocks (`user.unblock_user`) |
+| `GET/POST /special/bot-passwords/` | Owner-scoped bot-password management; creation needs `user.bot`, listing/revocation do not |
 
 ## API
 
@@ -255,7 +280,9 @@ uv run pytest apps/user/tests -q
 
 Tests cover group seeding/idempotency, block/unblock, expiry, self-block rejection,
 permissions, preference validation, grant/revoke/expiry/sync, autoconfirmed
-promotion, `no-create` registration and the email flows.
+promotion, `no-create` registration, the email flows, and protection-expiry notices
+(soon/expired windows, recipient gating, dedupe, cascades, disabled mail and failed
+delivery).
 
 
 ## Watchlist
@@ -332,9 +359,12 @@ A token for oneself needs no extra right; another account needs
 Tokens are shown once at creation and are never listed again.
 
 `BotCredential` keeps its hashed secret, expiry and revocation fields. Users holding
-`user.bot` can create and revoke their own bot passwords from preferences; another
-account still requires `user.change_user_rights`. Bot passwords intentionally survive
-account password changes.
+`user.bot` can create bot passwords from preferences or `Special:BotPasswords`;
+creation needs `user.bot`, while listing and revocation remain available after the
+right is removed. Another account still requires `user.change_user_rights`. The
+generated secret is shown once on the direct POST response with
+`Cache-Control: no-store`. Bot passwords intentionally survive account password
+changes.
 
 ## Auth events, throttling and notifications
 

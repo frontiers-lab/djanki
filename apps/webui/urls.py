@@ -53,6 +53,7 @@ from apps.webui.views.special_users import (
     user_rights_view,
 )
 from apps.webui.views.users import (
+    bot_passwords_view,
     confirm_email_view,
     contributions_view,
     email_user_view,
@@ -90,6 +91,11 @@ urlpatterns = [
     path("search/", search_view, name="wiki-search"),
     path("special/", special_index_view, name="wiki-special-index"),
     path("special/all-messages/", all_messages_view, name="wiki-special-all-messages"),
+    path(
+        "special/bot-passwords/",
+        bot_passwords_view,
+        name="wiki-special-bot-passwords",
+    ),
     path("special/user-rights/", user_rights_view, name="wiki-special-user-rights"),
     path("special/group-rights/", group_rights_view, name="wiki-special-group-rights"),
     path("special/block/", block_view, name="wiki-special-block"),
@@ -147,6 +153,10 @@ urlpatterns = [
     path(
         "wiki/Special:AllMessages",
         RedirectView.as_view(pattern_name="wiki-special-all-messages", permanent=False),
+    ),
+    path(
+        "wiki/Special:BotPasswords",
+        RedirectView.as_view(pattern_name="wiki-special-bot-passwords", permanent=False),
     ),
     path("wiki/<path:title>", page_view, name="wiki-page"),
 ]

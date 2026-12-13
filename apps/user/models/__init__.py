@@ -4,6 +4,12 @@ from .block import Block as Block
 from .bot_credential import BotCredential as BotCredential
 from .group_grant import GroupGrant as GroupGrant
 from .preferences import UserPreferences as UserPreferences
+from .protection_notice import (
+    ProtectionExpiryKind as ProtectionExpiryKind,
+)
+from .protection_notice import (
+    ProtectionExpiryNotice as ProtectionExpiryNotice,
+)
 from .session import UserSession as UserSession
 from .user import WikiUser as WikiUser
 from .watch import Watch as Watch
@@ -14,6 +20,8 @@ __all__ = [
     "Block",
     "BotCredential",
     "GroupGrant",
+    "ProtectionExpiryKind",
+    "ProtectionExpiryNotice",
     "UserPreferences",
     "UserSession",
     "Watch",

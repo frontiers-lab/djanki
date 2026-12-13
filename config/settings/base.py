@@ -193,6 +193,8 @@ DJANKI_LOGIN_NOTIFY_NEW_DEVICE = _env_bool("DJANKI_LOGIN_NOTIFY_NEW_DEVICE", Tru
 """Send an e-mail when an account signs in from a new device."""
 DJANKI_REVOKE_SESSIONS_ON_BLOCK = _env_bool("DJANKI_REVOKE_SESSIONS_ON_BLOCK", False)
 """Revoke every session when an account is blocked."""
+DJANKI_PROTECTION_EXPIRY_WARNING_DAYS = _env_int("DJANKI_PROTECTION_EXPIRY_WARNING_DAYS", 7)
+"""Days before a page-protection expiry to warn protectors and watchers."""
 
 # Keep Django's default ``sessionid`` cookie name so a deploy does not invalidate
 # existing browser cookies; the legacy-adoption path relies on them surviving.

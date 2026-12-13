@@ -46,6 +46,7 @@ broader navigation and non-numeric image sizing remain.
 | `/special/user-rights/` | `special_users.user_rights_view` | Load an account and change groups |
 | `/special/group-rights/` | `special_users.group_rights_view` | Group × permission matrix |
 | `/special/block/` / `/special/unblock/` | `special_users.block_view` / `unblock_view` | Place or lift a block |
+| `/special/bot-passwords/` | `users.bot_passwords_view` | Owner-scoped bot-password list/create/revoke; the generated secret is shown once with `no-store`; `/wiki/Special:BotPasswords` redirects here |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
 | `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, license/description metadata, rendered body, categories and download link; a file with no page keeps the facts view |
 | `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks |
@@ -85,9 +86,14 @@ suppressed pages follow the same read-permission rules as the REST API.
   activated by `apps.user.middleware.UserTimezoneMiddleware` from the session.
 - `/preferences/?section=sessions` renders active devices and recent auth events from
   `apps.user.services.sessions`, with POST actions `revoke` and `revoke_others`.
-  `/preferences/?section=tokens` creates, rotates and revokes API tokens and bot
-  passwords; creation responses show the secret exactly once. Both sections receive
-  dictionaries without `session_key`, token `key` or `password_hash`.
+  `/preferences/?section=tokens` creates, rotates and revokes API tokens. The bot
+  card is a shared partial (`webui/_bot_credentials.html`) rendered by preferences
+  and by `/special/bot-passwords/`: creation requires `user.bot`, while listing and
+  revocation stay available after that right is removed. The generated secret is
+  rendered only on the direct POST response with `Cache-Control: no-store`; it is
+  never redirected, stored in the session, written to a message or placed in a log.
+  Both sections receive dictionaries without `session_key`, token `key` or
+  `password_hash`.
 - Sign-in offers the default browser-session tier and the remembered 30-day/90-day
   tier. `SessionSecurityMiddleware` enforces both, adopts pre-deploy sessions, and the
   login form rotates the session key as part of Django's normal `login()` flow.
