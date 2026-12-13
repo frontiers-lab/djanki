@@ -20,6 +20,7 @@ dependencies = [
     "drf-spectacular",
     "markdown-it-py>=4.3.0",
     "psycopg[binary]",
+    "zhconv>=1.4.3",
 ]
 
 [project.optional-dependencies]

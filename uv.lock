@@ -353,6 +353,7 @@ dependencies = [
     { name = "drf-spectacular" },
     { name = "markdown-it-py" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "zhconv" },
 ]
 
 [package.optional-dependencies]
@@ -393,6 +394,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'" },
     { name = "pytest-django", marker = "extra == 'dev'" },
     { name = "ruff", marker = "extra == 'dev'" },
+    { name = "zhconv", specifier = ">=1.4.3" },
 ]
 provides-extras = ["lua", "dev"]
 
@@ -1191,3 +1193,9 @@ sdist = { url = "https://mirrors.aliyun.com/pypi/packages/ae/66/8dd793701fa14a32
 wheels = [
     { url = "https://mirrors.aliyun.com/pypi/packages/7a/97/b18afd39e22dcddb79656a7d3b69b7a6bfa2c3bc65159744f0c12a1bcb50/virtualenv-21.15.9-py3-none-any.whl", hash = "sha256:c0fbae7de061402e31897d96cfbe7dc35ce93cd464fe05f9bdbecf61313447bf" },
 ]
+
+[[package]]
+name = "zhconv"
+version = "1.4.3"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/25/47/c8ae2d5d4025e253211ff3d8c163f457db1da94976cb582337a5ab76cb87/zhconv-1.4.3.tar.gz", hash = "sha256:ad42d9057ca0605f8e41d62b67ca797f879f58193ee6840562c51459b2698c45" }
