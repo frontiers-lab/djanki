@@ -14,6 +14,7 @@ Module namespace can publish them.
 from __future__ import annotations
 
 import logging
+import math
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -26,6 +27,17 @@ logger = logging.getLogger(__name__)
 
 MAX_LUA_MEMORY_BYTES = 64 * 1024 * 1024
 MAX_LUA_INSTRUCTIONS = 5_000_000
+_LUA_HOOK_INTERVAL = 1000
+"""Instructions between debug-hook callbacks; must match the Lua ``sethook`` count."""
+
+MAX_FORMAT_NUM_EXPONENT = 1000
+"""Largest decimal exponent ``formatNum`` will render before passing the value through."""
+
+MAX_FORMAT_NUM_BITS = 4096
+"""Largest integer bit length ``formatNum`` will convert to text."""
+
+MAX_FORMAT_NUM_LENGTH = 4096
+"""Largest formatted string ``formatNum`` will produce."""
 
 RTL_LANGUAGE_CODES = frozenset(
     {"ar", "arc", "ckb", "dv", "fa", "he", "khw", "ks", "ku", "ps", "sd", "ug", "ur", "yi"}
@@ -43,6 +55,16 @@ LUPA_AVAILABLE = LuaRuntime is not None
 
 class LuaModuleError(Exception):
     """Raised when a module cannot be loaded, called or executed."""
+
+
+class LuaBudgetAbort(Exception):
+    """Raised by the Python debug hook to stop a runaway module.
+
+    The hook runs as a Python callback, so module code cannot cancel it by
+    reassigning Lua globals such as ``error`` or the former deadline helper. The
+    ``pcall``/``xpcall`` guard installed by the runtime re-raises this abort after a
+    caught error so a module cannot swallow it and keep looping.
+    """
 
 
 def _table_value(table: Any, key: str) -> Any:
@@ -161,6 +183,8 @@ class LuaModuleRuntime:
         self._site_name = site_name
         self._stats = stats
         self._deadline = deadline
+        self._instructions = 0
+        self._aborted = False
         self._index_default = self._runtime.eval(
             "function(t) return setmetatable(t, {__index = function() return '' end}) end"
         )
@@ -192,43 +216,71 @@ class LuaModuleRuntime:
         globals_.unpack = globals_.table.unpack
 
     def _install_hooks(self) -> None:
-        """Install instruction and wall-clock hooks so runaway modules stop.
+        """Install an uncancellable instruction and wall-clock guard.
 
-        The wall-clock check calls back into Python every thousand instructions. The
-        ``pcall`` wrapper re-raises a deadline error after a caught hook failure, so a
-        module cannot swallow the abort in a loop.
+        The debug hook is a Lua closure, but it calls a Python callback as a captured
+        upvalue. The callback owns the instruction counter and deadline and raises
+        :class:`LuaBudgetAbort`, so module code cannot suppress the abort by
+        reassigning Lua globals (``error``, the old deadline helper, ``pcall`` and so
+        on). ``error``, ``select``, ``table.unpack``, ``pcall`` and ``xpcall`` are all
+        captured as locals before any module runs; the wrappers re-raise the abort
+        when Python reports it, so a caught hook error cannot keep the module alive.
         """
         globals_ = self._runtime.globals()
-        globals_["__djanki_instruction_limit"] = MAX_LUA_INSTRUCTIONS
-        globals_["__djanki_deadline_expired"] = self._deadline_expired
+        globals_["__djanki_lua_hook"] = self._lua_hook
+        globals_["__djanki_lua_aborted"] = self._lua_aborted
         try:
             self._runtime.execute(
-                "local steps = 0\n"
-                "local limit = __djanki_instruction_limit\n"
-                "debug.sethook(function()\n"
-                "  if __djanki_deadline_expired() then\n"
-                "    error('module CPU limit exceeded')\n"
-                "  end\n"
-                "  steps = steps + 1000\n"
-                "  if steps > limit then\n"
-                "    error('module instruction limit exceeded')\n"
-                "  end\n"
-                'end, "", 1000)\n'
-                "local raw_pcall = pcall\n"
+                "local lua_hook = __djanki_lua_hook\n"
+                "local lua_aborted = __djanki_lua_aborted\n"
+                "local error_fn = error\n"
+                "local select_fn = select\n"
                 "local unpack_fn = table.unpack or unpack\n"
-                "local function pack(...) return {n = select('#', ...), ...} end\n"
+                "debug.sethook(function()\n"
+                "  lua_hook()\n"
+                f'end, "", {_LUA_HOOK_INTERVAL})\n'
+                "local raw_pcall = pcall\n"
+                "local raw_xpcall = xpcall\n"
+                "local function pack(...) return {n = select_fn('#', ...), ...} end\n"
                 "pcall = function(f, ...)\n"
                 "  local result = pack(raw_pcall(f, ...))\n"
-                "  if __djanki_deadline_expired() then error('module CPU limit exceeded') end\n"
+                "  if lua_aborted() then error_fn('module budget exceeded') end\n"
                 "  return unpack_fn(result, 1, result.n)\n"
+                "end\n"
+                "xpcall = function(f, handler, ...)\n"
+                "  local ok, err = raw_xpcall(f, handler, ...)\n"
+                "  if lua_aborted() then error_fn('module budget exceeded') end\n"
+                "  return ok, err\n"
                 "end\n"
             )
         except (LuaError, AttributeError):  # pragma: no cover - build dependent
             logger.debug("Lua runtime does not support instruction hooks")
+        finally:
+            for name in ("__djanki_lua_hook", "__djanki_lua_aborted"):
+                try:
+                    del globals_[name]
+                except (KeyError, AttributeError):  # pragma: no cover - build dependent
+                    pass
 
-    def _deadline_expired(self) -> bool:
-        """Return whether the render's wall-clock deadline has passed."""
-        return self._deadline is not None and time.monotonic() >= self._deadline
+    def _lua_hook(self) -> None:
+        """Count instructions and abort past the wall-clock deadline or instruction cap.
+
+        This runs inside lupa as a Python callback, so the counters live outside the
+        Lua state and cannot be edited by module code.
+        """
+        if self._aborted:
+            raise LuaBudgetAbort("module budget exceeded")
+        self._instructions += _LUA_HOOK_INTERVAL
+        if self._deadline is not None and time.monotonic() >= self._deadline:
+            self._aborted = True
+            raise LuaBudgetAbort("module CPU limit exceeded")
+        if self._instructions > MAX_LUA_INSTRUCTIONS:
+            self._aborted = True
+            raise LuaBudgetAbort("module instruction limit exceeded")
+
+    def _lua_aborted(self) -> bool:
+        """Return whether the Python debug hook has aborted the current module run."""
+        return self._aborted
 
     def _install_mw(self) -> None:
         """Expose the documented ``mw`` subset as real Lua tables."""
@@ -472,25 +524,54 @@ def _lcfirst(value: str) -> str:
     return value[:1].lower() + value[1:]
 
 
+def _bounded_integer_text(value: int) -> str:
+    """Return a bounded scientific representation for an oversized Python integer."""
+    magnitude = abs(value)
+    exponent = int(magnitude.bit_length() * 0.3010299956639812)
+    shift = max(0, magnitude.bit_length() - 4)
+    leading = magnitude >> shift
+    return f"{'-' if value < 0 else ''}{leading}e{exponent}"
+
+
 def _language_format_num(code: Any, value: Any, nocommafy: Any = False) -> str:
-    """Group the integer part of ``value`` with thousands separators.
+    """Group the integer part of a genuine Lua number with thousands separators.
 
     ``nocommafy`` suppresses grouping, matching Scribunto's ``formatNum``. The
     language code is accepted for API compatibility; all supported languages use
     Western digits and comma grouping.
+
+    Only finite Lua numbers are converted. Strings, tables and other values are
+    returned unchanged, because ``formatNum("1e500000")`` previously drove
+    unbounded ``Decimal`` → ``int`` → ``str`` work (and multi-gigabyte output)
+    inside a Python callback the debug hook cannot interrupt. Oversized numbers
+    fall back to their plain string form instead of being expanded in full.
     """
     del code
     if isinstance(value, bool):
         value = int(value)
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return str(value)
+    elif isinstance(value, int):
+        if value.bit_length() > MAX_FORMAT_NUM_BITS:
+            return _bounded_integer_text(value)
+    else:
+        return str(value)
     try:
-        number = Decimal(str(value).strip())
+        number = Decimal(str(value)) if isinstance(value, float) else Decimal(value)
     except (InvalidOperation, ValueError):
         return str(value)
+    if number != 0 and number.adjusted() > MAX_FORMAT_NUM_EXPONENT:
+        return str(value)
     if nocommafy in (True, 1, "1", "true", "yes"):
-        return format(number, "f")
-    if number == number.to_integral_value():
-        return f"{int(number):,}"
-    return format(number, ",f")
+        text = format(number, "f")
+    elif number == number.to_integral_value():
+        text = f"{int(number):,}"
+    else:
+        text = format(number, ",f")
+    if len(text) > MAX_FORMAT_NUM_LENGTH:
+        return str(value)
+    return text
 
 
 def _language_plural(code: Any, number: Any, *forms: Any) -> str:

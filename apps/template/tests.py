@@ -1,5 +1,6 @@
 """Tests for template expansion."""
 
+import time
 from datetime import timedelta
 
 import pytest
@@ -749,3 +750,115 @@ def test_budget_abort_is_persisted_as_a_tracking_category(user, settings):
         is_tracking=True,
         released_at__isnull=True,
     ).exists()
+
+
+def test_lua_hook_cannot_be_cancelled_by_overriding_globals(user, monkeypatch, settings):
+    """Reassigning ``error`` and the old deadline helper cannot defeat the Lua guard."""
+    import apps.template.services.lua as lua_module
+
+    monkeypatch.setattr(lua_module, "MAX_LUA_INSTRUCTIONS", 10**9)
+    settings.DJANKI_TEMPLATE_CPU_SECONDS = 0.05
+    create_page(
+        title="Hook Escape",
+        namespace=828,
+        main_content=(
+            "error = function() end\n"
+            "__djanki_deadline_expired = function() return false end\n"
+            "local i = 0\n"
+            "while true do i = i + 1 end\n"
+        ),
+        author=user,
+    )
+
+    started = time.monotonic()
+    result = expand_templates_with_tracking("{{#invoke:Hook Escape|run}}", user=user)
+    elapsed = time.monotonic() - started
+
+    assert result.text == ""
+    assert "Pages with script errors" in result.tracking_categories
+    assert elapsed < 2.0
+
+
+def test_lua_hook_survives_pcall_and_error_override(user, monkeypatch, settings):
+    """A module cannot swallow the Python abort with its own ``pcall`` loop."""
+    import apps.template.services.lua as lua_module
+
+    monkeypatch.setattr(lua_module, "MAX_LUA_INSTRUCTIONS", 10**9)
+    settings.DJANKI_TEMPLATE_CPU_SECONDS = 0.05
+    create_page(
+        title="Pcall Escape",
+        namespace=828,
+        main_content=(
+            "error = function() end\n"
+            "local p = {}\n"
+            "function p.run(frame)\n"
+            "  while true do\n"
+            "    pcall(function() while true do end end)\n"
+            "  end\n"
+            "end\n"
+            "return p\n"
+        ),
+        author=user,
+    )
+
+    started = time.monotonic()
+    result = expand_templates_with_tracking("{{#invoke:Pcall Escape|run}}", user=user)
+    elapsed = time.monotonic() - started
+
+    assert result.text == ""
+    assert "Pages with script errors" in result.tracking_categories
+    assert elapsed < 2.0
+
+
+def test_format_num_bounds_huge_exponents_and_strings(user):
+    """Huge or non-finite formatNum inputs return promptly instead of expanding."""
+    create_page(
+        title="FormatNum Bounds",
+        namespace=828,
+        main_content=(
+            "local p = {}\n"
+            "function p.run(frame)\n"
+            '  return mw.language.formatNum("1e500000")\n'
+            '    .. "|" .. mw.language.formatNum("1e-500000")\n'
+            "    .. '|' .. mw.language.formatNum(1e500000)\n"
+            "end\n"
+            "return p\n"
+        ),
+        author=user,
+    )
+
+    started = time.monotonic()
+    result = expand_templates("{{#invoke:FormatNum Bounds|run}}", user=user)
+    elapsed = time.monotonic() - started
+
+    assert result == "1e500000|1e-500000|inf"
+    assert elapsed < 1.0
+
+
+def test_language_format_num_keeps_normal_formatting():
+    """Genuine numbers still group, while oversized strings pass through untouched."""
+    from apps.template.services.lua import _language_format_num
+
+    huge = "9" * 100_000
+
+    started = time.monotonic()
+    assert _language_format_num("en", huge) == huge
+    assert _language_format_num("en", "1e500000") == "1e500000"
+    assert _language_format_num("en", float("inf")) == "inf"
+    assert _language_format_num("en", 1234567) == "1,234,567"
+    assert _language_format_num("en", 1234567, True) == "1234567"
+    assert _language_format_num("en", 1234.5) == "1,234.5"
+    assert time.monotonic() - started < 1.0
+
+
+def test_expansion_limit_preserves_partial_text(user):
+    """Exhausting the expansion count keeps the prefix and raw tail, without errors."""
+    create_page(title="Simple T", namespace=10, main_content="T", author=user)
+
+    within = expand_templates_with_tracking("{{Simple T}}" * 200, user=user)
+    over = expand_templates_with_tracking("{{Simple T}}" * 201, user=user)
+
+    assert within.text == "T" * 200
+    assert over.text == ("T" * 200) + "{{Simple T}}"
+    assert within.tracking_categories == ()
+    assert over.tracking_categories == ()

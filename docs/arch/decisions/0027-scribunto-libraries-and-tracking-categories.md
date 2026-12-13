@@ -28,20 +28,28 @@ contract and matching Rust output; that is a separate project, not a library sub
    `time.monotonic()` deadline alongside the instruction, expansion-count and size
    caps. It is checked in every expansion loop, template transclusion, parser
    function and module invocation. The Lua runtime receives the same deadline and
-   a debug hook calls back into Python every 1000 instructions; the hook checks the
-   deadline before the instruction count and re-raises after a caught `pcall` so a
-   module cannot swallow the abort. A CPU or instruction abort fails the whole
-   expansion closed to empty text and logs one warning. The budget is configured by
-   `DJANKI_TEMPLATE_CPU_SECONDS` (default 2 seconds; `<= 0` disables the wall-clock
-   cap while the instruction cap remains).
+   a debug hook calls back every 1000 instructions. The hook is a Lua closure but it
+   calls a Python callback held as a captured upvalue; the callback owns the
+   instruction counter and deadline and raises a dedicated exception, so module code
+   cannot disable the guard by reassigning `error` or a Lua-visible deadline flag.
+   `error`, `select`, `table.unpack`, `pcall` and `xpcall` are captured as locals
+   before any module runs, and the `pcall`/`xpcall` wrappers re-raise when Python
+   reports the abort, so a caught hook error cannot keep the module looping. A CPU
+   or instruction abort fails the whole expansion closed to empty text and logs one
+   warning. The budget is configured by `DJANKI_TEMPLATE_CPU_SECONDS` (default 2
+   seconds; `<= 0` disables the wall-clock cap while the instruction cap remains).
 2. **`mw.language` subset.** `getContentLanguage()`, `new(code)`/`getLanguage(code)`,
    `isRTL(code)`, `getDir(code)`, `formatNum(value, nocommafy)`, `plural(n, ...)`
    and `ucfirst`/`lcfirst` are exposed on both the module table and language
    objects (`:isRTL()`, `:formatNum()`, and so on). The content language comes from
    `settings.LANGUAGE_CODE`. The table and objects are built by a pure-Lua prelude;
    Python helpers implement RTL detection, comma grouping, casing and plural rules.
-   English uses `n == 1` → first form, else second; `zh` and other one-form
-   languages always use the first form.
+   `formatNum` only converts finite Lua numbers: strings and other values pass
+   through unchanged, and values past a decimal-exponent, integer-size or output
+   length bound fall back to their plain string form, so a huge numeric string
+   cannot drive unbounded `Decimal` → `int` → `str` work inside the non-interruptible
+   Python callback. English uses `n == 1` → first form, else second; `zh` and other
+   one-form languages always use the first form.
 3. **`mw.site.stats`.** The runtime receives a request/page-scoped stats mapping
    with `pages`, `articles` (main namespace, live, unsuppressed, non-redirect),
    `edits`, `files` and `users`. The budget computes it once per page expansion
@@ -52,10 +60,13 @@ contract and matching Rust output; that is a separate project, not a library sub
    aggregate-only so a render never materializes page rows.
 4. **`expand_templates_with_tracking()`.** It returns a `TemplateExpansion`
    (`text`, `tracking_categories`); `expand_templates()` is the text-only wrapper
-   used by existing renderers. Cycles, the nesting limit, Lua errors, a missing
-   `lupa` runtime and budget aborts mark the canonical categories
-   `Pages with template loops` and `Pages with script errors` in a set, so
-   repeated failures cannot duplicate them.
+   used by existing renderers. Cycles and the nesting limit mark
+   `Pages with template loops`; Lua errors, a missing `lupa` runtime and CPU or
+   instruction aborts mark `Pages with script errors`. Categories live in a set, so
+   repeated failures cannot duplicate them. Exhausting the expansion-count or size
+   cap is a legitimate large page, not an error: those paths return the accumulated
+   text plus the raw remaining wikitext, matching the size-cap fallback, and do not
+   blank the page or add a tracking category.
 5. **Server-managed properties.** A revision-time properties enricher registered
    by the template app recomputes `properties.tracking_categories` from the new
    main text and runs before the revision is created. Client input is stripped of

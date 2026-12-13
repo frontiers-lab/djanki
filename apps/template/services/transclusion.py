@@ -64,7 +64,8 @@ class _ExpansionBudget:
     The instruction/size caps bound output; ``deadline`` bounds wall-clock time so a
     Lua module such as ``while true do end`` cannot hold a request open. An abort
     (CPU or instruction limit) marks the page with ``Pages with script errors`` and
-    makes the whole expansion fail closed to empty text.
+    makes the whole expansion fail closed to empty text. Reaching the expansion or
+    size cap is not an abort: those paths preserve the partial output.
     """
 
     max_expansions: int = MAX_TEMPLATE_EXPANSIONS
@@ -88,12 +89,17 @@ class _ExpansionBudget:
         return self.aborted or time.monotonic() >= self.deadline
 
     def consume_expansion(self) -> bool:
-        """Consume one expansion slot, returning ``False`` once exhausted or expired."""
+        """Consume one expansion slot, returning ``False`` once exhausted or expired.
+
+        Wall-clock expiry is a runaway render and aborts the expansion. Exhausting
+        the expansion count is a legitimate large page, so it returns ``False``
+        without aborting; callers keep the text accumulated so far and pass the
+        remaining raw wikitext through instead of blanking the page.
+        """
         if self.expired():
             self.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
             return False
         if self.expansions >= self.max_expansions:
-            self.abort("template expansion limit exceeded", TRACKING_SCRIPT_ERRORS)
             return False
         self.expansions += 1
         return True
@@ -160,8 +166,10 @@ def expand_templates_with_tracking(
 
     Template cycles and depth exhaustion mark ``Pages with template loops``; Lua
     errors, a missing ``lupa`` runtime and CPU/instruction budget aborts mark
-    ``Pages with script errors``. A budget abort returns empty text so a runaway
-    module cannot emit partial output.
+    ``Pages with script errors``. A runaway-module abort returns empty text so it
+    cannot emit partial output, while the expansion-count and size caps keep the
+    text accumulated so far (plus the raw remaining wikitext) and are not treated
+    as errors.
     """
     if max_depth < 1:
         return TemplateExpansion(wikitext)
@@ -296,7 +304,14 @@ def _expand(
             output.append(wikitext[index:])
             return "".join(output)[: budget.max_chars]
         if not budget.consume_expansion():
-            return ""
+            if budget.aborted:
+                return ""
+            # Expansion-count exhaustion mirrors the size cap: keep the expanded
+            # prefix and pass the remaining raw wikitext through unchanged.
+            tail = wikitext[index:]
+            remaining = max(0, budget.max_chars - output_len)
+            output.append(tail[:remaining])
+            return "".join(output)
         body = wikitext[index + 2 : invocation_end - 2]
         expanded_piece = _expand_invocation(
             body,
