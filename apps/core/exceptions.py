@@ -72,6 +72,14 @@ class InvalidTitle(DomainError):
     default_message = "Invalid title"
 
 
+class TitleBlacklisted(InvalidTitle):
+    """A page title matches the operator-configured title blacklist."""
+
+    code = "title_blacklisted"
+    http_status = 400
+    default_message = "That title is blocked by the title blacklist"
+
+
 class InvalidRevisionSlug(DomainError):
     """A revision lookup value is not a number or a valid slug."""
 
@@ -86,6 +94,14 @@ class ContentValidationError(DomainError):
     code = "invalid_content"
     http_status = 400
     default_message = "Invalid content"
+
+
+class SpamDetected(ContentValidationError):
+    """New main-slot content contains an external URL on the spam blacklist."""
+
+    code = "spam_detected"
+    http_status = 400
+    default_message = "External links matching the spam blacklist are not allowed"
 
 
 class RevisionStateError(DomainError):

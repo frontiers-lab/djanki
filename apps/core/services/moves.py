@@ -24,6 +24,7 @@ from apps.core.models.title_binding import TitleBinding
 from apps.core.namespaces import CATEGORY, FILE
 from apps.core.permissions import can_reuse_current_content, require
 from apps.core.projections import notify_category_titles_changed
+from apps.core.services.blacklists import check_title_allowed
 from apps.core.services.content import (
     copy_properties,
     get_or_create_content,
@@ -245,6 +246,7 @@ def move_page(
         new_norm = normalize_title(new_title, page.namespace)
         if new_norm.namespace != page.namespace:
             raise InvalidTitle("Namespace moves are not supported yet")
+        check_title_allowed(new_norm)
 
         state = get_revision_state(current_revision)
         properties = state["properties"].as_json()

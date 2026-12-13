@@ -43,6 +43,14 @@ class InvalidRegistration(DomainError):
     default_message = "Registration is not available"
 
 
+class UsernameBlacklisted(InvalidRegistration):
+    """The requested account name matches the username blacklist."""
+
+    code = "username_blacklisted"
+    http_status = 400
+    default_message = "That username is not allowed on this wiki"
+
+
 class InvalidPreferences(DomainError):
     """A preference value is outside the accepted set or range."""
 
