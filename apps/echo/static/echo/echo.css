@@ -1,0 +1,72 @@
+/* Echo notification centre: badge in the header and the private list. */
+
+@layer components {
+  .notification-bell {
+    position: relative;
+  }
+
+  .notification-bell__badge {
+    position: absolute;
+    inset-block-start: 0.15rem;
+    inset-inline-end: 0.1rem;
+    min-inline-size: 1.1rem;
+    padding-inline: 0.25rem;
+    border-radius: 999px;
+    background: var(--brand, #3f6b4f);
+    color: var(--surface, #fff);
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1.1rem;
+    text-align: center;
+  }
+
+  .notification-list {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .notification-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.15rem;
+    border: 1px solid var(--line, #d7dbcf);
+    border-radius: 0.9rem;
+    background: var(--surface, #fff);
+  }
+
+  .notification-item.is-unread {
+    border-inline-start: 0.3rem solid var(--brand, #3f6b4f);
+  }
+
+  .notification-item__body {
+    min-inline-size: 0;
+  }
+
+  .notification-item__title {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+
+  .notification-item__text {
+    margin: 0 0 0.4rem;
+    color: var(--ink-soft, #4a4f47);
+  }
+
+  .notification-item__meta {
+    margin: 0;
+    font-size: 0.8rem;
+  }
+
+  .notification-item__action {
+    flex: none;
+  }
+
+  @media (max-width: 40rem) {
+    .notification-item {
+      flex-direction: column;
+    }
+  }
+}

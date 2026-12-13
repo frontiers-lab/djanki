@@ -20,6 +20,7 @@
     <meta name="twitter:card" content="summary">
     {% block open_graph_extra %}{% endblock %}
     <link rel="stylesheet" href="{% static 'webui/djanki.css' %}">
+    <link rel="stylesheet" href="{% static 'echo/echo.css' %}">
     <script type="text/javascript">
       /* Set the theme before first paint so a dark preference never flashes. */
       (function () {
@@ -90,6 +91,17 @@
           </button>
 
           {% if user.is_authenticated %}
+            <a
+              class="icon-button notification-bell"
+              href="{% url 'wiki-notifications' %}"
+              aria-label="{% translate 'Notifications' %}{% if unread_notification_count %} ({{ unread_notification_count }}){% endif %}"
+              title="{% translate 'Notifications' %}"
+            >
+              {% icon "bell" %}
+              {% if unread_notification_count %}
+                <span class="notification-bell__badge">{{ unread_notification_count }}</span>
+              {% endif %}
+            </a>
             <details class="user-menu">
               <summary class="user-menu__summary" aria-label="{% ui 'Account menu for %(name)s' name=user.get_username %}">
                 <span class="avatar" aria-hidden="true">{{ user.get_username|slice:":1"|upper }}</span>
@@ -103,6 +115,9 @@
                 </a>
                 <a class="user-menu__item" href="{% url 'wiki-watchlist' %}">
                   {% icon "eye" %}{% ui "Watchlist" %}
+                </a>
+                <a class="user-menu__item" href="{% url 'wiki-notifications' %}">
+                  {% icon "bell" %}{% translate "Notifications" %}{% if unread_notification_count %} <span class="chip chip--brand">{{ unread_notification_count }}</span>{% endif %}
                 </a>
                 <a class="user-menu__item" href="{% url 'wiki-preferences' %}">
                   {% icon "settings" %}{% ui "Preferences" %}

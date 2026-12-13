@@ -2,6 +2,7 @@
 
 from .categories import CategoryBindingsView, CategoryListView, CategoryMembersView
 from .credentials import BotCredentialCreateView, BotCredentialRevokeView
+from .echo import RevisionThanksView
 from .files import (
     FileDownloadView,
     FileInlineMediaView,
@@ -110,6 +111,7 @@ __all__ = [
     "RevisionPatrolView",
     "RevisionSlotsView",
     "RevisionSuppressView",
+    "RevisionThanksView",
     "TagDetailView",
     "TagListCreateView",
     "TagRevisionsView",

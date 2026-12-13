@@ -8,6 +8,7 @@ from typing import Any, cast
 from django import forms
 from django.conf import settings
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _django
 from django.utils.translation import gettext_lazy as ui_text
 from apps.interface.services.messages import ui_lazy as _
 from apps.core.exceptions import ContentValidationError
@@ -721,6 +722,16 @@ class PreferencesWatchlistForm(forms.Form):
     watch_on_create = forms.BooleanField(label=_("Watch pages I create"), required=False)
     watchlist_email = forms.BooleanField(
         label=_("Email me when a watched page changes"),
+        required=False,
+    )
+
+
+class PreferencesNotificationsForm(forms.Form):
+    """In-app notification delivery switch."""
+
+    in_app = forms.BooleanField(
+        label=_django("Show in-app notifications"),
+        help_text=_django("Watchlist, patrol, rollback, block and thanks messages in this wiki."),
         required=False,
     )
 

@@ -77,6 +77,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | GET | `/api/v1/users/{id}/contributions/` | Paginated contributions (`namespace`, `before`, `limit`) |
 | GET | `/api/v1/groups/` | Group metadata and permissions |
 | POST | `/api/v1/revisions/{lookup}/patrol` | Mark a revision patrolled/unpatrolled |
+| POST | `/api/v1/revisions/{lookup}/thanks` | Thank the revision author (`201`); self-thanks and duplicates return `400`/`409`, hidden revisions `404` |
 | POST | `/api/v1/revisions/{lookup}/suppress` | Set or clear revision suppression (`suppressed`, optional `reason`); returns the revision summary |
 | POST | `/api/v1/blocks/` | Block a user, IP or CIDR range (exactly one `target_*` field) |
 | POST | `/api/v1/blocks/lift` | Lift blocks for any target kind |

@@ -1,5 +1,6 @@
 """API serializers."""
 
+from .echo import ThanksSerializer
 from .pages import (
     CreatePageSerializer,
     DeletePageSerializer,
@@ -70,6 +71,7 @@ __all__ = [
     "SetTagActiveSerializer",
     "TagRevisionApplicationSerializer",
     "TemplateDataWriteSerializer",
+    "ThanksSerializer",
     "TitleBindingSerializer",
     "TitleResolutionSerializer",
     "UnblockUserSerializer",

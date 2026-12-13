@@ -96,6 +96,7 @@ INSTALLED_APPS = [
     "apps.special",
     "apps.template",
     "apps.user",
+    "apps.echo",
     "apps.webui",
     # Load plugins after every other app's ``ready()`` has registered its hook
     # specs, so a plugin can implement a contract declared during startup.
@@ -137,6 +138,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "apps.webui.context_processors.fragment_base",
                 "apps.webui.context_processors.page_meta",
+                "apps.echo.context_processors.notification_count",
                 "apps.interface.context_processors.interface_assets",
             ],
         },

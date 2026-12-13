@@ -4,6 +4,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from apps.abuse.views import abuse_filter_log_view, abuse_filter_view
+from apps.echo.views import notifications_view, thank_revision_view
 from apps.webui.feeds import RecentChangesAtomFeed, RecentChangesFeed, WatchlistFeed
 from apps.webui.views.accounts import login_view, logout_view, register_view
 from apps.webui.views.checkuser import special_checkuser_view
@@ -98,6 +99,8 @@ urlpatterns = [
     path("logout/", logout_view, name="wiki-logout"),
     path("register/", register_view, name="wiki-register"),
     path("preferences/", preferences_view, name="wiki-preferences"),
+    path("notifications/", notifications_view, name="wiki-notifications"),
+    path("thanks/<int:revision_id>", thank_revision_view, name="wiki-thank-revision"),
     path("password-reset/", password_reset_request_view, name="wiki-password-reset"),
     path(
         "password-reset/<str:uidb64>/<str:token>/",

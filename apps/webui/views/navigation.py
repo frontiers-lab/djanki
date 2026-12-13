@@ -70,6 +70,7 @@ from apps.core.services.rollback import rollback_page
 from apps.core.services.tags import revision_tag_names
 from apps.core.titles import normalize_title
 from apps.core.services.titles import resolve_title
+from apps.echo.services.thanks import thanked_revision_ids
 from apps.file.services.files import image_render_maps
 from apps.user.models import WikiUser
 from apps.user.exceptions import InvalidPreferences, InvalidWatchExpiry, WatchNotFound
@@ -167,6 +168,8 @@ def history_view(request, title: str) -> HttpResponse:
     page_obj = Paginator(revisions, 50).get_page(request.GET.get("page"))
     rollback_allowed = can(request.user, "rollback", page) and can(request.user, "edit", page)
     suppress_allowed = can(request.user, "suppress", page)
+    viewer_id = getattr(request.user, "pk", None)
+    thanked = thanked_revision_ids(request.user, [row.pk for row in page_obj])
     rows = [
         {
             "revision": revision,
@@ -180,6 +183,17 @@ def history_view(request, title: str) -> HttpResponse:
             "rollback_user": revision.author.username if revision.author_id else "",
             "can_suppress": suppress_allowed,
             "suppress_value": "false" if revision.suppressed else "true",
+            "can_thank": bool(
+                request.user.is_authenticated
+                and revision.author_id is not None
+                and revision.author_id != viewer_id
+                and not revision.suppressed
+            ),
+            "thanked": revision.pk in thanked,
+            "thank_url": reverse(
+                "wiki-thank-revision",
+                kwargs={"revision_id": revision.pk},
+            ),
         }
         for revision in page_obj
     ]
@@ -234,6 +248,14 @@ def revision_view(request, lookup: str) -> HttpResponse:
     )
     content = convert_html(content, variant)
     page_title = page.primary_title or f"Page {page.pk}"
+    viewer_id = getattr(request.user, "pk", None)
+    can_thank = bool(
+        request.user.is_authenticated
+        and revision.author_id is not None
+        and revision.author_id != viewer_id
+        and not revision.suppressed
+    )
+    already_thanked = can_thank and bool(thanked_revision_ids(request.user, [revision.pk]))
     return render(
         request,
         "webui/revision.html",
@@ -246,6 +268,9 @@ def revision_view(request, lookup: str) -> HttpResponse:
             "history_url": wiki_history_url(_full_title(page.namespace, page_title)),
             "can_suppress": can(request.user, "suppress", page),
             "suppress_value": "false" if revision.suppressed else "true",
+            "can_thank": can_thank,
+            "already_thanked": already_thanked,
+            "thank_url": reverse("wiki-thank-revision", kwargs={"revision_id": revision.pk}),
         },
     )
 
@@ -307,6 +332,8 @@ def _revision_rows(
     *,
     can_rollback: bool = False,
     can_patrol: bool = False,
+    viewer=None,
+    thanked_ids: frozenset[int] = frozenset(),
 ) -> list[dict]:
     """Build recent-changes rows with page, diff, history and author links.
 
@@ -314,8 +341,11 @@ def _revision_rows(
     action only when that revision is the page's current revision and was made by
     an account. ``can_patrol`` is the global patrol right and hides the action on
     revisions that are already patrolled. Page-level protection is enforced by the
-    rollback view itself.
+    rollback view itself. ``viewer`` and ``thanked_ids`` decide whether the row
+    offers the thanks action.
     """
+    viewer_id = getattr(viewer, "pk", None)
+    viewer_authenticated = bool(getattr(viewer, "is_authenticated", False))
     rows: list[dict] = []
     for revision in revisions:
         page = revision.page
@@ -349,6 +379,17 @@ def _revision_rows(
                 ),
                 "can_patrol": can_patrol and not revision.patrolled,
                 "rollback_user": author.username if author is not None else "",
+                "can_thank": bool(
+                    viewer_authenticated
+                    and revision.author_id is not None
+                    and revision.author_id != viewer_id
+                    and not revision.suppressed
+                ),
+                "thanked": revision.pk in thanked_ids,
+                "thank_url": reverse(
+                    "wiki-thank-revision",
+                    kwargs={"revision_id": revision.pk},
+                ),
             }
         )
     return rows
@@ -375,10 +416,18 @@ def _log_target_url(row: RecentChangeRow) -> str | None:
     return None
 
 
-def _revision_row_dict(row: RecentChangeRow, *, can_rollback: bool) -> dict:
+def _revision_row_dict(
+    row: RecentChangeRow,
+    *,
+    can_rollback: bool,
+    viewer=None,
+    thanked_ids: frozenset[int] = frozenset(),
+) -> dict:
     """Return one revision row as the recent-changes template expects it."""
     page_url = _title_url(row.namespace, row.title)
     revision_id = row.revision_id or 0
+    viewer_name = getattr(viewer, "get_username", lambda: "")()
+    viewer_authenticated = bool(getattr(viewer, "is_authenticated", False))
     return {
         "kind": row.kind,
         "timestamp": row.timestamp,
@@ -405,6 +454,18 @@ def _revision_row_dict(row: RecentChangeRow, *, can_rollback: bool) -> dict:
         "can_rollback": can_rollback and row.is_current and bool(row.actor_username),
         "rollback_title": _full_title(row.namespace, row.title) if row.title else None,
         "rollback_user": row.actor_username,
+        "can_thank": bool(
+            viewer_authenticated
+            and revision_id
+            and row.actor_username
+            and row.actor_username.casefold() != viewer_name.casefold()
+        ),
+        "thanked": revision_id in thanked_ids,
+        "thank_url": (
+            reverse("wiki-thank-revision", kwargs={"revision_id": revision_id})
+            if revision_id
+            else None
+        ),
     }
 
 
@@ -451,11 +512,22 @@ def _log_row_dict(row: RecentChangeRow) -> dict:
     }
 
 
-def _recent_rows(rows, *, can_rollback: bool) -> list[dict]:
+def _recent_rows(
+    rows,
+    *,
+    can_rollback: bool,
+    viewer=None,
+    thanked_ids: frozenset[int] = frozenset(),
+) -> list[dict]:
     """Render shared recent-change rows into template dictionaries."""
     return [
         (
-            _revision_row_dict(row, can_rollback=can_rollback)
+            _revision_row_dict(
+                row,
+                can_rollback=can_rollback,
+                viewer=viewer,
+                thanked_ids=thanked_ids,
+            )
             if row.kind == "revision"
             else _log_row_dict(row)
         )
@@ -629,23 +701,55 @@ def _recent_changes_bookmark_post(request) -> HttpResponse:
     return HttpResponseBadRequest("Unknown recent-changes action.")
 
 
-def _group_row_dict(group: RecentChangeGroup, *, can_rollback: bool) -> dict:
+def _group_row_dict(
+    group: RecentChangeGroup,
+    *,
+    can_rollback: bool,
+    viewer=None,
+    thanked_ids: frozenset[int] = frozenset(),
+) -> dict:
     """Render one page group with its preview and disclosure rows."""
-    latest_rows = _recent_rows(group.rows[:1], can_rollback=can_rollback)
+    latest_rows = _recent_rows(
+        group.rows[:1],
+        can_rollback=can_rollback,
+        viewer=viewer,
+        thanked_ids=thanked_ids,
+    )
     return {
         "title": group.title,
         "page_url": latest_rows[0]["page_url"] if latest_rows else None,
         "timestamp": group.timestamp,
         "count": group.count,
-        "rows": _recent_rows(group.rows, can_rollback=can_rollback),
-        "remaining_rows": _recent_rows(group.remaining, can_rollback=can_rollback),
+        "rows": _recent_rows(
+            group.rows,
+            can_rollback=can_rollback,
+            viewer=viewer,
+            thanked_ids=thanked_ids,
+        ),
+        "remaining_rows": _recent_rows(
+            group.remaining,
+            can_rollback=can_rollback,
+            viewer=viewer,
+            thanked_ids=thanked_ids,
+        ),
         "has_more": bool(group.remaining),
     }
 
 
-def _json_recent_rows(rows, *, can_rollback: bool) -> list[dict]:
+def _json_recent_rows(
+    rows,
+    *,
+    can_rollback: bool,
+    viewer=None,
+    thanked_ids: frozenset[int] = frozenset(),
+) -> list[dict]:
     """Render recent-change rows as JSON-safe dictionaries for live updates."""
-    payloads = _recent_rows(rows, can_rollback=can_rollback)
+    payloads = _recent_rows(
+        rows,
+        can_rollback=can_rollback,
+        viewer=viewer,
+        thanked_ids=thanked_ids,
+    )
     for payload in payloads:
         payload["timestamp"] = payload["timestamp"].isoformat()
         payload["tags"] = list(payload["tags"])
@@ -684,7 +788,22 @@ def recent_changes_view(request) -> HttpResponse:
             _page_number(request),
         )
         page_obj = group_page
-        groups = [_group_row_dict(group, can_rollback=can_rollback) for group in group_page.groups]
+        revision_ids = [
+            row.revision_id
+            for group in group_page.groups
+            for row in (*group.rows, *group.remaining)
+            if row.revision_id is not None
+        ]
+        thanked_ids = frozenset(thanked_revision_ids(request.user, revision_ids))
+        groups = [
+            _group_row_dict(
+                group,
+                can_rollback=can_rollback,
+                viewer=request.user,
+                thanked_ids=thanked_ids,
+            )
+            for group in group_page.groups
+        ]
         live_since = max(
             (group.timestamp for group in group_page.groups),
             default=timezone.now(),
@@ -700,7 +819,14 @@ def recent_changes_view(request) -> HttpResponse:
         )
         page_obj = row_page
         groups = []
-        rows = _recent_rows(row_page.rows, can_rollback=can_rollback)
+        revision_ids = [row.revision_id for row in row_page.rows if row.revision_id is not None]
+        thanked_ids = frozenset(thanked_revision_ids(request.user, revision_ids))
+        rows = _recent_rows(
+            row_page.rows,
+            can_rollback=can_rollback,
+            viewer=request.user,
+            thanked_ids=thanked_ids,
+        )
         live_since = max((row.timestamp for row in row_page.rows), default=timezone.now())
         total_rows = row_page.paginator.count
         truncated = False
@@ -862,11 +988,14 @@ def recent_changes_updates_view(request) -> JsonResponse:
     page_obj = merge_recent_changes(request.user, filters, limit, 1)
     fresh = [row for row in page_obj.rows if row.timestamp > parsed_since]
     latest = max((row.timestamp for row in fresh), default=parsed_since)
+    revision_ids = [row.revision_id for row in fresh if row.revision_id is not None]
     return JsonResponse(
         {
             "rows": _json_recent_rows(
                 fresh,
                 can_rollback=can(request.user, "rollback"),
+                viewer=request.user,
+                thanked_ids=frozenset(thanked_revision_ids(request.user, revision_ids)),
             ),
             "latest": latest.isoformat(),
         }
@@ -1015,10 +1144,13 @@ def watchlist_view(request) -> HttpResponse:
         request.GET.get("page")
     )
     can_patrol = can(request.user, "patrol")
+    revision_ids = [revision.pk for revision in page_obj]
     rows = _revision_rows(
         page_obj,
         can_rollback=can(request.user, "rollback"),
         can_patrol=can_patrol,
+        viewer=request.user,
+        thanked_ids=frozenset(thanked_revision_ids(request.user, revision_ids)),
     )
     for row in rows:
         row["watched"] = True
