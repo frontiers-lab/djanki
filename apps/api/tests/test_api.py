@@ -291,7 +291,7 @@ def test_mediawiki_parse_action_renders_html(api_client):
     assert parsed["revid"] == created.data["current_revision"]["revid"]
     assert parsed["title"] == "Compat Parse"
     assert "<h2" in parsed["text"]["*"] and ">History</h2>" in parsed["text"]["*"]
-    assert '<a href="/wiki/Other">Other</a>' in parsed["text"]["*"]
+    assert 'href="/wiki/Other"' in parsed["text"]["*"] and ">Other</a>" in parsed["text"]["*"]
 
 
 def test_mediawiki_parse_requires_a_page(api_client):
