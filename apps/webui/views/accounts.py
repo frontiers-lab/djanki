@@ -20,6 +20,7 @@ from apps.user.services.audit import (
     record_auth_event,
 )
 from apps.user.services.sessions import begin_session, end_session
+from apps.webui.captcha import captcha_enabled, captcha_question, validate_captcha_form
 from apps.webui.forms import LoginForm, RegisterForm
 
 
@@ -119,10 +120,16 @@ def register_view(request: HttpRequest) -> HttpResponse:
     if request.method not in ("GET", "POST"):
         return HttpResponseNotAllowed(["GET", "POST"])
 
-    form = RegisterForm(request.POST or None)
     registration_open = SiteConfig.get_solo().open_registration
+    captcha_required = captcha_enabled() and registration_open
+    form = RegisterForm(request.POST or None, captcha_required=captcha_required)
 
-    if request.method == "POST" and registration_open and form.is_valid():
+    if (
+        request.method == "POST"
+        and registration_open
+        and form.is_valid()
+        and validate_captcha_form(request, form, required=captcha_required)
+    ):
         try:
             register_user(
                 username=form.cleaned_data["username"],
@@ -154,6 +161,9 @@ def register_view(request: HttpRequest) -> HttpResponse:
             "form": form,
             "registration_open": registration_open,
             "min_password_length": MIN_PASSWORD_LENGTH,
+            "captcha_question": captcha_question(
+                request, required=captcha_required and registration_open
+            ),
         },
         status=400 if request.method == "POST" else 200,
     )
