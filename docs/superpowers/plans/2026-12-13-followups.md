@@ -137,16 +137,38 @@ is a separate project; document that decision in ADR 0027.
 - Tests: success, conflict, permission, protection, tags, bot flag, API parity.
 - Docs: `docs/apps/core`, `api`, `webui`, `user`; ADR 0031.
 
+## Workstream CN — Chinese variant conversion (ADR 0033)
+
+**Scope (M):** MediaWiki-style 字词转换.
+
+- `zhconv` runtime dependency; `common/zh_variant.py` normalizes every Chinese
+  i18n/MediaWiki code (`zh`, `zh-hans`, `zh-hant`, `zh-cn`, `zh-sg`, `zh-my`,
+  `zh-tw`, `zh-hk`, `zh-mo`, `zh-hant-hk`, `zh-hant-mo`, `zh-hant-tw`, and unknown
+  `zh-*` with a safe fallback) and converts text; non-Chinese configured languages
+  are a no-op.
+- Full `-{...}-` rule-flag support: variant selection, bare conversion, hidden `H`
+  rules, `A` rule-application semantics, and safe handling of other/malformed flags;
+  page-scoped rules with precedence and idempotence.
+- `locale/zh_Hant` generated from the zh_Hans catalog (English msgids preserved,
+  msgstr converted), Traditional/regional options in the footer and preferences,
+  with the right script catalog activated.
+- Render-time conversion of page text only: `-{...}-` variant markup (including
+  `-{H|...}-` rules) before parse/render, and HTML text-node conversion after render
+  (skipping tags, attributes, link targets, `pre`/`code`/`script`/`style`).
+- Stored revisions, API source fields, search index and form textareas are never
+  converted. Rust render-v1 is unchanged; conversion is an adapter-level post-render
+  step documented in ADR 0033.
+
 ## Wave 3 candidates (only after the above are green)
 
 - Hook emission wiring (phase E2) across revision/page/block/protection/tag/email/
   rollback/parse-render boundaries — ADR 0030 follow-up.
 - Tag management (`Special:Tags`, REST tag administration, MediaWiki `list=tags`) —
-  ADR 0033.
+  ADR 0034.
 - Watchlist change notifications (opt-in watcher email on revision create, deduped
-  through the outbox) — ADR 0034.
-- Recent-changes log-row interleaving and grouped rows — ADR 0035.
-- Partial blocks (page/namespace/action restriction model) — ADR 0036.
+  through the outbox) — ADR 0035.
+- Recent-changes log-row interleaving and grouped rows — ADR 0036.
+- Partial blocks (page/namespace/action restriction model) — ADR 0037.
 
 ## Progress (2026-12-13)
 
