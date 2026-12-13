@@ -93,7 +93,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | POST | `/api/v1/pages/{id}/merge-proposals/{pid}/decide/` | Adopt/reject paragraphs |
 | POST | `/api/v1/pages/{id}/merge-proposals/{pid}/apply/` | Land adopted paragraphs as a revision |
 | POST | `/api/v1/pages/{id}/merge-proposals/{pid}/withdraw/` | Withdraw a pending proposal |
-| GET/POST | `/api.php` | MediaWiki-compatible `query`/`parse`/`opensearch` and write actions |
+| GET/POST | `/api.php` | MediaWiki-compatible `query`/`parse`/`opensearch`, read helpers and write actions |
 
 `/api/v1/operations/` accepts optional `event`, `target_type`, `target_id`,
 `target_title`, `since`, and `until` filters; `since` and `until` are inclusive
@@ -343,7 +343,7 @@ Domain errors: 409 `paragraph_locked`, 404 `merge_proposal_not_found`, 409
 ## MediaWiki compatibility
 
 `/api.php` supports a deliberately small
-`action=query/parse/opensearch/edit/move/delete/undelete/protect/upload/watch/options/userrights/block/unblock/patrol/maniptags/rollback`
+`action=query/parse/opensearch/edit/move/delete/undelete/protect/upload/watch/options/userrights/block/unblock/patrol/maniptags/rollback/compare/expandtemplates/purge/paraminfo/help/emailuser`
 subset. Queries use GET; edits, moves and user-management actions use POST and
 require `baserevid` where applicable. Namespace prefixes from the
 current namespace registry are recognized. Requests are translated to the same core
@@ -358,6 +358,9 @@ remains independent of MediaWiki response shapes. See
 
 The adapter validates and applies the standard Action API globals:
 
+- `format=json|xml` selects the serialization (default `json`); other values are
+  a `badvalue` error. `format=xml` wraps the same response object in `<api>` and
+  renders `query.pages` as `<page>` elements.
 - `formatversion=1|2` selects the output shape (default `1`); other values are a
   `badvalue` error. The supported v2 subset is `action=parse` (`text` is a plain
   string instead of `{"*": ...}`) and `prop=revisions` (`content` and
@@ -516,6 +519,87 @@ hidden without the delete/suppress review rights, and `content` is returned unde
 the classic `"*"` key. With `formatversion=2` the content is returned under
 `content` with a sibling `contentmodel` key instead. Unknown props or rvprops are a
 `badvalue` error instead of being ignored.
+
+### Selectors, composition and meta=tokens
+
+`action=query` accepts `titles` (pipe-separated), `pageids` and `revids`
+(pipe- or comma-separated) in addition to `title`/`pageid`. Resolved pages are
+returned in `query.pages` keyed by page id, in selector order, with duplicates
+removed. A missing entry in a plural `titles` selector becomes a `missing` page
+under a negative key; an unknown `pageids` value becomes a `missing` entry keyed
+by that id; an unknown `revids` value is `nosuchrevid`; and non-numeric ids are
+`badvalue` errors. The singular `title` selector keeps the `missingtitle` error.
+`revids` selects the owning page, and props read that page's current revision.
+
+`prop`, `list` and `meta` may be combined in one request. Each contributes its
+section to `query`, and each module's continuation key is merged into one
+top-level `continue` object (with the usual `"continue": "||"` marker).
+
+`meta=tokens` returns `query.tokens` with `csrf`, `edit`, `move`, `delete`,
+`watch`, `patrol`, `emailuser` and the other MediaWiki token types. All values
+are the session-bound CSRF token. Djanki currently accepts write actions without
+a `token` parameter (authentication uses its session/API credential classes), so
+these tokens are compatibility metadata rather than an enforced write gate.
+
+### Generators
+
+`generator=allpages` and `generator=categorymembers` select pages and feed
+`prop=info|revisions|categories|links|images|pageimages`. `allpages` accepts
+`gaplimit`, `gapnamespace`, `gapfrom` and `gapcontinue`; `categorymembers`
+accepts `gcmlimit`, `gcmtitle`, `gcmnamespace` and `gcmcontinue`. Selection is
+bounded (1–500) and uses active primary title bindings or active
+`CategoryBinding` rows, so moves and edits are reflected without a rebuild.
+Generators return pages under `query.pages`, not as a list module.
+
+`list=categorymembers` takes `cmtitle`, an optional `cmnamespace`, `cmlimit`
+(1–500) and an integer `cmcontinue` offset. Rows are `pageid`, `ns`, `title` and
+`sortkey`, ordered by effective sort key then page id.
+
+### Property continuation
+
+- `prop=revisions` accepts `rvstart`, `rvend`, `rvdir=older|newer` and
+  `rvcontinue`. The continuation token encodes the last row's timestamp and
+  global revid, so collisions stay exact; `rvdir=older` is newest first and
+  `newer` is oldest first.
+- `prop=categories`, `prop=links` and `prop=images` accept
+  `cllimit`/`clcontinue`, `pllimit`/`plcontinue` and `imlimit`/`imcontinue`
+  integer offsets.
+- `prop=imageinfo` accepts `iilimit` (default 1) and `iicontinue` and pages
+  through immutable file versions; each row points at the matching revision
+  download endpoint.
+- Prop continuation keys are emitted only for a single page target; with
+  multiple pages or a generator each page is bounded by its own module limit.
+
+### Read helper actions
+
+- `action=compare` (GET or POST) takes `fromrev`/`torev` (revids or slugs) or
+  `fromtitle`/`totitle` and returns `compare: {title, fromtitle, totitle,
+  fromrevid, torevid, body}`. The body is escaped HTML built from the shared
+  slot-level diff.
+- `action=expandtemplates` (GET or POST) takes `text` plus an optional `title` or
+  `page` context and returns `expandtemplates: {wikitext}` from the shared
+  template expander.
+- `action=purge` (POST) takes `titles`, `title` or `pageids`, authorises each
+  target and returns `purge` rows with `purged` or `missing` markers. Djanki has
+  no page render cache, so this is a validated compatibility no-op.
+- `action=paraminfo` (GET) takes `modules` and returns static module metadata;
+  unknown module names are `badvalue`. `action=help` (GET) returns static help
+  text.
+- `action=emailuser` (POST) takes `target`, `subject` and `text` and delegates to
+  the user email service, so confirmation, preference opt-outs, blocks and
+  `user.send_email` all apply.
+- `action=setpagelanguage` is not implemented: Djanki has no per-page content
+  language property (content language is global and display conversion happens
+  through `common.zh_variant`).
+
+### XML format
+
+`format=xml` renders the same logical response object as `format=json`. The root
+is `<api>`; dictionaries become nested elements, lists become repeated
+`<item>` elements, `query.pages` emits `<page pageid="…" ns="…" title="…">`, and
+errors emit `<error code="…" info="…">`. `format=json` is unchanged; PHP and
+YAML are not supported. See
+[ADR 0059](../../arch/decisions/0059-action-api-completion.md).
 
 REST page detail adds `page_image`: `{"title", "url"}` for the page's
 representative image, or `null`. The image is the first `File:`/`Image:` link in

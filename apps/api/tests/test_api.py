@@ -1206,7 +1206,7 @@ def test_mediawiki_adapter_rejects_unimplemented_query_properties(api_client):
     )
     bad_parameter = api_client.get(
         "/api.php",
-        {"action": "query", "title": "Main Page", "rvdir": "older"},
+        {"action": "query", "title": "Main Page", "rvfoo": "older"},
     )
 
     assert bad_prop.status_code == 200

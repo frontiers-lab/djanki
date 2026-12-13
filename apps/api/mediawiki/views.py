@@ -1,18 +1,28 @@
 """Thin MediaWiki action API compatibility views."""
 
 import ipaddress
+from typing import Any, cast
 
 from django.db import transaction
 from django.db.models import Q
+from django.http import HttpResponse
+from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.utils.html import escape
 from rest_framework import serializers
+from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.api.mediawiki.errors import MediaWikiError
 from apps.api.mediawiki.serializers import MediaWikiActionSerializer
+from apps.api.mediawiki.xml import (
+    MediaWikiContentNegotiation,
+    MediaWikiXMLRenderer,
+    serialize_response,
+)
 from apps.core.constants import ContentModel
 from apps.core.models.page import Page
 from apps.core.models.revision import Revision
@@ -28,6 +38,7 @@ from apps.core.permissions import (
     require,
 )
 from apps.core.selectors import (
+    active_primary_bindings_prefetch,
     public_tag_usage_count,
     revision_tags_prefetch,
     title_binding_history,
@@ -35,9 +46,10 @@ from apps.core.selectors import (
 )
 from apps.core.titles import normalize_title
 from apps.core.services.moves import move_page
-from apps.core.exceptions import PageNotFound, RevisionNotFound
+from apps.core.exceptions import InvalidTitle, PageNotFound, RevisionNotFound
 from apps.core.services.interwiki import interwiki_render_map
 from apps.core.services.pages import create_page, delete_page, edit_page, restore_page
+from apps.core.services.diff import diff_revisions
 from apps.core.services.parser import (
     parse_wikitext,
     render_markdown_text,
@@ -46,10 +58,10 @@ from apps.core.services.parser import (
 from apps.core.services.patrol import patrol_revision
 from apps.core.services.protection import protect_page
 from apps.core.services.rollback import rollback_page
-from apps.file.services.files import upload_file
+from apps.file.services.files import file_revision_history, upload_file
 from apps.file.services.page_images import representative_image
 from apps.property.constants import is_system_hidden_category
-from apps.core.services.revisions import get_revision_state
+from apps.core.services.revisions import get_revision_state, resolve_revision
 from apps.core.services.tags import (
     apply_revision_tags,
     parse_tag_names,
@@ -83,6 +95,7 @@ from apps.user.services.blocks import (
     unblock_ip,
     unblock_user,
 )
+from apps.user.services.email import send_user_email
 from apps.user.services.preferences import get_preferences, update_preferences
 from apps.user.services.rights import change_user_groups
 from apps.user.services.watchlist import (
@@ -121,6 +134,93 @@ LOG_EVENT_MAP = {
 }
 """Operation-log events mapped to ``(log type, action)``."""
 
+PARAMINFO_MODULES: dict[str, dict] = {
+    "query": {
+        "class": "ApiQuery",
+        "description": "Fetch page metadata, revisions, lists and metadata modules.",
+        "parameters": {
+            "titles": {"type": "string", "description": "Pipe-separated page titles."},
+            "pageids": {"type": "string", "description": "Pipe-separated page ids."},
+            "revids": {"type": "string", "description": "Pipe-separated revision ids."},
+            "prop": {"type": "string", "default": "info"},
+            "list": {"type": "string"},
+            "meta": {"type": "string"},
+            "generator": {"type": "string"},
+        },
+    },
+    "parse": {
+        "class": "ApiParse",
+        "description": "Render one page to HTML.",
+        "parameters": {
+            "page": {"type": "string"},
+            "title": {"type": "string"},
+        },
+    },
+    "opensearch": {
+        "class": "ApiOpenSearch",
+        "description": "Return a positional title suggestion array.",
+        "parameters": {"search": {"type": "string", "required": True}},
+    },
+    "edit": {
+        "class": "ApiEditPage",
+        "description": "Create or edit a wikitext page.",
+        "parameters": {
+            "title": {"type": "string", "required": True},
+            "text": {"type": "string", "required": True},
+            "baserevid": {"type": "integer"},
+        },
+    },
+    "move": {
+        "class": "ApiMove",
+        "description": "Rename a page.",
+        "parameters": {
+            "from": {"type": "string", "required": True},
+            "to": {"type": "string", "required": True},
+            "baserevid": {"type": "integer", "required": True},
+        },
+    },
+    "delete": {"class": "ApiDelete", "description": "Soft-delete a page.", "parameters": {}},
+    "undelete": {"class": "ApiUndelete", "description": "Restore a page.", "parameters": {}},
+    "protect": {"class": "ApiProtect", "description": "Change page protection.", "parameters": {}},
+    "upload": {"class": "ApiUpload", "description": "Upload a file.", "parameters": {}},
+    "compare": {
+        "class": "ApiComparePages",
+        "description": "Compare two revisions.",
+        "parameters": {
+            "fromrev": {"type": "string"},
+            "torev": {"type": "string"},
+            "fromtitle": {"type": "string"},
+            "totitle": {"type": "string"},
+        },
+    },
+    "expandtemplates": {
+        "class": "ApiExpandTemplates",
+        "description": "Expand templates in supplied wikitext.",
+        "parameters": {"text": {"type": "string", "required": True}},
+    },
+    "purge": {
+        "class": "ApiPurge",
+        "description": "Purge page caches (validated compatibility no-op).",
+        "parameters": {"titles": {"type": "string"}, "pageids": {"type": "string"}},
+    },
+    "paraminfo": {
+        "class": "ApiParamInfo",
+        "description": "Return static module metadata.",
+        "parameters": {"modules": {"type": "string", "required": True}},
+    },
+    "help": {"class": "ApiHelp", "description": "Return static help text.", "parameters": {}},
+    "emailuser": {
+        "class": "ApiEmailUser",
+        "description": "Send a wiki-mediated email.",
+        "parameters": {
+            "target": {"type": "string", "required": True},
+            "subject": {"type": "string"},
+            "text": {"type": "string", "required": True},
+        },
+    },
+}
+"""Static ``action=paraminfo`` metadata for the supported modules."""
+
 
 def _split_title(raw_title: str, default_namespace: int) -> tuple[str, int]:
     """Separate a registered namespace prefix from a MediaWiki-style title."""
@@ -143,6 +243,8 @@ class MediaWikiActionView(APIView):
     """Expose the supported query, parse, edit, move, delete, undelete, protect and upload actions."""
 
     serializer_class = MediaWikiActionSerializer
+    renderer_classes = [JSONRenderer, BrowsableAPIRenderer, MediaWikiXMLRenderer]
+    content_negotiation_class = MediaWikiContentNegotiation
 
     def get(self, request):
         """Handle read-only query actions over GET."""
@@ -153,7 +255,7 @@ class MediaWikiActionView(APIView):
         return self._dispatch(request, request.data, is_get=False)
 
     def finalize_response(self, request, response, *args, **kwargs):
-        """Echo the ``requestid`` and ``curtimestamp`` global parameters."""
+        """Echo globals and render XML when the caller requested ``format=xml``."""
         response = super().finalize_response(request, response, *args, **kwargs)
         values = getattr(request, "mediawiki_values", None)
         if isinstance(values, dict) and isinstance(response.data, dict):
@@ -165,7 +267,46 @@ class MediaWikiActionView(APIView):
                     "curtimestamp",
                     timezone.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
                 )
+        response_format = self._requested_format(request)
+        renderer_format = getattr(getattr(response, "accepted_renderer", None), "format", None)
+        if (
+            response_format == "xml"
+            and renderer_format != "xml"
+            and isinstance(response.data, (dict, list))
+        ):
+            # POST bodies cannot select a renderer through DRF's ``format``
+            # query override, so render them here instead.
+            rendered = HttpResponse(
+                serialize_response(response.data),
+                content_type="text/xml; charset=utf-8",
+                status=response.status_code,
+            )
+            for key, value in response.items():
+                if key.lower() not in {"content-type", "content-length"}:
+                    rendered[key] = value
+            return rendered
         return response
+
+    def _requested_format(self, request) -> str:
+        """Return the validated or raw ``format`` parameter for a request.
+
+        The serializer records the validated value only after validation
+        succeeds; error responses raised before that still honour a raw
+        ``format=xml`` from the query string or POST body.
+        """
+        values = getattr(request, "mediawiki_values", None)
+        if isinstance(values, dict) and values.get("format"):
+            return str(values["format"])
+        raw = ""
+        query_params = getattr(request, "query_params", None)
+        if query_params is not None:
+            raw = query_params.get("format") or ""
+        if not raw:
+            data = getattr(request, "data", None)
+            if isinstance(data, dict):
+                value = data.get("format")
+                raw = value if isinstance(value, str) else ""
+        return raw or "json"
 
     def _dispatch(self, request, data, *, is_get: bool) -> Response:
         """Validate an action and route it to the corresponding core service."""
@@ -175,18 +316,35 @@ class MediaWikiActionView(APIView):
         setattr(request, "mediawiki_values", values)
         self._enforce_assertions(request, values)
         action = values["action"]
-        if is_get and action not in ("query", "parse", "opensearch"):
+        read_only_actions = (
+            "query",
+            "parse",
+            "opensearch",
+            "compare",
+            "expandtemplates",
+            "paraminfo",
+            "help",
+        )
+        if is_get and action not in read_only_actions:
             raise serializers.ValidationError("Write actions require POST.")
         if action == "opensearch" and not is_get:
             raise serializers.ValidationError("action=opensearch requires GET.")
         if action == "query":
-            if values.get("list_set"):
-                return self._list_query(request, values)
-            if values.get("meta_set"):
-                return self._meta_query(request, values)
-            return self._query(request, values)
+            return self._query_dispatch(request, values)
         if action == "parse":
             return self._parse(request, values)
+        if action == "compare":
+            return self._compare(request, values)
+        if action == "expandtemplates":
+            return self._expandtemplates(request, values)
+        if action == "purge":
+            return self._purge(request, values)
+        if action == "paraminfo":
+            return self._paraminfo(values)
+        if action == "help":
+            return self._help()
+        if action == "emailuser":
+            return self._email_user(request, values)
         if action == "opensearch":
             return self._opensearch(request, values)
         if action == "edit":
@@ -261,71 +419,295 @@ class MediaWikiActionView(APIView):
                 details={"assertuser": assertuser},
             )
 
-    def _query(self, request, values: dict) -> Response:
-        """Return page metadata and, when requested, revision history."""
-        title, namespace = _split_title(values["title"], values["namespace"])
+    def _query_dispatch(self, request, values: dict) -> Response:
+        """Compose page props, list modules and meta modules into one response.
+
+        ``prop``, ``list`` and ``meta`` are independent modules in MediaWiki and
+        may be combined in one request. Each contributes its section to
+        ``query`` and its own continuation key to the shared ``continue`` object.
+        """
+        payload: dict = {}
+        continuation: dict[str, object] = {}
+        wants_pages = bool(
+            values.get("title")
+            or values.get("titles_set")
+            or values.get("pageids_set")
+            or values.get("revids_set")
+            or values.get("pageid") is not None
+            or values.get("generator_name")
+        )
+        if wants_pages:
+            pages, page_continuation = self._page_query_payload(request, values)
+            payload.update(pages)
+            continuation.update(page_continuation)
+        if values.get("list_set"):
+            lists, list_continuation = self._list_payload(request, values)
+            payload.update(lists)
+            continuation.update(list_continuation)
+        if values.get("meta_set"):
+            payload.update(self._meta_payload(request, values))
+        response: dict = {"query": payload}
+        if continuation:
+            continuation["continue"] = "||"
+            response["continue"] = continuation
+        return Response(response)
+
+    def _page_query_payload(self, request, values: dict) -> tuple[dict, dict[str, object]]:
+        """Build the ``query.pages`` section from selectors or a generator.
+
+        Prop-level continuation is only emitted for a single page target. When
+        several pages or a generator are queried, each page is bounded by its
+        module limit instead, because MediaWiki's prop continuation token does
+        not name a page.
+        """
+        props = values.get("prop_set", set())
+        continuation: dict[str, object] = {}
+        generator = values.get("generator_name")
+        if generator:
+            pages, token = self._generator_pages(request, values)
+            targets: list[tuple[str, object]] = [("page", page) for page in pages]
+            if token:
+                key = "gapcontinue" if generator == "allpages" else "gcmcontinue"
+                continuation[key] = token
+            allow_continuation = False
+        else:
+            targets = self._query_targets(request, values)
+            allow_continuation = len([target for target in targets if target[0] != "missing"]) <= 1
+        pages_payload: dict[str, dict] = {}
+        missing_index = -1
+        for kind, payload_object in targets:
+            if kind == "missing" and isinstance(payload_object, dict):
+                if "pageid" in payload_object:
+                    missing_key = str(payload_object["pageid"])
+                else:
+                    missing_key = str(missing_index)
+                    missing_index -= 1
+                pages_payload[missing_key] = payload_object
+                continue
+            if kind == "file" and isinstance(payload_object, tuple):
+                title, namespace = payload_object
+                file_key, file_payload, file_continuation = self._file_page_payload(
+                    request, title, namespace, props, values
+                )
+                if file_key is None:
+                    pages_payload[str(missing_index)] = file_payload
+                    missing_index -= 1
+                else:
+                    pages_payload[file_key] = file_payload
+                if allow_continuation:
+                    continuation.update(file_continuation)
+                continue
+            page = cast(Any, payload_object)
+            require(request.user, "read", page)
+            page_payload, page_continuation = self._page_payload(
+                request, page, values, props, allow_continuation=allow_continuation
+            )
+            pages_payload[str(page.pk)] = page_payload
+            if allow_continuation:
+                continuation.update(page_continuation)
+        return {"pages": pages_payload}, continuation
+
+    def _query_targets(self, request, values: dict) -> list[tuple[str, object]]:
+        """Resolve ``titles``/``pageids``/``revids``/``title`` into ordered targets.
+
+        Targets are ``("page", Page)``, ``("file", (title, namespace))`` or
+        ``("missing", payload)``. A singular ``title`` keeps the historical
+        ``PageNotFound`` error; entries of a plural ``titles`` selector become
+        MediaWiki ``missing`` pages. Unknown ``pageids`` also become missing
+        entries, while an unknown ``revid`` is a ``nosuchrevid`` error.
+        """
         props = values.get("prop_set", set())
         file_namespace = NAMESPACE_IDS_BY_NAME.get("file", 6)
-        if namespace == file_namespace and ("imageinfo" in props or "fileusage" in props):
-            return self._file_query(request, title, file_namespace, props, values)
+        file_props = {"imageinfo", "fileusage"} & props
+        targets: list[tuple[str, object]] = []
+        seen_pages: set[int] = set()
+
+        def add_page(page) -> None:
+            """Append one page target unless its id was already selected."""
+            if page.pk in seen_pages:
+                return
+            seen_pages.add(page.pk)
+            targets.append(("page", page))
+
+        if values.get("titles_set"):
+            for raw in values["titles_set"]:
+                title, namespace = _split_title(raw, values["namespace"])
+                if namespace == file_namespace and file_props:
+                    targets.append(("file", (title, namespace)))
+                    continue
+                normalized = normalize_title(title, namespace)
+                try:
+                    add_page(resolve_title(title, namespace).page)
+                except PageNotFound:
+                    targets.append(
+                        (
+                            "missing",
+                            {
+                                "ns": namespace,
+                                "title": _full_title(normalized.display, namespace),
+                                "missing": "",
+                            },
+                        )
+                    )
+            return targets
+
+        if values.get("pageids_set"):
+            for page_id in values["pageids_set"]:
+                page = Page.objects.filter(pk=page_id).first()
+                if page is None:
+                    targets.append(("missing", {"pageid": page_id, "missing": ""}))
+                else:
+                    add_page(page)
+            return targets
+
+        if values.get("revids_set"):
+            for revision_id in values["revids_set"]:
+                try:
+                    revision = Revision.objects.select_related("page").get(pk=revision_id)
+                except Revision.DoesNotExist as exc:
+                    raise RevisionNotFound(details={"revid": revision_id}) from exc
+                if revision.suppressed and not can_review_suppressed(request.user):
+                    raise RevisionNotFound(details={"revid": revision_id})
+                add_page(revision.page)
+            return targets
+
+        if values.get("pageid") is not None and "title" not in values:
+            page = Page.objects.filter(pk=values["pageid"]).first()
+            if page is None:
+                raise PageNotFound(details={"pageid": values["pageid"]})
+            add_page(page)
+            return targets
+
+        title, namespace = _split_title(values["title"], values["namespace"])
+        if namespace == file_namespace and file_props:
+            targets.append(("file", (title, namespace)))
+            return targets
         try:
-            resolution = resolve_title(title, namespace)
+            add_page(resolve_title(title, namespace).page)
         except PageNotFound:
-            if namespace == file_namespace:
-                normalized = normalize_title(title, file_namespace)
-                return Response(
+            if namespace != file_namespace:
+                raise
+            normalized = normalize_title(title, file_namespace)
+            targets.append(
+                (
+                    "missing",
                     {
-                        "query": {
-                            "pages": {
-                                "-1": {
-                                    "ns": file_namespace,
-                                    "title": _full_title(normalized.display, file_namespace),
-                                    "missing": "",
-                                }
-                            }
-                        }
-                    }
+                        "ns": file_namespace,
+                        "title": _full_title(normalized.display, file_namespace),
+                        "missing": "",
+                    },
                 )
-            raise
-        page = resolution.page
-        require(request.user, "read", page)
+            )
+        return targets
+
+    def _page_payload(
+        self,
+        request,
+        page,
+        values: dict,
+        props: set[str],
+        *,
+        allow_continuation: bool,
+    ) -> tuple[dict, dict[str, object]]:
+        """Return one page's prop payload and its continuation keys."""
         revision = page.current_revision
         if revision is None:
             raise serializers.ValidationError("The page has no current revision.")
         slots = get_revision_state(revision)
         main_content = slots["main"]
-        page_payload: dict = {
+        payload: dict = {
             "pageid": page.pk,
             "ns": page.namespace,
             "title": _full_title(page.primary_title, page.namespace),
             "lastrevid": revision.pk,
             "length": main_content.size,
         }
-        props = values.get("prop_set", set())
+        continuation: dict[str, object] = {}
         if "revisions" in props:
-            page_payload["revisions"] = self._revisions(request, page, values)
-        if "categories" in props:
-            page_payload["categories"] = self._category_rows(
-                slots["properties"].as_json(),
-                include_tracking=self._show_hidden_categories(request, values),
+            revisions, revision_token = self._revisions(
+                request, page, values, allow_continuation=allow_continuation
             )
+            payload["revisions"] = revisions
+            if revision_token:
+                continuation["rvcontinue"] = revision_token
+        if "categories" in props:
+            categories, category_token = self._paginate(
+                self._category_rows(
+                    slots["properties"].as_json(),
+                    include_tracking=self._show_hidden_categories(request, values),
+                ),
+                values["cllimit"],
+                values["clcontinue"],
+            )
+            payload["categories"] = categories
+            if category_token is not None:
+                continuation["clcontinue"] = category_token
         if "links" in props:
-            page_payload["links"] = self._link_rows(main_content.text)
+            links, link_token = self._paginate(
+                self._link_rows(main_content.text),
+                values["pllimit"],
+                values["plcontinue"],
+            )
+            payload["links"] = links
+            if link_token is not None:
+                continuation["plcontinue"] = link_token
         if "images" in props:
-            page_payload["images"] = self._image_rows(main_content.text)
+            images, image_token = self._paginate(
+                self._image_rows(main_content.text),
+                values["imlimit"],
+                values["imcontinue"],
+            )
+            payload["images"] = images
+            if image_token is not None:
+                continuation["imcontinue"] = image_token
         if "pageimages" in props:
-            page_payload.update(self._page_image_payload(request, page, values))
+            payload.update(self._page_image_payload(request, page, values))
         if "info" in props:
             inprops = values.get("inprop_set", set())
             if "url" in inprops:
                 full_title = _full_title(page.primary_title, page.namespace)
-                page_payload["fullurl"] = reverse("wiki-page", kwargs={"title": full_title})
-                page_payload["editurl"] = (
-                    f"{reverse('wiki-page', kwargs={'title': full_title})}?action=edit"
-                )
+                page_path = reverse("wiki-page", kwargs={"title": full_title})
+                payload["fullurl"] = page_path
+                payload["editurl"] = f"{page_path}?action=edit"
             if "protection" in inprops:
-                page_payload["protection"] = self._protection_rows(page)
-        return Response({"query": {"pages": {str(page.pk): page_payload}}})
+                payload["protection"] = self._protection_rows(page)
+        return payload, continuation
+
+    @staticmethod
+    def _paginate(rows: list[dict], limit: int, offset: int) -> tuple[list[dict], int | None]:
+        """Slice ``rows`` at an offset and report the next offset when more remain."""
+        window = rows[offset : offset + limit]
+        next_offset = offset + limit if len(rows) > offset + limit else None
+        return window, next_offset
+
+    def _generator_pages(self, request, values: dict) -> tuple[list[Any], str | None]:
+        """Resolve a generator into visible pages, preserving generator order."""
+        generator = values["generator_name"]
+        if generator == "allpages":
+            rows, token = self._allpages(
+                request,
+                values["gaplimit"],
+                values["gapcontinue"],
+                namespace=values["gapnamespace"],
+                start=values["gapfrom"],
+            )
+        else:
+            rows, offset = self._category_members(
+                request,
+                values["gcmtitle"],
+                values["gcmnamespace_set"],
+                values["gcmlimit"],
+                values["gcmcontinue"],
+            )
+            token = str(offset) if offset is not None else None
+        page_ids = [int(row["pageid"]) for row in rows if row.get("pageid") is not None]
+        pages_by_id = {
+            page.pk: page
+            for page in Page.objects.filter(pk__in=page_ids)
+            .select_related("current_revision")
+            .prefetch_related(active_primary_bindings_prefetch())
+        }
+        return [pages_by_id[page_id] for page_id in page_ids if page_id in pages_by_id], token
 
     def _protection_rows(self, page) -> list[dict]:
         """Return active protection rows in the MediaWiki info shape."""
@@ -343,15 +725,23 @@ class MediaWikiActionView(APIView):
             if protection.is_active
         ]
 
-    def _file_query(
+    def _file_page_payload(
         self,
         request,
         title: str,
         file_namespace: int,
         props: set[str],
         values: dict,
-    ) -> Response:
-        """Return file facts merged with page props for a File-namespace title."""
+    ) -> tuple[str | None, dict, dict[str, object]]:
+        """Return the page key, payload and continuation for a File title.
+
+        ``key`` is ``None`` for a missing file so the caller can assign a unique
+        negative placeholder when several File titles are selected at once.
+
+        File titles resolve through the file-name machinery so aliases and
+        redirects point at the primary file, and the page half still reads the
+        description page's current revision when one exists.
+        """
         from apps.file.models import File
         from apps.file.services.names import resolve_file_names
 
@@ -372,27 +762,17 @@ class MediaWikiActionView(APIView):
         if page is not None and not can(request.user, "read", page):
             page = None
 
+        continuation: dict[str, object] = {}
         payload: dict = {"ns": file_namespace, "title": full_title}
         if "imageinfo" in props:
             if file_record is None:
                 payload["missing"] = ""
             else:
                 payload["imagerepository"] = "local"
-                payload["imageinfo"] = [
-                    {
-                        "url": reverse(
-                            "api-file-download",
-                            kwargs={"file_id": file_record.pk},
-                        ),
-                        "size": file_record.size,
-                        "sha1": file_record.sha1,
-                        "mime": file_record.mime_type,
-                        "timestamp": file_record.created_at.isoformat(),
-                        "user": (
-                            file_record.uploaded_by.username if file_record.uploaded_by else ""
-                        ),
-                    }
-                ]
+                rows, token = self._image_info_rows(file_record, values)
+                payload["imageinfo"] = rows
+                if token is not None:
+                    continuation["iicontinue"] = token
         if "fileusage" in props:
             usage_key = (
                 normalize_title(file_record.title, file_namespace).key
@@ -409,19 +789,54 @@ class MediaWikiActionView(APIView):
                     include_tracking=self._show_hidden_categories(request, values),
                 )
         if "revisions" in props and page is not None:
-            payload["revisions"] = self._revisions(request, page, values)
+            revisions, _token = self._revisions(request, page, values, allow_continuation=False)
+            payload["revisions"] = revisions
         if "info" in props and page is not None:
             inprops = values.get("inprop_set", set())
             if "url" in inprops:
                 page_title = _full_title(page.primary_title, page.namespace)
-                payload["fullurl"] = reverse("wiki-page", kwargs={"title": page_title})
-                payload["editurl"] = (
-                    f"{reverse('wiki-page', kwargs={'title': page_title})}?action=edit"
-                )
+                page_path = reverse("wiki-page", kwargs={"title": page_title})
+                payload["fullurl"] = page_path
+                payload["editurl"] = f"{page_path}?action=edit"
             if "protection" in inprops:
                 payload["protection"] = self._protection_rows(page)
-        key = str(file_record.pk) if file_record is not None else "-1"
-        return Response({"query": {"pages": {key: payload}}})
+        key = str(file_record.pk) if file_record is not None else None
+        return key, payload, continuation
+
+    def _image_info_rows(self, file_record, values: dict) -> tuple[list[dict], int | None]:
+        """Return file upload versions in the MediaWiki ``imageinfo`` shape.
+
+        ``iilimit`` defaults to 1 (the current version) and ``iicontinue`` is an
+        offset into the newest-first version list. Each row's URL points at the
+        matching revision download endpoint; the current row keeps the stable
+        file-download URL.
+        """
+        limit = values["iilimit"]
+        offset = values["iicontinue"]
+        revisions = list(file_revision_history(file_record)[offset : offset + limit + 1])
+        has_more = len(revisions) > limit
+        rows: list[dict] = []
+        for revision in revisions[:limit]:
+            if revision.pk == file_record.current_revision_id:
+                url = reverse("api-file-download", kwargs={"file_id": file_record.pk})
+            else:
+                url = reverse(
+                    "api-file-revision-download",
+                    kwargs={"file_id": file_record.pk, "revision_id": revision.pk},
+                )
+            rows.append(
+                {
+                    "url": url,
+                    "size": revision.size,
+                    "sha1": revision.sha1,
+                    "mime": revision.mime_type,
+                    "timestamp": revision.uploaded_at.isoformat(),
+                    "user": revision.uploaded_by.username if revision.uploaded_by else "",
+                    "revision": revision.pk,
+                }
+            )
+        next_offset = offset + limit if has_more else None
+        return rows, next_offset
 
     def _file_usage_rows(self, request, normalized_title: str) -> list[dict]:
         """Return visible pages whose current revision uses the file."""
@@ -791,8 +1206,179 @@ class MediaWikiActionView(APIView):
         urls = [reverse("wiki-page", kwargs={"title": title}) for title in titles]
         return Response([query, titles, [hit.description for hit in hits], urls])
 
-    def _meta_query(self, request, values: dict) -> Response:
-        """Return siteinfo and/or userinfo metadata."""
+    def _compare(self, request, values: dict) -> Response:
+        """Compare two revisions and return a MediaWiki ``compare`` object.
+
+        Each side accepts a revision id/slug (``fromrev``/``torev``) or a title
+        whose current revision is used (``fromtitle``/``totitle``). The body is
+        escaped HTML built from the shared slot-level diff service, so text
+        content can never become markup.
+        """
+        from_revision = self._compare_side(request, values, "from")
+        to_revision = self._compare_side(request, values, "to")
+        diff = diff_revisions(from_revision, to_revision)
+        body_parts: list[str] = []
+        for role, slot in diff["slots"].items():
+            body_parts.append(f"<h2>{escape(str(role))}</h2>")
+            if slot.get("kind") == "text":
+                body_parts.append(f"<pre>{escape(str(slot.get('unified', '')))}</pre>")
+            elif slot.get("kind") == "semantic":
+                body_parts.append(f"<pre>{escape(str(slot.get('diff', {})))}</pre>")
+            else:
+                body_parts.append(f"<p>{escape(str(slot.get('kind', 'changed')))}</p>")
+        return Response(
+            {
+                "compare": {
+                    "title": _full_title(
+                        to_revision.page.primary_title, to_revision.page.namespace
+                    ),
+                    "fromtitle": _full_title(
+                        from_revision.page.primary_title, from_revision.page.namespace
+                    ),
+                    "totitle": _full_title(
+                        to_revision.page.primary_title, to_revision.page.namespace
+                    ),
+                    "fromrevid": from_revision.pk,
+                    "torevid": to_revision.pk,
+                    "body": "".join(body_parts) or "<p>No differences.</p>",
+                }
+            }
+        )
+
+    def _compare_side(self, request, values: dict, side: str):
+        """Resolve and authorise one ``action=compare`` side."""
+        revision_value = values.get(f"{side}rev", "").strip()
+        revision: Revision | None
+        if revision_value:
+            revision = resolve_revision(revision_value)
+        else:
+            raw_title = values.get(f"{side}title") or values.get(f"{side}_title")
+            if not raw_title:
+                raise serializers.ValidationError(
+                    {f"{side}rev": f"compare requires {side}rev or {side}title."}
+                )
+            title, namespace = _split_title(raw_title, values["namespace"])
+            page = resolve_title(title, namespace).page
+            revision = page.current_revision
+            if revision is None:
+                raise serializers.ValidationError("The page has no current revision.")
+        assert revision is not None
+        require(request.user, "read", revision.page)
+        if revision.suppressed and not can_review_suppressed(request.user):
+            raise RevisionNotFound(details={"revid": revision.pk})
+        return revision
+
+    def _expandtemplates(self, request, values: dict) -> Response:
+        """Expand templates and parser functions in supplied wikitext."""
+        require(request.user, "read")
+        context_title = values.get("title") or values.get("page") or None
+        expanded = expand_templates(
+            values["text"],
+            user=request.user,
+            context_title=context_title,
+        )
+        return Response({"expandtemplates": {"wikitext": expanded}})
+
+    def _purge(self, request, values: dict) -> Response:
+        """Validate purge targets and return MediaWiki's success rows.
+
+        Djanki has no server-side page render cache, so there is nothing to
+        evict. The action still resolves and authorises each target and returns
+        the standard ``purged`` marker, which keeps cache-purging clients working.
+        """
+        require(request.user, "read")
+        rows: list[dict] = []
+        raw_titles = [*values["titles"].split("|"), values.get("title") or ""]
+        for raw_title in raw_titles:
+            raw_title = raw_title.strip()
+            if not raw_title:
+                continue
+            title, namespace = _split_title(raw_title, values["namespace"])
+            try:
+                page = resolve_title(title, namespace).page
+            except PageNotFound:
+                normalized = normalize_title(title, namespace)
+                rows.append(
+                    {
+                        "ns": namespace,
+                        "title": _full_title(normalized.display, namespace),
+                        "missing": "",
+                    }
+                )
+                continue
+            require(request.user, "read", page)
+            rows.append(
+                {
+                    "ns": page.namespace,
+                    "title": _full_title(page.primary_title, page.namespace),
+                    "purged": "",
+                }
+            )
+        for page_id in values.get("pageids_set", []):
+            page_record = Page.objects.filter(pk=page_id).first()
+            if page_record is None:
+                rows.append({"pageid": page_id, "missing": ""})
+                continue
+            require(request.user, "read", page_record)
+            rows.append(
+                {
+                    "ns": page_record.namespace,
+                    "title": _full_title(page_record.primary_title, page_record.namespace),
+                    "purged": "",
+                }
+            )
+        return Response({"purge": rows})
+
+    def _paraminfo(self, values: dict) -> Response:
+        """Return static metadata for the requested modules."""
+        requested: list[str] = []
+        for token in values["modules"].replace("|", ",").split(","):
+            name = token.strip()
+            if name and name not in requested:
+                requested.append(name)
+        unknown = [name for name in requested if name not in PARAMINFO_MODULES]
+        if unknown:
+            raise serializers.ValidationError({"modules": unknown})
+        modules = [{"name": name, **PARAMINFO_MODULES[name]} for name in requested]
+        return Response({"paraminfo": {"modules": modules}})
+
+    def _help(self) -> Response:
+        """Return static help text for the supported Action API subset."""
+        return Response(
+            {
+                "help": {
+                    "help": {
+                        "root": "Djanki Action API compatibility endpoint.",
+                        "modules": ("Use action=paraminfo&modules=<name> for module metadata."),
+                        "description": (
+                            "This endpoint implements a documented MediaWiki Action API "
+                            "subset. Unknown actions, parameters and module names are "
+                            "rejected rather than ignored."
+                        ),
+                    }
+                }
+            }
+        )
+
+    def _email_user(self, request, values: dict) -> Response:
+        """Send one wiki-mediated email through the user email service."""
+        if not request.user.is_authenticated:
+            raise serializers.ValidationError("Sign in to send email.")
+        target = WikiUser.objects.filter(
+            username__iexact=values["target"].strip(), is_deleted=False
+        ).first()
+        if target is None:
+            raise serializers.ValidationError({"target": "No such user."})
+        send_user_email(
+            sender=request.user,
+            target=target,
+            subject=values.get("subject", ""),
+            body=values["text"],
+        )
+        return Response({"emailuser": {"result": "Success"}})
+
+    def _meta_payload(self, request, values: dict) -> dict:
+        """Return siteinfo, userinfo and/or session tokens metadata."""
         metas = values["meta_set"]
         payload: dict = {}
         if "siteinfo" in metas:
@@ -863,14 +1449,55 @@ class MediaWikiActionView(APIView):
                 }
             else:
                 payload["userinfo"] = {"id": 0, "name": "", "anon": ""}
-        return Response({"query": payload})
+        if "tokens" in metas:
+            token = self._session_token(request)
+            payload["tokens"] = {
+                "csrf": token,
+                "edit": token,
+                "move": token,
+                "delete": token,
+                "undelete": token,
+                "protect": token,
+                "block": token,
+                "unblock": token,
+                "userrights": token,
+                "watch": token,
+                "patrol": token,
+                "maniptags": token,
+                "rollback": token,
+                "emailuser": token,
+                "options": token,
+            }
+        return payload
 
-    def _list_query(self, request, values: dict) -> Response:
+    def _session_token(self, request) -> str:
+        """Return the session-bound CSRF token used for all token types.
+
+        Djanki authenticates the request through its session or API credential
+        classes and does not currently reject a missing ``token`` parameter, so
+        these values are informational compatibility tokens tied to the caller's
+        session rather than write authorisation.
+        """
+        http_request = getattr(request, "_request", request)
+        return get_token(http_request)
+
+    def _list_payload(self, request, values: dict) -> tuple[dict, dict[str, object]]:
         """Return the requested ``list`` modules and continuation tokens."""
         require(request.user, "read")
         modules = values["list_set"]
         payload: dict = {}
         continuation: dict[str, object] = {}
+        if "categorymembers" in modules:
+            rows, offset = self._category_members(
+                request,
+                values["cmtitle"],
+                values["cmnamespace_set"],
+                values["cmlimit"],
+                values["cmcontinue"],
+            )
+            payload["categorymembers"] = rows
+            if offset is not None:
+                continuation["cmcontinue"] = offset
         if "allpages" in modules:
             rows, token = self._allpages(request, values["aplimit"], values["apcontinue"])
             payload["allpages"] = rows
@@ -973,11 +1600,7 @@ class MediaWikiActionView(APIView):
             payload["tags"] = rows
             if next_offset is not None:
                 continuation["tgcontinue"] = next_offset
-        response: dict = {"query": payload}
-        if continuation:
-            continuation["continue"] = "||"
-            response["continue"] = continuation
-        return Response(response)
+        return payload, continuation
 
     def _all_images(self, limit: int, start: str, token: str) -> tuple[list[dict], str | None]:
         """Return active file records ordered by title."""
@@ -1366,13 +1989,34 @@ class MediaWikiActionView(APIView):
             )
         return rows
 
-    def _allpages(self, request, limit: int, token: str) -> tuple[list[dict], str | None]:
-        """Return active primary titles ordered by namespace and title."""
+    def _allpages(
+        self,
+        request,
+        limit: int,
+        token: str,
+        *,
+        namespace: int | None = None,
+        start: str = "",
+    ) -> tuple[list[dict], str | None]:
+        """Return active primary titles ordered by namespace and title.
+
+        ``namespace`` and ``start`` support the generator's ``gapnamespace`` and
+        ``gapfrom`` parameters; the list module leaves both unset and therefore
+        spans every namespace.
+        """
         bindings = TitleBinding.objects.filter(
             is_primary=True,
             released_at__isnull=True,
             page__is_deleted=False,
         ).select_related("page")
+        if namespace is not None:
+            bindings = bindings.filter(namespace=namespace)
+        if start and not token:
+            try:
+                start_key = normalize_title(start, namespace).key
+            except InvalidTitle as exc:
+                raise serializers.ValidationError({"gapfrom": exc.message}) from exc
+            bindings = bindings.filter(normalized_title__gte=start_key)
         if token:
             namespace_text, separator, title = token.partition("|")
             if separator and namespace_text.isdigit():
@@ -1404,6 +2048,64 @@ class MediaWikiActionView(APIView):
         )
         return rows, next_token
 
+    def _category_members(
+        self,
+        request,
+        category_title: str,
+        namespaces: list[int],
+        limit: int,
+        offset: int,
+    ) -> tuple[list[dict], int | None]:
+        """Return active category members in the MediaWiki ``categorymembers`` shape.
+
+        Membership is read from active ``property.CategoryBinding`` rows, so a
+        move or rename is reflected without a rebuild. Rows are ordered by the
+        effective sort key then page id; ``offset`` is an integer continuation
+        into that stable order.
+        """
+        from apps.property.models import CategoryBinding
+
+        raw_title, raw_namespace = _split_title(category_title, CATEGORY)
+        namespace = raw_namespace if raw_namespace == CATEGORY else CATEGORY
+        normalized = normalize_title(raw_title, namespace)
+        queryset = (
+            CategoryBinding.objects.filter(
+                released_at__isnull=True,
+                namespace=CATEGORY,
+                normalized_title=normalized.key,
+                page__is_deleted=False,
+            )
+            .select_related("page")
+            .prefetch_related(active_primary_bindings_prefetch("page__title_bindings"))
+        )
+        if namespaces:
+            queryset = queryset.filter(page__namespace__in=namespaces)
+        if not can_view_deleted(request.user):
+            queryset = queryset.filter(page__is_suppressed=False)
+        if not can_review_suppressed(request.user):
+            queryset = queryset.filter(
+                Q(page__current_revision__isnull=True) | Q(page__current_revision__suppressed=False)
+            )
+        offset = max(0, offset)
+        bindings = list(queryset.order_by("sort_key", "page_id")[offset : offset + limit + 1])
+        has_more = len(bindings) > limit
+        rows: list[dict] = []
+        for binding in bindings[:limit]:
+            page = binding.page
+            rows.append(
+                {
+                    "pageid": page.pk,
+                    "ns": page.namespace,
+                    "title": (
+                        _full_title(page.primary_title, page.namespace)
+                        if page.primary_title
+                        else f"Page {page.pk}"
+                    ),
+                    "sortkey": binding.sort_key,
+                }
+            )
+        return rows, offset + limit if has_more else None
+
     def _search_list(
         self, request, query: str, limit: int, offset: int, namespaces: list[int]
     ) -> tuple[list[dict], int | None]:
@@ -1432,17 +2134,58 @@ class MediaWikiActionView(APIView):
         ]
         return rows, offset + limit if has_more else None
 
-    def _revisions(self, request, page, values: dict) -> list[dict]:
-        """Return the requested revision properties, newest first."""
+    def _revisions(
+        self, request, page, values: dict, *, allow_continuation: bool = True
+    ) -> tuple[list[dict], str | None]:
+        """Return requested revision properties with timestamp/direction paging.
+
+        ``rvdir=older`` (default) walks newest first and ``newer`` walks oldest
+        first. ``rvstart``/``rvend`` bound the walk by creation time. The
+        ``rvcontinue`` token encodes the last row's timestamp and global revid so
+        the next page is exact even when timestamps collide.
+        """
         rvprops = values.get("rvprop_set", set())
+        direction = values.get("rvdir", "older")
         revisions = page.revisions.filter(deleted=False).select_related("author")
         if not can_review_suppressed(request.user):
             revisions = revisions.exclude(suppressed=True)
-        revisions = revisions.prefetch_related("slots__content", revision_tags_prefetch()).order_by(
-            "-page_rev_number"
-        )[: values["rvlimit"]]
+        start = values.get("rvstart_at")
+        end = values.get("rvend_at")
+        if start is not None:
+            revisions = revisions.filter(
+                **{f"created_at__{'lte' if direction == 'older' else 'gte'}": start}
+            )
+        if end is not None:
+            revisions = revisions.filter(
+                **{f"created_at__{'gte' if direction == 'older' else 'lte'}": end}
+            )
+        token = values.get("rvcontinue", "") if allow_continuation else ""
+        if token:
+            timestamp_text, separator, revision_text = token.partition("|")
+            parsed = parse_datetime(timestamp_text)
+            if not separator or parsed is None or not revision_text.isdigit():
+                raise serializers.ValidationError({"rvcontinue": "Invalid continuation token."})
+            if timezone.is_naive(parsed):
+                parsed = timezone.make_aware(parsed)
+            if direction == "older":
+                revisions = revisions.filter(
+                    Q(created_at__lt=parsed) | Q(created_at=parsed, pk__lt=int(revision_text))
+                )
+            else:
+                revisions = revisions.filter(
+                    Q(created_at__gt=parsed) | Q(created_at=parsed, pk__gt=int(revision_text))
+                )
+        order = ("-created_at", "-pk") if direction == "older" else ("created_at", "pk")
+        limit = values["rvlimit"]
+        found = list(
+            revisions.prefetch_related("slots__content", revision_tags_prefetch()).order_by(*order)[
+                : limit + 1
+            ]
+        )
+        has_more = len(found) > limit
+        selected = found[:limit]
         rows: list[dict] = []
-        for revision in revisions:
+        for revision in selected:
             main = next((slot for slot in revision.slots.all() if slot.role == "main"), None)
             row: dict = {}
             if "ids" in rvprops:
@@ -1472,7 +2215,11 @@ class MediaWikiActionView(APIView):
             if "tags" in rvprops:
                 row["tags"] = revision_tag_names(revision)
             rows.append(row)
-        return rows
+        next_token = None
+        if has_more and allow_continuation and selected:
+            last = selected[-1]
+            next_token = f"{last.created_at.isoformat()}|{last.pk}"
+        return rows, next_token
 
     def _edit(self, request, values: dict) -> Response:
         """Create or edit a wikitext page using the core services."""
