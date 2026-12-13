@@ -78,23 +78,71 @@ adapter, web UI, i18n, tests, docs, ADRs).
 ## Workstream C — Scribunto parity and tracking categories (ADR 0027)
 
 **Scope (M):** extend the Lua sandbox subset and surface errors as hidden
-categories.
+categories. `mw.html` is explicitly deferred: the renderer escapes all
+non-generated markup, so a raw-HTML channel (render-v2 + Rust parity + sanitizer)
+is a separate project; document that decision in ADR 0027.
 
-- Add `mw.html` (create/tag builders, wikitext/attr escaping, `tostring`), a
-  documented `mw.language` subset (`getContentLanguage`, `isRTL`, `formatNum`,
-  `plural`, `ucfirst`/`lcfirst`), and `mw.site.stats` (pages, articles, edits,
-  files, users) backed by cheap aggregate queries or a request-scoped cache.
-- Keep the existing instruction/memory budget; expose a per-render CPU/instruction
-  budget setting if not already configurable, document it, and test that runaway
-  modules are aborted and render empty text.
-- Tracking categories: when template expansion or a module errors/loops, add a
-  hidden category (`Pages with script errors`, `Pages with template loops`) to the
-  parsed categories exactly once per page; never let a failing module abort the
-  page render; keep user categories intact and deduplicated.
-- No schema change expected; if a migration is unavoidable it must be template-only.
-- Tests: Lua library behaviour, escaping, budget abort, error/loop category injection,
-  hidden rendering, idempotence, parser facts/conformance.
-- Docs: `docs/apps/template`, `docs/apps/parser`, ADR 0027.
+- Per-render wall-clock **and** instruction budget: shared deadline in
+  `_ExpansionBudget`, checked in every expansion loop and in the Lua debug hook;
+  configurable via a setting; runaway modules render empty text.
+- Add a documented `mw.language` subset (`getContentLanguage`, `new`/`getLanguage`,
+  `isRTL`, `getDir`, `formatNum`, `plural`, `ucfirst`/`lcfirst`) driven by
+  `settings.LANGUAGE_CODE`, with a pure-Lua prelude plus Python helpers.
+- Add `mw.site.stats` (pages, articles, edits, files, users) via one cheap
+  aggregate per page expansion, injected like `title_api`.
+- Tracking categories: `expand_templates_with_tracking()` returns text plus
+  tracking keys; template cycles, depth exhaustion, Lua errors and budget aborts
+  add `Pages with template loops` / `Pages with script errors`. Store them in a
+  server-managed `properties.tracking_categories` (stripped from client input),
+  merge into the category projection through a registered projection, add
+  `CategoryBinding.is_tracking` (property migration), hide them in page footers and
+  MediaWiki category output for readers, and include them in rebuilds.
+- Tests: Lua library behaviour, budget abort, stats, error/loop category injection,
+  hidden rendering, idempotence, rebuild, API output.
+- Docs: `docs/apps/template`, `docs/apps/parser`, `docs/apps/property`, ADR 0027.
+
+## Workstream E — Hook and plugin system completion (ADR 0030)
+
+**Scope (M):** make the typed hook host cover the features this program adds.
+
+- Audit `common/hooks.py` and `apps/extension` against every `emit_operation` and
+  service lifecycle event; list declared-but-never-fired and fired-but-untyped
+  hooks.
+- Add typed action/filter contracts (with args/return schemas) for at least:
+  revision before/after create, page delete/restore, block/unblock, protection
+  change, tag apply/remove, email send, rollback, and parser/render inputs.
+- Extend `manage.py plugins [--hooks] [--check]` so a listener with the wrong
+  signature, an unknown hook name, or a spec without a provider fails the check;
+  keep plugin discovery/priority/error-policy behaviour.
+- Wire the new contracts at the service boundaries after the feature branches merge
+  (phase E2), with plugin tests proving ordering, veto/abort, and error isolation.
+- Do not introduce runtime plugin installation or a sandbox; plugins remain trusted
+  in-process code.
+- Tests: registry, discovery, priorities, abort/error policy, check command,
+  end-to-end plugin observing a block/tag/rollback.
+- Docs: `docs/apps/extension`, `docs/common`, ADR 0030.
+
+## Workstream F — Rollback (ADR 0031)
+
+**Scope (M):** MediaWiki-style rollback, built on change tags.
+
+- `rollback_page(page, performer, target_user, base_revid)` service: find the most
+  recent contiguous revisions by `target_user`, restore the state before them as a
+  new revision, require `core.rollback`, respect protection/blocks and `base_revid`.
+- Apply the `rollback` change tag and emit an operation-log event and typed hook.
+- REST `POST /api/v1/pages/{id}/rollback`, MediaWiki `action=rollback`
+  (`title`/`pageid`, `user`, `summary`, `token` semantics matching the adapter), and
+  a web UI rollback link in history/recent changes for permitted users.
+- Permission `core.rollback` seeded to sysop, `MW_RIGHTS` mapping.
+- Tests: success, conflict, permission, protection, tags, bot flag, API parity.
+- Docs: `docs/apps/core`, `api`, `webui`, `user`; ADR 0031.
+
+## Wave 3 candidates (only after the above are green)
+
+- Partial blocks (page/namespace/action restriction model) — ADR 0032.
+- Watchlist change notifications (minimal watcher email on revision create, opt-in,
+  deduped) — ADR 0033.
+- Recent-changes log-row interleaving / grouped rows — ADR 0034.
 
 ## Workstream D — Web UI completion (ADR 0028)
 
