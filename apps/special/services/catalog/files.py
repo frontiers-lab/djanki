@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Exists, Min, OuterRef, Q, Sum
 
 from apps.core.exceptions import InvalidTitle
 from apps.core.models.page import Page
@@ -324,6 +324,96 @@ def _unused_categories(user) -> list[Page]:
     return [page for page in pages if page.canonical_title_key not in used]
 
 
+def _uncategorized_namespace_pages(user, namespace: int):
+    """Return visible live pages in ``namespace`` with no active category."""
+    return (
+        apply_visibility(
+            user,
+            Page.objects.filter(namespace=namespace, is_deleted=False),
+        )
+        .annotate(
+            has_category=Exists(
+                CategoryBinding.objects.filter(
+                    page=OuterRef("pk"),
+                    released_at__isnull=True,
+                )
+            )
+        )
+        .filter(has_category=False)
+        .prefetch_related(active_primary_bindings_prefetch())
+        .order_by("pk")
+    )
+
+
+UNCATEGORIZED_CATEGORIES = Listing(
+    slug="uncategorized-categories",
+    title="Uncategorized categories",
+    description="Category pages that are not members of a parent category.",
+    section="maintenance",
+    columns=(Column("title", "Category", "page"),),
+    source=lambda request, params: _uncategorized_namespace_pages(request.user, CATEGORY),
+    row=lambda page, user: [title_cell(CATEGORY, page.primary_title or f"Page {page.pk}")],
+    empty_message="Every category has a parent category.",
+)
+
+UNCATEGORIZED_TEMPLATES = Listing(
+    slug="uncategorized-templates",
+    title="Uncategorized templates",
+    description="Template pages that have no category.",
+    section="maintenance",
+    columns=(Column("title", "Template", "page"),),
+    source=lambda request, params: _uncategorized_namespace_pages(request.user, TEMPLATE),
+    row=lambda page, user: [title_cell(TEMPLATE, page.primary_title or f"Page {page.pk}")],
+    empty_message="Every template has a category.",
+)
+
+UNCATEGORIZED_IMAGES = Listing(
+    slug="uncategorized-images",
+    title="Uncategorized images",
+    description="Image files whose description page has no category.",
+    section="maintenance",
+    columns=(Column("title", "File", "file"),),
+    source=_uncategorized_files,
+    row=lambda file, user: [_file_cell(file)],
+    empty_message="Every image has a category.",
+)
+
+
+def _tracking_categories(request, params):
+    """Return server-managed tracking categories and visible member counts."""
+    return (
+        CategoryBinding.objects.filter(
+            is_tracking=True,
+            released_at__isnull=True,
+            page_id__in=_visible_page_ids(request.user),
+        )
+        .values("namespace", "normalized_title")
+        .annotate(
+            total=Count("page", distinct=True),
+            display=Min("display_title"),
+        )
+        .order_by("-total", "normalized_title")
+    )
+
+
+TRACKING_CATEGORIES = Listing(
+    slug="tracking-categories",
+    title="Tracking categories",
+    description="Server-managed tracking categories and how many pages they affect.",
+    section="pages",
+    columns=(
+        Column("title", "Category", "title"),
+        Column("members", "Members", "number"),
+    ),
+    source=_tracking_categories,
+    row=lambda row, user: [
+        title_cell(row["namespace"], row["display"]),
+        number_cell(row["total"]),
+    ],
+    empty_message="No tracking categories are in use.",
+)
+
+
 CATALOG: dict[str, Listing] = {
     listing.slug: listing
     for listing in (
@@ -338,6 +428,10 @@ CATALOG: dict[str, Listing] = {
         UNUSED_TEMPLATES,
         MOST_TRANSCLUSIONS,
         UNUSED_CATEGORIES,
+        UNCATEGORIZED_CATEGORIES,
+        UNCATEGORIZED_TEMPLATES,
+        UNCATEGORIZED_IMAGES,
+        TRACKING_CATEGORIES,
     )
 }
 """Listings owned by this module, keyed by route slug."""

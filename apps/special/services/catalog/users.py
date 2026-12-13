@@ -194,7 +194,62 @@ LOG = Listing(
     params=(Param("target_type", "Target type"), Param("event", "Event")),
 )
 
+
+def _group_members(request, params, group_name: str):
+    """Return live accounts that belong to the named group."""
+    return (
+        WikiUser.objects.filter(is_deleted=False, groups__name=group_name)
+        .prefetch_related("groups")
+        .distinct()
+        .order_by("username")
+    )
+
+
+def _group_member_row(member, user) -> list[dict[str, str]]:
+    """Return the user, group and join-date cells for one group member."""
+    return [
+        url_cell(
+            member.username,
+            reverse("wiki-contributions", kwargs={"username": member.username}),
+        ),
+        text_cell(", ".join(group.name for group in member.groups.all()) or "—"),
+        datetime_cell(member.date_joined),
+    ]
+
+
+LIST_ADMINS = Listing(
+    slug="list-admins",
+    title="Administrators",
+    description="Accounts in the sysop group.",
+    section="users",
+    columns=(
+        Column("user", "User", "text"),
+        Column("groups", "Groups", "text"),
+        Column("joined", "Joined", "datetime"),
+    ),
+    source=lambda request, params: _group_members(request, params, "sysop"),
+    row=_group_member_row,
+    empty_message="No administrators.",
+)
+
+LIST_BOTS = Listing(
+    slug="list-bots",
+    title="Bots",
+    description="Accounts in the bot group.",
+    section="users",
+    columns=(
+        Column("user", "User", "text"),
+        Column("groups", "Groups", "text"),
+        Column("joined", "Joined", "datetime"),
+    ),
+    source=lambda request, params: _group_members(request, params, "bot"),
+    row=_group_member_row,
+    empty_message="No bots.",
+)
+
+
 CATALOG: dict[str, Listing] = {
-    listing.slug: listing for listing in (ACTIVE_USERS, USER_CONTRIBUTIONS, USERS, GROUPS, LOG)
+    listing.slug: listing
+    for listing in (ACTIVE_USERS, USER_CONTRIBUTIONS, USERS, GROUPS, LOG, LIST_ADMINS, LIST_BOTS)
 }
 """Listings owned by this module, keyed by route slug."""

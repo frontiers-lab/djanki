@@ -8,6 +8,7 @@ from django.db.models import Count, Exists, Min, OuterRef, Q
 from django.utils import timezone
 
 from apps.core.exceptions import InvalidTitle, PageNotFound, RedirectLoop
+from apps.core.models.interwiki import InterwikiPrefix
 from apps.core.models.link_binding import ExternalLinkBinding, LinkBinding
 from apps.core.models.page import Page
 from apps.core.models.revision import Revision
@@ -357,6 +358,55 @@ LONELY_TALK_PAGES = Listing(
     row=lambda page, user: [page_cell(page), datetime_cell(page.created_at)],
 )
 
+
+def _interwiki_prefix_keys() -> list[str]:
+    """Return normalized prefix keys used at the start of interwiki links."""
+    return [row.prefix.casefold().replace("_", " ") for row in InterwikiPrefix.objects.all()]
+
+
+def _without_interwiki(request, params):
+    """Return visible live pages that have no active interwiki-prefixed link.
+
+    Interwiki targets are projected into ``LinkBinding`` like any other
+    ``[[prefix:Target]]`` link; a registered prefix distinguishes them from local
+    titles. When the interwiki map is empty every page qualifies.
+    """
+    prefixes = _interwiki_prefix_keys()
+    queryset = apply_visibility(
+        request.user,
+        Page.objects.filter(is_deleted=False, redirect_target__isnull=True),
+    )
+    namespace = params.get("namespace", "")
+    if namespace.isdigit():
+        queryset = queryset.filter(namespace=int(namespace))
+    if prefixes:
+        interwiki = Q()
+        for prefix in prefixes:
+            interwiki |= Q(normalized_title__startswith=f"{prefix}:")
+        has_interwiki = Exists(
+            LinkBinding.objects.filter(
+                source_page=OuterRef("pk"),
+                kind=LinkBinding.KIND_LINK,
+                released_at__isnull=True,
+            ).filter(interwiki)
+        )
+        queryset = queryset.annotate(has_interwiki=has_interwiki).filter(has_interwiki=False)
+    return queryset.prefetch_related(active_primary_bindings_prefetch()).order_by("namespace", "pk")
+
+
+WITHOUT_INTERWIKI = Listing(
+    slug="without-interwiki",
+    title="Pages without interwiki",
+    description="Pages that contain no link to a registered interwiki prefix.",
+    section="links",
+    columns=(Column("title", "Title", "page"),),
+    source=_without_interwiki,
+    row=lambda page, user: [page_cell(page)],
+    params=(Param("namespace", "Namespace", max_length=3),),
+    empty_message="Every page has an interwiki link.",
+)
+
+
 CATALOG: dict[str, Listing] = {
     listing.slug: listing
     for listing in (
@@ -369,6 +419,7 @@ CATALOG: dict[str, Listing] = {
         RELATED_CHANGES,
         EXTERNAL_LINK_SEARCH,
         LONELY_TALK_PAGES,
+        WITHOUT_INTERWIKI,
     )
 }
 """Listings owned by this module, keyed by route slug."""

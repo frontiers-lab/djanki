@@ -56,6 +56,9 @@ from apps.webui.views.special import (
     special_namespaces_view,
     special_nuke_view,
     special_page_info_view,
+    special_random_in_category_view,
+    special_random_in_namespace_view,
+    special_random_redirect_view,
     special_random_view,
     special_replace_text_view,
     special_statistics_view,
@@ -143,6 +146,21 @@ urlpatterns = [
     ),
     path("special/log/<slug:log_type>/", special_log_view, name="wiki-special-log"),
     path("special/random/", special_random_view, name="wiki-special-random"),
+    path(
+        "special/random-in-category/",
+        special_random_in_category_view,
+        name="wiki-special-random-in-category",
+    ),
+    path(
+        "special/random-in-namespace/",
+        special_random_in_namespace_view,
+        name="wiki-special-random-in-namespace",
+    ),
+    path(
+        "special/random-redirect/",
+        special_random_redirect_view,
+        name="wiki-special-random-redirect",
+    ),
     path("special/page-info/", special_page_info_view, name="wiki-special-page-info"),
     path(
         "special/cite-this-page/",

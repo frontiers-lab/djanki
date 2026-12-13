@@ -48,6 +48,45 @@ talk pages. `/special/page-info/`, `/special/category-tree/`,
 views built from the same projections; `/special/random/` redirects to a random
 visible page.
 
+### Remaining reports
+
+ADR 0057 fills the remaining MediaWiki-style maintenance and report pages. They
+are ordinary catalogue listings unless noted:
+
+| Route | Behaviour |
+| --- | --- |
+| `/special/prefix-index/` | Active primary titles filtered by normalized `prefix` and `namespace` |
+| `/special/deadend-pages/` | Live non-redirect pages with no active outbound link |
+| `/special/ancient-pages/` | Live pages ordered by creation time, oldest first |
+| `/special/fewest-revisions/` | Live pages ordered by ascending `revision_count` |
+| `/special/without-interwiki/` | Pages with no link whose target uses a registered `InterwikiPrefix` |
+| `/special/list-admins/` | Read-only list of accounts in the `sysop` group |
+| `/special/list-bots/` | Read-only list of accounts in the `bot` group |
+| `/special/tracking-categories/` | Active `is_tracking` category bindings with visible member counts |
+| `/special/unpatrolled-pages/` | Unpatrolled current revisions; requires `core.patrol_revision` |
+| `/special/pages-with-prop/` | Narrow property report for `defaultsort` and optional `displaytitle` |
+| `/special/uncategorized-categories/` | Category pages with no parent category |
+| `/special/uncategorized-templates/` | Template pages with no category |
+| `/special/uncategorized-images/` | Image files whose description page has no category |
+
+Every page-based source applies `apply_visibility`, so suppressed pages and
+revisions stay hidden from callers without review rights. `UnpatrolledPages` is
+the only one with an extra `required_action`; `ListAdmins` and `ListBots` are
+readable by any caller with `core.read`.
+
+`PagesWithProp` is intentionally narrower than MediaWiki `page_props`: Djanki
+stores properties in the JSON properties slot, so it reads
+`properties.default_sort_key` for `prop=defaultsort` and the optional
+`properties.display_title` key for `prop=displaytitle`. SQL prefilters rows by
+the JSON key text and the source verifies the parsed value. Unknown property
+names return no rows. See ADR 0057.
+
+`/special/random-in-category/`, `/special/random-in-namespace/` and
+`/special/random-redirect/` are bespoke redirect views rather than listings. They
+accept `category` or `namespace` query parameters, choose from visible pages (or
+visible redirects), and return 404 when no candidate exists. The special index
+links all four random tools.
+
 ### Dedicated logs
 
 `/special/log/<log_type>/` renders one MediaWiki-style log type from the unified

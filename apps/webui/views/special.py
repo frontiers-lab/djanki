@@ -35,9 +35,10 @@ from apps.core.exceptions import (
 from apps.core.models.link_binding import LinkBinding
 from apps.core.models.page import Page
 from apps.core.models.site import SiteConfig
-from apps.core.namespaces import namespace_name, namespaces_info
+from apps.core.namespaces import CATEGORY, namespace_name, namespaces_info
 from apps.core.permissions import can, can_review_suppressed
 from apps.core.selectors import visible_pages
+from apps.core.titles import normalize_title
 from apps.core.services.interwiki import (
     add_interwiki_prefix,
     delete_interwiki_prefix,
@@ -162,11 +163,10 @@ def special_log_view(request, log_type: str) -> HttpResponse:
     return _render_listing(request, entry, log_type=log_type)
 
 
-def special_random_view(request) -> HttpResponse:
-    """Redirect to a random visible page."""
+def _random_page_redirect(request, queryset) -> HttpResponse:
+    """Redirect to a random page from a ready-filtered queryset, or 404."""
     if not can(request.user, "read"):
         return HttpResponseForbidden(ui("You may not read this wiki."))
-    queryset = visible_pages(request.user)
     count = queryset.count()
     if count == 0:
         raise Http404
@@ -175,6 +175,63 @@ def special_random_view(request) -> HttpResponse:
     if not title:
         raise Http404
     return HttpResponseRedirect(page_url(page.namespace, title))
+
+
+def special_random_view(request) -> HttpResponse:
+    """Redirect to a random visible page."""
+    return _random_page_redirect(request, visible_pages(request.user))
+
+
+def special_random_in_category_view(request) -> HttpResponse:
+    """Redirect to a random visible page in the requested category."""
+    if not can(request.user, "read"):
+        return HttpResponseForbidden(ui("You may not read this wiki."))
+    raw = (request.GET.get("category") or "").strip()
+    if not raw:
+        raise Http404
+    try:
+        normalized = normalize_title(raw, CATEGORY)
+    except InvalidTitle as exc:
+        raise Http404 from exc
+    member_ids = CategoryBinding.objects.filter(
+        namespace=CATEGORY,
+        normalized_title=normalized.key,
+        released_at__isnull=True,
+    ).values("page_id")
+    return _random_page_redirect(
+        request,
+        visible_pages(request.user).filter(pk__in=member_ids),
+    )
+
+
+def special_random_in_namespace_view(request) -> HttpResponse:
+    """Redirect to a random visible page in the requested namespace."""
+    if not can(request.user, "read"):
+        return HttpResponseForbidden(ui("You may not read this wiki."))
+    raw = (request.GET.get("namespace") or "0").strip()
+    if not raw.isdigit():
+        raise Http404
+    return _random_page_redirect(
+        request,
+        visible_pages(request.user).filter(namespace=int(raw)),
+    )
+
+
+def special_random_redirect_view(request) -> HttpResponse:
+    """Redirect to a random visible redirect page, optionally by namespace."""
+    if not can(request.user, "read"):
+        return HttpResponseForbidden(ui("You may not read this wiki."))
+    queryset = visible_pages(request.user).filter(
+        redirect_target__isnull=False,
+        redirect_target__is_deleted=False,
+    )
+    raw = (request.GET.get("namespace") or "").strip()
+    if raw:
+        if not raw.isdigit():
+            raise Http404
+        queryset = queryset.filter(namespace=int(raw))
+    queryset = apply_visibility(request.user, queryset, lookup="redirect_target")
+    return _random_page_redirect(request, queryset)
 
 
 def special_page_info_view(request) -> HttpResponse:
