@@ -2,6 +2,7 @@
 
 from .content import Content
 from .interwiki import InterwikiPrefix
+from .job import Job, JobStatus
 from .link_binding import ExternalLinkBinding, LinkBinding
 from .merge_proposal import MergeProposal, MergeProposalItem
 from .outbox import OutboxEvent
@@ -19,6 +20,8 @@ __all__ = [
     "Content",
     "ExternalLinkBinding",
     "InterwikiPrefix",
+    "Job",
+    "JobStatus",
     "LinkBinding",
     "MergeProposal",
     "MergeProposalItem",

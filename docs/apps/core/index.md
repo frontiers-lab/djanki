@@ -31,6 +31,7 @@ remains for MediaWiki compatibility; `edit_page` preserves the current model and
 | `RevisionTag` | One tag applied to one revision, with the applying actor and time |
 | `InterwikiPrefix` | Case-insensitively unique prefix mapping to an absolute URL template containing `$1` |
 | `OutboxEvent` | Transactional outbox row with a versioned delivery envelope |
+| `Job` | Persistent background job with payload, state, attempts and exponential backoff |
 
 A revision always has exactly two slots. Unchanged slots reuse the previous `Content`
 row, so a property edit does not duplicate text and a text edit does not duplicate the
@@ -63,6 +64,7 @@ properties JSON.
 | `services/xml_import.py` | `parse_export`, `import_xml` — restricted MediaWiki XML import (ADR 0054) |
 | `services/events.py` | `record_event`, payload builders — transactional outbox recording |
 | `services/outbox.py` | `relay_outbox`, `resolve_sink`, `log_sink` — outbox delivery |
+| `services/jobs.py` | `enqueue`, `claim_jobs`, `run_job`, `complete_job`, `fail_job`, `run_pending_jobs`, `register_job_handler`, `ping_job` — background job queue (ADR 0060) |
 | `projections.py` | `register_projection_sync`, `register_projection_release`, `sync_projections`, `release_projections` — projection registry |
 | `hooks.py` | `register_hook`, `dispatch_hook`, `emit_operation`, `apply_filters` — the domain façade over `common.hooks` (ADR 0020) |
 
@@ -108,6 +110,51 @@ before-action `HookVeto` becomes `HookVetoed` (an ordinary domain error) after
 rolling the transaction back. See
 [hooks-v1](../../contracts/hooks-v1.md) and
 [ADR 0030](../../arch/decisions/0030-typed-hook-completion.md).
+
+## Background job queue
+
+`Job` and `services/jobs.py` add a persistent work queue (ADR 0060). This
+**complements the transactional outbox rather than replacing it**: the outbox
+delivers events to arbitrary sinks at least once, while a job records deferred
+work that one worker executes and retries. Writers call
+`enqueue(type, payload, run_after=None)` inside their existing
+`transaction.atomic()` block, so a rejected write leaves no job and a committed
+write always has one. Payloads are canonical JSON text with sorted keys, not a
+`JSONField`, so they serialize identically on SQLite and PostgreSQL.
+
+`claim_jobs(limit)` selects pending rows whose `run_after` is due, oldest first,
+and transitions them to `running` with `attempts` incremented and `started_at`
+set. On PostgreSQL the select uses `SELECT ... FOR UPDATE SKIP LOCKED`, so
+concurrent workers skip locked rows; SQLite ignores row locks, so the claim falls
+back to a lock-free candidate read plus a conditional `pending -> running`
+update. Real row locking is verified by the PostgreSQL CI job. Handlers run
+outside the claim transaction and receive only the decoded payload mapping.
+
+`run_job(job)` treats an unknown type, corrupt payload JSON and any handler
+exception as a failure. `fail_job` returns the job to `pending` with
+`run_after = now + min(3600, 30 * 2 ** (attempts - 1))` seconds until `attempts`
+reaches `max_attempts`, then marks it terminally `failed`; `complete_job` marks a
+running job `done`. Both transitions are conditional on `running`, which makes a
+duplicate completion or failure a no-op. One failing handler never stops the rest
+of a pass.
+
+Handlers are process-local and registered at startup. Core registers `ping` (a
+no-op smoke handler); `apps.search` registers `search.reindex`, which calls
+`push_page()` and is a no-op when `DJANKI_SEARCH_SERVICE_URL` is unset. Search
+also subscribes to the synchronous `revision.after_create` hook emitted alongside
+`revision.created`; it does **not** consume outbox rows, so the relay's
+at-least-once retries cannot enqueue a second job for one revision.
+
+Drain the queue from cron or a worker loop:
+
+```bash
+uv run python manage.py run_jobs --limit 100   # one bounded pass
+uv run python manage.py run_jobs --once        # one job per invocation
+```
+
+The command is idempotent and prints `processed=... failed=... retried=...`.
+A crashed worker leaves a row in `running`; recovery is currently a manual
+`status` reset, and a lease/reaper is a follow-up.
 
 ## Change tags
 

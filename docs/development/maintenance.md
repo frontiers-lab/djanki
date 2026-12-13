@@ -59,7 +59,7 @@ maintenance script has no session and no `change_user_rights` permission.
 | --- | --- |
 | `maintenance/createAndPromote.php` | `manage.py create_and_promote` |
 | `maintenance/update.php` | `manage.py migrate` |
-| `maintenance/runJobs.php` | `manage.py relay_outbox` |
+| `maintenance/runJobs.php` | `manage.py run_jobs` (background job queue) and `manage.py relay_outbox` (event delivery) |
 | `maintenance/rebuildRecentChanges.php` | `manage.py rebuild_link_bindings` / `rebuild_title_bindings` |
 | `maintenance/populateCategory.php` | `manage.py rebuild_category_bindings` |
 | `maintenance/rebuildSearchIndex.php` | `manage.py rebuild_search_index` / `push_search_index` |
@@ -69,6 +69,10 @@ maintenance script has no session and no `change_user_rights` permission.
 | `maintenance/deleteOldRevisions.php` | `manage.py gc_content` (content GC, not a revision-deletion equivalent) |
 
 `manage.py sync_user_rights` applies expiring grants; run it from cron or a timer.
+`manage.py run_jobs` drains the persistent background job queue (ADR 0060) in one
+bounded pass (default 100 jobs); `--once` processes a single job per invocation.
+It reports `processed`, terminal `failed` and `retried` counts and is safe to rerun.
+`manage.py relay_outbox` remains the separate at-least-once event delivery pass.
 `manage.py seed_groups` restores the seeded group and permission sets. The same
 rebuild actions are available at `/special/maintenance/` for interface
 administrators who prefer the browser.
