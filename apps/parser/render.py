@@ -4,10 +4,10 @@ The renderer is deliberately small and safe. It escapes every input character an
 only emits the tags it generates: ``p``, ``h1``-``h6``, ``ul``, ``ol``, ``li``,
 ``a``, ``strong``, ``em``, ``sup``, ``sub``, ``span``, ``pre``, ``code``, ``br``,
 ``hr``, ``blockquote``, ``table``, ``tr``, ``th``, ``td``, ``caption``, ``div``,
-``img``, ``figure`` and ``figcaption``. Raw HTML in the source is never passed
-through. Templates are expanded before rendering by ``apps.template``, so
-references defined inside transcluded templates reach this renderer and are
-collected with the page's own references.
+``img``, ``figure``, ``figcaption``, ``audio`` and ``video``. Raw HTML in the
+source is never passed through. Templates are expanded before rendering by
+``apps.template``, so references defined inside transcluded templates reach this
+renderer and are collected with the page's own references.
 
 The contract is ``docs/contracts/render-v1.md``; the canonical cases are
 ``apps/parser/contracts/render-v1.json``.
@@ -59,6 +59,8 @@ class _RenderContext:
     image_map: Mapping[str, str] = field(default_factory=dict)
     interwiki_map: Mapping[str, str] = field(default_factory=dict)
     existing_titles: Set[str] | None = None
+    thumbnail_map: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    media_map: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -187,6 +189,8 @@ def render_wikitext_html(
     image_map: Mapping[str, str] | None = None,
     interwiki_map: Mapping[str, str] | None = None,
     existing_titles: Set[str] | None = None,
+    thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
+    media_map: Mapping[str, str] | None = None,
 ) -> str:
     """Render one wikitext document to escaped HTML.
 
@@ -198,12 +202,21 @@ def render_wikitext_html(
     :func:`title_key`); when it is supplied, an internal link whose key is absent
     gets ``class="new"``. Every source character outside generated tags is
     escaped.
+
+    ``thumbnail_map`` maps a file name to ``{width: url}``; when a link requests a
+    numeric width and the map has that width, the thumbnail URL replaces the
+    original image URL. ``media_map`` maps a file name to its MIME type, so an
+    allowlisted audio/video file renders as ``<audio controls>`` or
+    ``<video controls>`` instead of an ``img``. Both maps default to empty, which
+    preserves the original-URL and image behaviour.
     """
     ctx = _RenderContext(
         link_prefix=link_prefix,
         image_map=image_map or {},
         interwiki_map=interwiki_map or {},
         existing_titles=existing_titles,
+        thumbnail_map=thumbnail_map or {},
+        media_map=media_map or {},
     )
     text = (wikitext or "").replace("\r\n", "\n").replace("\r", "\n")
     document = _prepare_document(text)
@@ -1022,9 +1035,20 @@ def _render_inline_plain(text: str, ctx: _RenderContext) -> str:
     return "".join(parts)
 
 
-def _render_image(image_url: str, filename: str, caption: str | None) -> str:
-    """Render a mapped file as an image with the supported MediaWiki options."""
+def _render_image(
+    image_url: str,
+    filename: str,
+    caption: str | None,
+    thumbnails: Mapping[str, str] | None = None,
+) -> str:
+    """Render a mapped file as an image with the supported MediaWiki options.
+
+    A numeric width uses ``thumbnails[width]`` when the caller supplied a
+    thumbnail for that width; otherwise the original ``image_url`` is kept.
+    """
     options = _file_parameters(caption)
+    if options.width and thumbnails is not None:
+        image_url = thumbnails.get(options.width, image_url)
     alt = options.caption or filename
     classes: list[str] = []
     if options.alignment:
@@ -1111,6 +1135,18 @@ def _file_parameters(caption: str | None) -> _ImageOptions:
     )
 
 
+def _render_media(media_url: str, filename: str, mime_type: str) -> str:
+    """Render a mapped audio/video file as a controls element.
+
+    Only the ``audio/`` and ``video/`` prefixes select an element here; callers
+    pass an allowlisted MIME type from the file service. The filename is escaped
+    fallback text for clients that cannot play the media.
+    """
+    if mime_type.startswith("audio/"):
+        return f'<audio controls src="{escape(media_url)}">{escape(filename)}</audio>'
+    return f'<video controls src="{escape(media_url)}">{escape(filename)}</video>'
+
+
 def render_wiki_link(
     raw_target: str,
     caption: str | None,
@@ -1119,6 +1155,8 @@ def render_wiki_link(
     image_map: Mapping[str, str] | None = None,
     interwiki_map: Mapping[str, str] | None = None,
     existing_titles: Set[str] | None = None,
+    thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
+    media_map: Mapping[str, str] | None = None,
 ) -> str:
     """Render one wiki link (``[[Target|caption]]``) to HTML.
 
@@ -1128,9 +1166,17 @@ def render_wiki_link(
     unknown prefix keeps the ordinary internal-link behaviour. When
     ``existing_titles`` is supplied, an internal link absent from the set gets
     ``class="new"``.
+
+    A File link with an entry in ``image_map`` renders media markup: an allowlisted
+    audio or video MIME type in ``media_map`` becomes ``<audio controls>`` or
+    ``<video controls>``, and anything else becomes an ``img``. A numeric width
+    uses ``thumbnail_map[name][width]`` when present and otherwise keeps the
+    original URL.
     """
     images = image_map or {}
     interwikis = interwiki_map or {}
+    thumbnails = thumbnail_map or {}
+    media = media_map or {}
     raw_target = (raw_target or "").strip()
     target = raw_target.split("#", 1)[0].strip()
     prefix, separator, remainder = target.partition(":")
@@ -1162,7 +1208,10 @@ def render_wiki_link(
             filename = remainder.strip() or target
             image_url = images.get(filename)
             if image_url is not None:
-                return _render_image(image_url, filename, caption)
+                mime_type = media.get(filename, "")
+                if mime_type.startswith(("audio/", "video/")):
+                    return _render_media(image_url, filename, mime_type)
+                return _render_image(image_url, filename, caption, thumbnails.get(filename))
             href = f"{link_prefix}{quote(target.replace(' ', '_'), safe='')}"
             return f'<a class="file" href="{escape(href)}">{_render_emphasis(filename)}</a>'
     label = (caption if caption is not None else target).strip() or target or raw_target
@@ -1184,6 +1233,8 @@ def _render_link(match: re.Match[str], ctx: _RenderContext) -> str:
         image_map=ctx.image_map,
         interwiki_map=ctx.interwiki_map,
         existing_titles=ctx.existing_titles,
+        thumbnail_map=ctx.thumbnail_map,
+        media_map=ctx.media_map,
     )
 
 

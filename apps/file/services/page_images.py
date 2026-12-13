@@ -30,8 +30,9 @@ from apps.file.services.names import resolve_file_names
 class PageImage:
     """A page's representative image and the URL that serves it.
 
-    ``width`` and ``height`` are always ``None`` today: file records store no
-    pixel dimensions, so callers must treat them as optional metadata.
+    ``width`` and ``height`` come from the file record's optional metadata and are
+    ``None`` for uploads made before Pillow-based extraction or with Pillow
+    unavailable.
     """
 
     title: str
@@ -86,5 +87,7 @@ def representative_image(page, user) -> PageImage | None:
         return PageImage(
             title=normalize_title(file_record.title, FILE).full_title,
             url=reverse("api-file-inline", kwargs={"file_id": file_record.pk}),
+            width=file_record.width,
+            height=file_record.height,
         )
     return None

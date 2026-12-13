@@ -105,6 +105,8 @@ class WikitextParser(Protocol):
         image_map: Mapping[str, str] | None = None,
         interwiki_map: Mapping[str, str] | None = None,
         existing_titles: Set[str] | None = None,
+        thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
+        media_map: Mapping[str, str] | None = None,
     ) -> str:
         """Render one wikitext document to escaped HTML."""
         ...
@@ -115,6 +117,8 @@ class WikitextParser(Protocol):
         *,
         link_prefix: str = "/wiki/",
         image_map: Mapping[str, str] | None = None,
+        thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
+        media_map: Mapping[str, str] | None = None,
     ) -> str:
         """Render one native Markdown document to escaped HTML."""
         ...
@@ -193,6 +197,8 @@ def render_wikitext(
     image_map: Mapping[str, str] | None = None,
     interwiki_map: Mapping[str, str] | None = None,
     existing_titles: Set[str] | None = None,
+    thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
+    media_map: Mapping[str, str] | None = None,
 ) -> str:
     """Render wikitext to escaped HTML through the registered implementation.
 
@@ -203,6 +209,12 @@ def render_wikitext(
     renderer title keys (``apps.parser.render.title_key``) used to mark internal
     links to non-existent pages with ``class="new"``; callers resolve the
     document's link targets and build the set.
+
+    ``thumbnail_map`` and ``media_map`` are optional renderer hints: a numeric
+    width may use a resolved thumbnail URL, and an allowlisted audio/video MIME
+    type selects media markup. Implementations that do not support them (such as
+    the Rust render service) ignore the maps and keep the original image URL, so
+    passing them never changes the render-v1 contract.
 
     Raises:
         ParserNotConfigured: If no parser app has registered an implementation.
@@ -215,6 +227,8 @@ def render_wikitext(
         image_map=image_map,
         interwiki_map=interwiki_map,
         existing_titles=existing_titles,
+        thumbnail_map=thumbnail_map,
+        media_map=media_map,
     )
 
 
@@ -223,12 +237,23 @@ def render_markdown_text(
     *,
     link_prefix: str = "/wiki/",
     image_map: Mapping[str, str] | None = None,
+    thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
+    media_map: Mapping[str, str] | None = None,
 ) -> str:
     """Render native Markdown through the registered parser implementation.
+
+    ``thumbnail_map`` and ``media_map`` are optional renderer hints with the same
+    meaning as in :func:`render_wikitext`; implementations may ignore them.
 
     Raises:
         ParserNotConfigured: If no parser app has registered an implementation.
     """
     if _IMPLEMENTATION is None:
         raise ParserNotConfigured()
-    return _IMPLEMENTATION.render_markdown(text, link_prefix=link_prefix, image_map=image_map)
+    return _IMPLEMENTATION.render_markdown(
+        text,
+        link_prefix=link_prefix,
+        image_map=image_map,
+        thumbnail_map=thumbnail_map,
+        media_map=media_map,
+    )

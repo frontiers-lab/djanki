@@ -129,6 +129,25 @@ Render depth beyond the original primitives ([ADR 0056](../../arch/decisions/005
 Scribunto/Lua semantics and nested/numbered tables of contents are not
 rendered; the supported grammar is complete for the checked-in contract.
 
+### Thumbnail and media hints
+
+The Python renderer accepts two optional maps in addition to `image_map` (ADR
+0069):
+
+- `thumbnail_map`: `{file name: {width: url}}`. A numeric `NNpx` width uses the
+  matching URL when present and otherwise keeps the original URL; the `width`
+  attribute is emitted either way.
+- `media_map`: `{file name: MIME type}`. An allowlisted `audio/*` or `video/*`
+  value renders `<audio controls src="…">name</audio>` or
+  `<video controls src="…">name</video>` instead of an `img`.
+
+The file app builds both maps (`file.services.files.render_file_maps()`) from the
+resolved file links; the maps default to empty. The **Rust render service does not
+receive them**: its `/internal/v1/render` request still carries only `images` and
+`interwiki`, so it keeps the original image URL and image markup. The remote adapter
+accepts the hints and ignores them. A future render-v2 contract can add the maps
+without changing the current one.
+
 ### Interwiki links
 
 Both render-v1 implementations accept an optional `interwiki` request object that

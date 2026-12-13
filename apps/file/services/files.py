@@ -7,6 +7,7 @@ import mimetypes
 import uuid
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.files.storage import default_storage
@@ -42,6 +43,13 @@ from apps.file.services.description import (
     build_file_properties,
     description_page,
 )
+from apps.file.services.media import (
+    extract_image_metadata,
+    is_playable_audio,
+    is_playable_video,
+    is_raster_image,
+)
+from apps.file.services.thumbnails import THUMBNAIL_WIDTHS, thumbnail_url
 
 
 def _file_metadata(uploaded_file: UploadedFile) -> tuple[str, str, int]:
@@ -97,6 +105,7 @@ def upload_file(
     if normalized.namespace != FILE_NAMESPACE:
         raise InvalidTitle("Files must use the File namespace")
     mime_type = mimetypes.guess_type(original_name)[0] or "application/octet-stream"
+    metadata = extract_image_metadata(uploaded_file, mime_type)
     storage_key: str | None = None
 
     try:
@@ -122,6 +131,9 @@ def upload_file(
                     original_name=original_name,
                     mime_type=mime_type,
                     size=size,
+                    width=metadata.width,
+                    height=metadata.height,
+                    exif=metadata.exif,
                     sha1=sha1,
                     uploaded_by=author,
                     revision_count=1,
@@ -140,6 +152,9 @@ def upload_file(
                 file_record.original_name = original_name
                 file_record.mime_type = mime_type
                 file_record.size = size
+                file_record.width = metadata.width
+                file_record.height = metadata.height
+                file_record.exif = metadata.exif
                 file_record.sha1 = sha1
                 file_record.uploaded_by = author
                 file_record.revision_count = revision_number
@@ -149,6 +164,9 @@ def upload_file(
                         "original_name",
                         "mime_type",
                         "size",
+                        "width",
+                        "height",
+                        "exif",
                         "sha1",
                         "uploaded_by",
                         "revision_count",
@@ -162,6 +180,9 @@ def upload_file(
                 original_name=original_name,
                 mime_type=mime_type,
                 size=size,
+                width=metadata.width,
+                height=metadata.height,
+                exif=metadata.exif,
                 sha1=sha1,
                 uploaded_by=author,
                 comment=comment,
@@ -475,15 +496,32 @@ def restore_file(
         raise FileConflict(details={"title": file_record.title}) from exc
 
 
-def image_render_maps(text: str) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
-    """Return the inline-URL map and media-viewer metadata for linked files.
+@dataclass(frozen=True)
+class FileRenderMaps:
+    """Renderer inputs derived from the file links in one document.
 
-    The first map is the renderer's ``image_map``: written names, normalized
-    display names and primary file titles all point at the same inline URL.
-    The second map is keyed by that inline URL and carries what the browser's
-    lightbox needs but the rendered ``img`` cannot express: the primary file
-    name, its description-page URL and its download URL. Keying by URL lets the
-    client match images without re-implementing title normalization.
+    ``images`` maps written names, normalized display names and primary titles to
+    the inline URL, which is also the key set of ``viewer`` (the browser's viewer
+    metadata keyed by URL). ``media`` maps the same names to
+    their MIME type so the renderer can choose ``<audio>``/``<video>`` markup, and
+    ``thumbnails`` maps them to ``{width: url}`` so a numeric width can use the
+    scaled endpoint when Pillow is installed.
+    """
+
+    images: dict[str, str]
+    viewer: dict[str, dict[str, str]]
+    media: dict[str, str]
+    thumbnails: dict[str, dict[str, str]]
+
+
+def render_file_maps(text: str) -> FileRenderMaps:
+    """Return renderer maps for every file linked in ``text``.
+
+    Names resolve through description-page aliases and redirects. The image map
+    includes the written name, the normalized display name and the primary file
+    title for each resolved file so the renderer's exact-name lookup succeeds.
+    Thumbnail URLs are only offered for allowlisted raster images when Pillow is
+    installed; otherwise the renderer keeps the original inline URL.
     """
     from apps.core.exceptions import InvalidTitle
     from apps.core.namespaces import FILE
@@ -494,12 +532,14 @@ def image_render_maps(text: str) -> tuple[dict[str, str], dict[str, dict[str, st
     raw_names = list(parse_wikitext(text).images)
     resolved = resolve_file_names(raw_names)
     if not resolved:
-        return {}, {}
+        return FileRenderMaps({}, {}, {}, {})
     url_by_key = {
         key: reverse("api-file-inline", kwargs={"file_id": file_record.pk})
         for key, file_record in resolved.items()
     }
     viewer: dict[str, dict[str, str]] = {}
+    media_by_key: dict[str, str] = {}
+    thumbnails_by_key: dict[str, dict[str, str]] = {}
     for key, file_record in resolved.items():
         inline_url = url_by_key[key]
         viewer[inline_url] = {
@@ -507,7 +547,17 @@ def image_render_maps(text: str) -> tuple[dict[str, str], dict[str, dict[str, st
             "page": reverse("wiki-page", kwargs={"title": f"File:{file_record.title}"}),
             "download": reverse("api-file-download", kwargs={"file_id": file_record.pk}),
         }
+        media_by_key[key] = file_record.mime_type
+        width_urls: dict[str, str] = {}
+        if is_raster_image(file_record.mime_type):
+            for width in THUMBNAIL_WIDTHS:
+                url = thumbnail_url(file_record, width)
+                if url is not None:
+                    width_urls[str(width)] = url
+        thumbnails_by_key[key] = width_urls
     urls: dict[str, str] = {}
+    media: dict[str, str] = {}
+    thumbnails: dict[str, dict[str, str]] = {}
     for raw in raw_names:
         try:
             normalized = normalize_title(raw, FILE)
@@ -516,10 +566,30 @@ def image_render_maps(text: str) -> tuple[dict[str, str], dict[str, dict[str, st
         url = url_by_key.get(normalized.key)
         if url is None:
             continue
-        urls[raw] = url
-        urls[normalized.display] = url
-        urls[resolved[normalized.key].title] = url
-    return urls, viewer
+        file_record = resolved[normalized.key]
+        for name in (raw, normalized.display, file_record.title):
+            urls[name] = url
+            media[name] = media_by_key[normalized.key]
+            thumbnails[name] = thumbnails_by_key[normalized.key]
+    return FileRenderMaps(images=urls, viewer=viewer, media=media, thumbnails=thumbnails)
+
+
+def image_render_maps(text: str) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
+    """Return the inline-URL map and media-viewer metadata for linked files.
+
+    The first map is the renderer's ``image_map``: written names, normalized
+    display names and primary file titles all point at the same inline URL.
+    The second map is keyed by that inline URL and carries what the browser's
+    lightbox needs but the rendered ``img`` cannot express: the primary file
+    name, its description-page URL and its download URL. Keying by URL lets the
+    client match images without re-implementing title normalization.
+
+    This compatibility helper keeps the historical two-value return shape;
+    callers that also render thumbnails or media should use
+    :func:`render_file_maps`.
+    """
+    maps = render_file_maps(text)
+    return maps.images, maps.viewer
 
 
 def image_url_map(text: str) -> dict[str, str]:
@@ -529,5 +599,15 @@ def image_url_map(text: str) -> dict[str, str]:
     includes both the written name and the primary file title so the renderer's
     exact-name lookup succeeds either way.
     """
-    urls, _viewer = image_render_maps(text)
-    return urls
+    return render_file_maps(text).images
+
+
+def playback_kind(file_record: File | None) -> str:
+    """Return ``"audio"``, ``"video"`` or ``""`` for a file's playback surface."""
+    if file_record is None or file_record.is_deleted:
+        return ""
+    if is_playable_audio(file_record.mime_type):
+        return "audio"
+    if is_playable_video(file_record.mime_type):
+        return "video"
+    return ""

@@ -85,12 +85,20 @@ class RemoteWikitextParser:
         image_map: Mapping[str, str] | None = None,
         interwiki_map: Mapping[str, str] | None = None,
         existing_titles: Set[str] | None = None,
+        thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
+        media_map: Mapping[str, str] | None = None,
     ) -> str:
         """Render through the service's render-v1 endpoint.
 
         ``existing_titles`` is sent only when the caller supplies it, so the
         service can distinguish "no red links" (absent) from "no titles exist"
         (an empty array).
+
+        The render-v1 request carries only ``images``, ``interwiki`` and
+        ``existing_titles``; the Rust renderer therefore keeps the original
+        image URL and image markup. The optional
+        ``thumbnail_map``/``media_map`` hints are accepted for interface
+        compatibility and ignored here.
 
         Raises:
             ParserServiceError: If the service is unreachable or drifts from the
@@ -122,8 +130,14 @@ class RemoteWikitextParser:
         *,
         link_prefix: str = "/wiki/",
         image_map: Mapping[str, str] | None = None,
+        thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
+        media_map: Mapping[str, str] | None = None,
     ) -> str:
-        """Render Markdown through the service's markdown-v1 endpoint."""
+        """Render Markdown through the service's markdown-v1 endpoint.
+
+        The optional thumbnail and media hints are ignored: the Markdown service
+        keeps the original image URL, matching the render-v1 behaviour above.
+        """
         payload: dict[str, object] = {"markdown": text, "link_prefix": link_prefix}
         if image_map:
             payload["images"] = dict(image_map)

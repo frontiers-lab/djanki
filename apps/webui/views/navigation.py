@@ -71,7 +71,7 @@ from apps.core.services.tags import revision_tag_names
 from apps.core.titles import normalize_title
 from apps.core.services.titles import resolve_title
 from apps.echo.services.thanks import thanked_revision_ids
-from apps.file.services.files import image_render_maps
+from apps.file.services.files import render_file_maps
 from apps.user.models import WikiUser
 from apps.user.exceptions import InvalidPreferences, InvalidWatchExpiry, WatchNotFound
 from apps.user.services.preferences import (
@@ -225,15 +225,22 @@ def revision_view(request, lookup: str) -> HttpResponse:
         user=request.user,
         context_title=_full_title(page.namespace, page_title),
     )
-    images, media_map = image_render_maps(main_text)
+    file_maps = render_file_maps(main_text)
     variant = variant_for_request(request)
     main_text = convert_markup(main_text, variant)
     content = (
-        render_markdown_text(main_text, image_map=images)
+        render_markdown_text(
+            main_text,
+            image_map=file_maps.images,
+            thumbnail_map=file_maps.thumbnails,
+            media_map=file_maps.media,
+        )
         if main_slot.content_model == ContentModel.MARKDOWN
         else render_wikitext(
             main_text,
-            image_map=images,
+            image_map=file_maps.images,
+            thumbnail_map=file_maps.thumbnails,
+            media_map=file_maps.media,
             interwiki_map=interwiki_render_map(),
             existing_titles=existing_render_titles(main_text),
         )
@@ -263,7 +270,7 @@ def revision_view(request, lookup: str) -> HttpResponse:
             "title": page_title,
             "revision": revision,
             "content": content,
-            "media_map": media_map,
+            "media_map": file_maps.viewer,
             "page_url": _page_url(page),
             "history_url": wiki_history_url(_full_title(page.namespace, page_title)),
             "can_suppress": can(request.user, "suppress", page),

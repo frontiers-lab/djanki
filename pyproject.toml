@@ -24,6 +24,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+images = [
+    "pillow>=10.0",
+]
 lua = [
     "lupa>=2.8",
 ]

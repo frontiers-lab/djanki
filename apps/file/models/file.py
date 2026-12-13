@@ -14,6 +14,9 @@ class File(models.Model):
     original_name = models.CharField(max_length=255)
     mime_type = models.CharField(max_length=127, blank=True, default="")
     size = models.PositiveBigIntegerField(default=0)
+    width = models.PositiveIntegerField(null=True, blank=True)
+    height = models.PositiveIntegerField(null=True, blank=True)
+    exif = models.CharField(max_length=4000, blank=True, default="")
     sha1 = models.CharField(max_length=40, db_index=True)
     revision_count = models.PositiveIntegerField(default=0)
     current_revision = models.ForeignKey(
@@ -66,6 +69,9 @@ class FileRevision(models.Model):
     original_name = models.CharField(max_length=255)
     mime_type = models.CharField(max_length=127, blank=True, default="")
     size = models.PositiveBigIntegerField(default=0)
+    width = models.PositiveIntegerField(null=True, blank=True)
+    height = models.PositiveIntegerField(null=True, blank=True)
+    exif = models.CharField(max_length=4000, blank=True, default="")
     sha1 = models.CharField(max_length=40, db_index=True)
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
