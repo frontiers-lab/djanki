@@ -2,7 +2,7 @@
 {% get_current_language as CURRENT_LANGUAGE %}
 {% get_available_languages as LANGUAGES %}
 {% get_language_info_list for LANGUAGES as LANGUAGES_INFO %}
-<html lang="{{ CURRENT_LANGUAGE }}">
+<html lang="{{ page_language|default:CURRENT_LANGUAGE }}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -175,11 +175,18 @@
           <label class="lang-switch__label" for="site-language">
             {% icon "languages" %}
             <span>{% ui "Language" %}</span>
+            {% if content_variant_label %}<span class="lang-switch__active">{{ content_variant_label }}</span>{% endif %}
           </label>
           <select class="lang-switch__select" id="site-language" name="language">
-            {% for language in LANGUAGES_INFO %}
-              <option value="{{ language.code }}"{% if language.code == CURRENT_LANGUAGE %} selected{% endif %}>{{ language.name_local }}</option>
-            {% endfor %}
+            {% if language_options %}
+              {% for language in language_options %}
+                <option value="{{ language.code }}"{% if language.selected %} selected{% endif %}>{{ language.label }}</option>
+              {% endfor %}
+            {% else %}
+              {% for language in LANGUAGES_INFO %}
+                <option value="{{ language.code }}"{% if language.code == CURRENT_LANGUAGE %} selected{% endif %}>{{ language.name_local }}</option>
+              {% endfor %}
+            {% endif %}
           </select>
           <button class="button button--small button--quiet" type="submit">{% ui "Apply" %}</button>
         </form>

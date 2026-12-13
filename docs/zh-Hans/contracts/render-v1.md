@@ -64,6 +64,21 @@ HTML 链接前缀是调用的一部分（`link_prefix`，默认 `/wiki/`），�
 被渲染。每一项都是在相同标签/转义规则下的新增工作，并且需要新的一致性用例或
 新版本。
 
+## 中文变体转换（适配层步骤）
+
+Render-v1 与语言无关，输出不变。中文变体转换是渲染器外部的调用方适配步骤，不属于
+本契约：
+
+- 调用方在调用渲染器前对展开后的源文本应用
+  `common.zh_variant.convert_markup()`，解析 MediaWiki `-{...}-` 规则和可见文本；
+- 渲染器返回 HTML（并经过 `render.html` 过滤器）后，调用方应用
+  `common.zh_variant.convert_html()`，只转换文本节点，标签、属性、实体和空白
+  保持逐字节一致；
+- 链接 `href`、图像 `src`/`alt`、模板名和代码区域永不转换。
+
+因此渲染器实现永远不接收变体参数，也不得按语言改变输出。`services/parser` 中的
+Rust 服务及其 `render-v1.json` 一致性用例保持不变。
+
 ## 服务端点
 
 `services/parser` 中的 Rust 服务在 `POST /internal/v1/render` 实现本契约：

@@ -28,6 +28,17 @@ escaped Lua source without transclusion. Linked uploaded files
 render through an image map, including `thumb` figures, `NNpx` widths and captions;
 broader navigation and non-numeric image sizing remain.
 
+Chinese readers can select a script or regional variant in the footer or
+Preferences. `apps.webui.middleware.ChineseVariantMiddleware` keeps the regional
+code (`zh-tw`) for content conversion and activates the shared
+`locale/zh_Hans`/`locale/zh_Hant` catalogue. Read paths apply
+`common.zh_variant.convert_markup()` to expanded source before rendering (so
+`-{...}-` rules work) and `convert_html()` to rendered text nodes after the
+`render.html` filter. Link targets, attributes, stored revisions, edit
+textareas and API source fields are never converted; the editor preview and the
+browser diff are display surfaces and are converted. See
+[ADR 0033](../../arch/decisions/0033-chinese-variant-conversion.md).
+
 ## Routes
 
 | Route | View | Purpose |
@@ -109,7 +120,12 @@ suppressed pages follow the same read-permission rules as the REST API.
   activated by `apps.user.middleware.UserTimezoneMiddleware` from the session.
   The watchlist section also exposes the opt-in `watchlist_email` checkbox; mail is
   still gated by the email section's `email_allow`, a confirmed address and the
-  site email switch.
+  site email switch. The language field accepts every code in `settings.LANGUAGES`;
+  a Chinese regional code persists as-is, activates its script catalogue and drives
+  content conversion on subsequent requests.
+- The footer language form posts the regional code and `next`; the selected
+  option and the visible variant label come from
+  `common.zh_variant.language_options()`. No JavaScript is involved.
 - `/preferences/?section=sessions` renders active devices and recent auth events from
   `apps.user.services.sessions`, with POST actions `revoke` and `revoke_others`.
   `/preferences/?section=tokens` creates, rotates and revokes API tokens. The bot
@@ -147,7 +163,14 @@ region alone (ADR 0017).
   `webui/_icons.html` as one inline SVG sprite, so an icon needs no network request
   or icon font.
 - The footer language form posts to Django's `set_language` with `next`; a signed-in
-  reader's `UserPreferences.language` still wins on the next preference save.
+  reader's `UserPreferences.language` still wins on the next preference save. The
+  select lists English plus the eight Chinese options with native labels, and
+  `page_language` keeps the regional code (for example `zh-tw`) on `<html lang>`
+  even though Django reads the `zh_Hant` catalogue.
+- Read views call `convert_markup()` before rendering and `convert_html()` after
+  the `render.html` filter; `common.zh_variant` protects link targets, templates,
+  URLs, HTML tags/attributes and code. Module-namespace pages remain escaped Lua
+  source and are never converted.
 - `seo.py` derives the meta description, canonical URL and `Article` JSON-LD from the
   rendered page; `context_processors.page_meta` supplies the canonical URL and language.
 - `templatetags/webui_tags.py` provides `diff_rows`, which classifies unified-diff lines
@@ -170,7 +193,10 @@ The full design rationale — tokens, breakpoints, and why each component exists
 
 - Consumes: `resolve_title`, `resolve_revision`, `get_revision_state`, `page_history`,
   `visible_pages`, `search_documents`, `search_snippet`, `render_wikitext`,
-  `permissions.can`, `register_user` and `SiteConfig.get_solo`.
+  `permissions.can`, `register_user` and `SiteConfig.get_solo`; variant display
+  uses `common.zh_variant.convert_markup`/`convert_html`/`variant_for_request`.
+- `apps.webui.middleware.ChineseVariantMiddleware` records the requested variant
+  and activates `zh_Hans`/`zh_Hant` after `LocaleMiddleware`.
 - Renders through Django templates under `apps/webui/templates/webui/`.
 
 ## Non-goals

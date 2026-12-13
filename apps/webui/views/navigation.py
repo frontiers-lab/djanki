@@ -74,6 +74,7 @@ from apps.property.selectors import category_members
 from apps.search.services.index import search_documents, search_snippet
 from apps.template.services.transclusion import expand_templates
 from common.hooks import apply_filters
+from common.zh_variant import convert_html, convert_markup, variant_for_request
 
 
 def home_view(request) -> HttpResponse:
@@ -162,6 +163,8 @@ def revision_view(request, lookup: str) -> HttpResponse:
         context_title=_full_title(page.namespace, page_title),
     )
     images = image_url_map(main_text)
+    variant = variant_for_request(request)
+    main_text = convert_markup(main_text, variant)
     content = (
         render_markdown_text(main_text, image_map=images)
         if main_slot.content_model == ContentModel.MARKDOWN
@@ -175,6 +178,7 @@ def revision_view(request, lookup: str) -> HttpResponse:
             content_model=main_slot.content_model,
         )
     )
+    content = convert_html(content, variant)
     page_title = page.primary_title or f"Page {page.pk}"
     return render(
         request,

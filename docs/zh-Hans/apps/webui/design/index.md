@@ -265,10 +265,13 @@ partial 位于 `apps/webui/templates/webui/_info.html`，接收 `info_text` 上�
 模板通过 `{% ui %}` 渲染界面文本，它把 `apps.interface` 的 MediaWiki 命名空间覆盖层
 叠加在 [ADR 0019](../../../arch/decisions/0019-mediawiki-namespace-interface-messages.md)
 所述的 gettext 目录之上。英文源字符串仍是 gettext msgid，`ui_lazy` 为表单标签提供
-同样的运行时解析。`LANGUAGES` 提供英文和简体中文；
-`locale/zh_Hans/LC_MESSAGES/django.po` 保存这些消息，`nplurals=1`（中文只有一个复数
-形式）。切换器是携带 `next` 的 POST 到 `set_language`，所以读者留在原处。日期通过
-Django 本地化的 `date` 过滤器渲染，语言敏感的数字使用 `tabular-nums`。
+同样的运行时解析。`LANGUAGES` 提供英文加八种中文选项（简体、繁体及六个区域变体）；
+`locale/zh_Hans` 与 `locale/zh_Hant` 保存这些消息，`nplurals=1`（中文只有一个复数
+形式）。区域中文代码在内容转换中保留自身身份，而
+`ChineseVariantMiddleware` 激活共享的 `zh_Hans`/`zh_Hant` 目录。切换器是携带
+`next` 的 POST 到 `set_language`，所以读者留在原处。页面正文、图注和 `-{...}-`
+转换规则会按显示转换，而链接目标、属性和存储修订不会。日期通过 Django 本地化的
+`date` 过滤器渲染，语言敏感的数字使用 `tabular-nums`。
 
 ## 扩展缝
 

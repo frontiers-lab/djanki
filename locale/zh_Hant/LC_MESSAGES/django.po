@@ -1,0 +1,3340 @@
+msgid ""
+msgstr "Project-Id-Version: Djanki\nReport-Msgid-Bugs-To: \nPOT-Creation-Date: 2026-12-06 12:00+0800\nPO-Revision-Date: 2026-12-13 12:00+0800\nLast-Translator: Djanki\nLanguage-Team: Traditional Chinese\nLanguage: zh_Hant\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\n"
+
+#: apps/webui/templates/webui/_info.html:5
+msgid "More information"
+msgstr "更多信息"
+
+#: apps/api/errors.py:27
+msgid "Validation failed"
+msgstr "校驗失敗"
+
+#: apps/special/migrations/0001_initial.py:34
+#: apps/special/models/operation.py:12 apps/special/views/operations.py:22
+msgid "Event"
+msgstr "事件"
+
+#: apps/special/migrations/0001_initial.py:42
+#: apps/special/models/operation.py:13 apps/special/views/operations.py:19
+msgid "Target type"
+msgstr "目標類型"
+
+#: apps/special/migrations/0001_initial.py:51
+#: apps/special/models/operation.py:14 apps/special/views/operations.py:20
+msgid "Target ID"
+msgstr "目標 ID"
+
+#: apps/special/migrations/0001_initial.py:61
+#: apps/special/models/operation.py:16 apps/special/views/operations.py:21
+msgid "Target title"
+msgstr "目標標題"
+
+#: apps/special/migrations/0001_initial.py:70
+#: apps/special/models/operation.py:26
+msgid "Actor name"
+msgstr "操作者名稱"
+
+#: apps/special/migrations/0001_initial.py:79
+#: apps/special/models/operation.py:27 apps/webui/forms.py:307
+#: apps/webui/forms.py:353 apps/webui/forms.py:388
+#: apps/webui/templates/webui/special/block.html:32
+msgid "Reason"
+msgstr "原因"
+
+#: apps/special/migrations/0001_initial.py:87
+#: apps/special/models/operation.py:28
+msgid "Details"
+msgstr "詳情"
+
+#: apps/special/migrations/0001_initial.py:95
+#: apps/special/models/operation.py:29
+msgid "Created at"
+msgstr "創建時間"
+
+#: apps/special/migrations/0001_initial.py:106
+#: apps/special/models/operation.py:24
+msgid "Actor"
+msgstr "操作者"
+
+#: apps/special/migrations/0001_initial.py:111
+#: apps/special/models/operation.py:32 apps/special/tests.py:62
+msgid "Operation log"
+msgstr "操作日誌"
+
+#: apps/special/migrations/0001_initial.py:112
+#: apps/special/models/operation.py:33
+msgid "Operation logs"
+msgstr "操作日誌"
+
+#: apps/special/views/operations.py:23
+msgid "Since"
+msgstr "起始時間"
+
+#: apps/special/views/operations.py:24
+msgid "Until"
+msgstr "結束時間"
+
+#: apps/special/views/operations.py:31
+msgid "Must be at or after since"
+msgstr "必須不早於起始時間"
+
+#: apps/special/views/operations.py:67
+msgid "You may not read operation history"
+msgstr "你沒有查看操作歷史的權限"
+
+#: apps/webui/forms.py:18
+msgid "Page content"
+msgstr "頁面內容"
+
+#: apps/webui/forms.py:32 apps/webui/templates/webui/paragraphs.html:78
+msgid "Edit summary"
+msgstr "編輯摘要"
+
+#: apps/webui/forms.py:38 apps/webui/templates/webui/paragraphs.html:84
+msgid "What did you change?"
+msgstr "你改了什麼？"
+
+#: apps/webui/forms.py:49
+msgid "File"
+msgstr "文件"
+
+#: apps/webui/forms.py:53
+msgid "File name"
+msgstr "文件名"
+
+#: apps/webui/forms.py:59
+msgid "Comment"
+msgstr "備註"
+
+#: apps/webui/forms.py:70 apps/webui/forms.py:86 apps/webui/forms.py:292
+#: apps/webui/templates/webui/preferences.html:25
+msgid "Username"
+msgstr "用戶名"
+
+#: apps/webui/forms.py:75 apps/webui/forms.py:96
+#: apps/webui/templates/webui/preferences.html:19
+msgid "Password"
+msgstr "密碼"
+
+#: apps/webui/forms.py:91
+msgid "Email (optional)"
+msgstr "郵箱（可選）"
+
+#: apps/webui/forms.py:104
+msgid "Site default"
+msgstr "站點默認"
+
+#: apps/webui/forms.py:113
+msgid "Real name (optional)"
+msgstr "真實姓名（可選）"
+
+#: apps/webui/forms.py:119
+msgid "Signature"
+msgstr "籤名"
+
+#: apps/webui/forms.py:122
+msgid "Shown when you sign a talk-page message; leave blank for your username."
+msgstr "在討論頁留言籤名時顯示；留空則使用用戶名。"
+
+#: apps/webui/forms.py:126
+msgid "Interface language"
+msgstr "界面語言"
+
+#: apps/webui/forms.py:131
+msgid "Timezone"
+msgstr "時區"
+
+#: apps/webui/forms.py:134
+msgid "An IANA name such as Asia/Shanghai or Europe/Berlin."
+msgstr "IANA 名稱，例如 Asia/Shanghai 或 Europe/Berlin。"
+
+#: apps/webui/forms.py:150 apps/webui/forms.py:172
+msgid "Days to show"
+msgstr "顯示天數"
+
+#: apps/webui/forms.py:156 apps/webui/forms.py:178
+msgid "Rows to show"
+msgstr "顯示行數"
+
+#: apps/webui/forms.py:161 apps/webui/forms.py:183
+msgid "Hide minor edits"
+msgstr "隱藏小編輯"
+
+#: apps/webui/forms.py:162 apps/webui/forms.py:184
+msgid "Hide bot edits"
+msgstr "隱藏機器人編輯"
+
+#: apps/webui/forms.py:163
+msgid "Hide anonymous edits"
+msgstr "隱藏匿名編輯"
+
+#: apps/webui/forms.py:164
+msgid "Hide patrolled edits"
+msgstr "隱藏已巡查編輯"
+
+#: apps/webui/forms.py:165
+msgid "Hide my own edits"
+msgstr "隱藏我自己的編輯"
+
+#: apps/webui/forms.py:185
+msgid "Watch pages I edit"
+msgstr "監視我編輯的頁面"
+
+#: apps/webui/forms.py:186
+msgid "Watch pages I create"
+msgstr "監視我創建的頁面"
+
+#: apps/webui/forms.py:193
+msgid "Allow other users to email me"
+msgstr "允許其他用戶給我發電子郵件"
+
+#: apps/webui/forms.py:197
+msgid "Allow email from brand-new users"
+msgstr "允許新用戶給我發電子郵件"
+
+#: apps/webui/forms.py:206 apps/webui/templates/webui/preferences.html:88
+msgid "Email address"
+msgstr "電子郵件地址"
+
+#: apps/webui/forms.py:216
+msgid "Current password"
+msgstr "當前密碼"
+
+#: apps/webui/forms.py:221 apps/webui/forms.py:254
+msgid "New password"
+msgstr "新密碼"
+
+#: apps/webui/forms.py:227 apps/webui/forms.py:260
+msgid "Repeat new password"
+msgstr "重複新密碼"
+
+#: apps/webui/forms.py:236 apps/webui/forms.py:269
+msgid "The two new passwords do not match."
+msgstr "兩次輸入的新密碼不一致。"
+
+#: apps/webui/forms.py:244
+msgid "Username or email address"
+msgstr "用戶名或電子郵件地址"
+
+#: apps/webui/forms.py:277
+msgid "Subject"
+msgstr "主題"
+
+#: apps/webui/forms.py:282
+msgid "Message"
+msgstr "消息"
+
+#: apps/webui/forms.py:297
+msgid "Add groups"
+msgstr "添加用戶組"
+
+#: apps/webui/forms.py:302
+msgid "Remove groups"
+msgstr "移除用戶組"
+
+#: apps/webui/forms.py:313 apps/webui/forms.py:359
+msgid "Expiry (optional)"
+msgstr "到期時間（可選）"
+
+#: apps/webui/forms.py:315
+msgid "Leave blank for an indefinite grant."
+msgstr "留空表示永久授予。"
+
+#: apps/webui/forms.py:330 apps/webui/forms.py:375
+msgid "The expiry must be in the future."
+msgstr "到期時間必須在未來。"
+
+#: apps/webui/forms.py:339
+msgid "A group cannot be added and removed at the same time."
+msgstr "同一用戶組不能同時添加和移除。"
+
+#: apps/webui/forms.py:348 apps/webui/forms.py:383
+msgid "User, IP address or range"
+msgstr "用戶、IP 地址或範圍"
+
+#: apps/webui/forms.py:363
+msgid "Autoblock the last used IP"
+msgstr "自動封禁最近使用的 IP"
+
+#: apps/webui/forms.py:364
+msgid "Prevent account creation"
+msgstr "阻止創建賬戶"
+
+#: apps/webui/forms.py:366
+msgid "Soft block (reject writes, allow reads)"
+msgstr "軟封禁（拒絕寫入，允許閱讀）"
+
+#: apps/webui/forms.py:368
+msgid "Only applies to IP and range targets."
+msgstr "僅適用於 IP 和範圍目標。"
+
+#: apps/webui/templates/webui/_language_switch.html:11
+msgid "Language"
+msgstr "語言"
+
+#: apps/webui/templates/webui/_language_switch.html:18
+#: apps/webui/templates/webui/contributions.html:51
+#: apps/webui/templates/webui/paragraphs.html:124
+#: apps/webui/templates/webui/recent_changes.html:58
+#: apps/webui/templates/webui/watchlist.html:38
+msgid "Change"
+msgstr "切換"
+
+#: apps/webui/templates/webui/_pager.html:8
+msgid "Pagination"
+msgstr "分頁"
+
+#: apps/webui/templates/webui/_pager.html:10
+#, python-format
+msgid "Page %(number)s of %(total)s"
+msgstr "第 %(number)s 頁，共 %(total)s 頁"
+
+#: apps/webui/templates/webui/_site_nav.html:8
+msgid "Site navigation"
+msgstr "站點導航"
+
+#: apps/webui/templates/webui/_site_nav.html:9
+msgid "Navigate"
+msgstr "瀏覽"
+
+#: apps/webui/templates/webui/_site_nav.html:13
+#: apps/webui/templates/webui/base.html:105
+#: apps/webui/templates/webui/preferences.html:16
+#: apps/webui/templates/webui/preferences.html:56
+#: apps/webui/templates/webui/recent_changes.html:4
+#: apps/webui/templates/webui/recent_changes.html:9
+msgid "Recent changes"
+msgstr "最近更改"
+
+#: apps/webui/templates/webui/_site_nav.html:18
+#: apps/webui/templates/webui/preferences.html:17
+#: apps/webui/templates/webui/preferences.html:73
+#: apps/webui/templates/webui/watchlist.html:4
+#: apps/webui/templates/webui/watchlist.html:9
+msgid "Watchlist"
+msgstr "監視列表"
+
+#: apps/webui/templates/webui/_site_nav.html:22
+msgid "My contributions"
+msgstr "我的貢獻"
+
+#: apps/webui/templates/webui/_site_nav.html:26
+#: apps/webui/templates/webui/base.html:59
+#: apps/webui/templates/webui/preferences.html:4
+#: apps/webui/templates/webui/preferences.html:10
+msgid "Preferences"
+msgstr "偏好設置"
+
+#: apps/webui/templates/webui/_site_nav.html:31
+#: apps/webui/templates/webui/base.html:53
+#: apps/webui/templates/webui/base.html:106
+#: apps/webui/templates/webui/home.html:26
+#: apps/webui/templates/webui/search.html:4
+#: apps/webui/templates/webui/search.html:9
+msgid "Search"
+msgstr "搜索"
+
+#: apps/webui/templates/webui/_site_nav.html:35
+#: apps/webui/templates/webui/special/index.html:32
+msgid "Tools"
+msgstr "工具"
+
+#: apps/webui/templates/webui/_site_nav.html:39
+#: apps/webui/templates/webui/base.html:104
+#: apps/webui/templates/webui/home.html:72
+#: apps/webui/templates/webui/special/base.html:6
+#: apps/webui/templates/webui/special/index.html:4
+#: apps/webui/templates/webui/special/index.html:8
+msgid "Special pages"
+msgstr "特殊頁面"
+
+#: apps/webui/templates/webui/_site_nav.html:44
+#: apps/webui/templates/webui/upload.html:45
+msgid "Upload"
+msgstr "上傳"
+
+#: apps/webui/templates/webui/base.html:8
+msgid "A wiki engine where every page is a document with a history."
+msgstr "一個把每個頁面都當作帶修訂歷史的文檔來對待的 Wiki 引擎。"
+
+#: apps/webui/templates/webui/base.html:34
+msgid "Skip to content"
+msgstr "跳到正文"
+
+#: apps/webui/templates/webui/base.html:42
+#: apps/webui/templates/webui/base.html:49
+#: apps/webui/templates/webui/home.html:16
+#: apps/webui/templates/webui/home.html:22
+msgid "Search pages"
+msgstr "搜索頁面"
+
+#: apps/webui/templates/webui/base.html:62
+msgid "Sign out"
+msgstr "退出登錄"
+
+#: apps/webui/templates/webui/base.html:65
+#: apps/webui/templates/webui/login.html:4
+#: apps/webui/templates/webui/login.html:5
+#: apps/webui/templates/webui/login.html:11
+#: apps/webui/templates/webui/login.html:36
+msgid "Sign in"
+msgstr "登錄"
+
+#: apps/webui/templates/webui/base.html:71
+msgid "Menu"
+msgstr "菜單"
+
+#: apps/webui/templates/webui/base.html:102
+msgid "Djanki — a free wiki engine under GPL-3.0."
+msgstr "Djanki —— 以 GPL-3.0 發布的自由 Wiki 引擎。"
+
+#: apps/webui/templates/webui/category.html:10
+msgid "Category"
+msgstr "分類"
+
+#: apps/webui/templates/webui/category.html:12
+msgid "Edit category description"
+msgstr "編輯分類說明"
+
+#: apps/webui/templates/webui/category.html:13
+#: apps/webui/templates/webui/special/category_tree.html:4
+#: apps/webui/templates/webui/special/category_tree.html:8
+#: apps/webui/templates/webui/special/index.html:39
+msgid "Category tree"
+msgstr "分類樹"
+
+#: apps/webui/templates/webui/category.html:18
+#: apps/webui/templates/webui/page.html:64
+msgid "Pages in this category"
+msgstr "本分類下的頁面"
+
+#: apps/webui/templates/webui/category.html:19
+#: apps/webui/templates/webui/home.html:11
+#, python-format
+msgid "%(counter)s page"
+msgid_plural "%(counter)s pages"
+msgstr[0] "%(counter)s 個頁面"
+
+#: apps/webui/templates/webui/category.html:32
+msgid "No pages in this category"
+msgstr "本分類下還沒有頁面"
+
+#: apps/webui/templates/webui/category.html:33
+msgid "A page joins a category by listing it in its categories property."
+msgstr "頁面通過在自己的分類屬性中列出分類來加入分類。"
+
+#: apps/webui/templates/webui/contributions.html:4
+#, python-format
+msgid "Contributions of %(name)s"
+msgstr "%(name)s 的貢獻"
+
+#: apps/webui/templates/webui/contributions.html:10
+msgid "Contributions"
+msgstr "貢獻"
+
+#: apps/webui/templates/webui/contributions.html:13
+msgid "User page"
+msgstr "用戶頁"
+
+#: apps/webui/templates/webui/contributions.html:14
+msgid "Talk"
+msgstr "討論"
+
+#: apps/webui/templates/webui/contributions.html:15
+#: apps/webui/templates/webui/preferences.html:18
+msgid "Email"
+msgstr "電子郵件"
+
+#: apps/webui/templates/webui/contributions.html:16
+msgid "Block"
+msgstr "封禁"
+
+#: apps/webui/templates/webui/contributions.html:23
+msgid "Groups"
+msgstr "用戶組"
+
+#: apps/webui/templates/webui/contributions.html:24
+msgid "Edits"
+msgstr "編輯數"
+
+#: apps/webui/templates/webui/contributions.html:25
+#: apps/webui/templates/webui/preferences.html:28
+msgid "Registered"
+msgstr "註冊時間"
+
+#: apps/webui/templates/webui/contributions.html:26
+msgid "Status"
+msgstr "狀態"
+
+#: apps/webui/templates/webui/contributions.html:26
+msgid "blocked"
+msgstr "已封禁"
+
+#: apps/webui/templates/webui/contributions.html:32
+#: apps/webui/templates/webui/special/page_info.html:27
+msgid "Namespace"
+msgstr "命名空間"
+
+#: apps/webui/templates/webui/contributions.html:34
+msgid "All"
+msgstr "全部"
+
+#: apps/webui/templates/webui/contributions.html:36
+msgid "(Main)"
+msgstr "（主）"
+
+#: apps/webui/templates/webui/contributions.html:40
+#: apps/webui/templates/webui/special/list.html:21
+msgid "Filter"
+msgstr "篩選"
+
+#: apps/webui/templates/webui/contributions.html:48
+#: apps/webui/templates/webui/history.html:22
+msgid "Date"
+msgstr "日期"
+
+#: apps/webui/templates/webui/contributions.html:49
+#: apps/webui/templates/webui/recent_changes.html:59
+#: apps/webui/templates/webui/watchlist.html:39
+msgid "Page"
+msgstr "頁面"
+
+#: apps/webui/templates/webui/contributions.html:50
+#: apps/webui/templates/webui/history.html:24
+#: apps/webui/templates/webui/recent_changes.html:62
+#: apps/webui/templates/webui/watchlist.html:42
+msgid "Summary"
+msgstr "摘要"
+
+#: apps/webui/templates/webui/contributions.html:58
+#: apps/webui/templates/webui/home.html:46
+msgid "Untitled"
+msgstr "無標題"
+
+#: apps/webui/templates/webui/contributions.html:60
+#: apps/webui/templates/webui/history.html:43
+#: apps/webui/templates/webui/recent_changes.html:95
+#: apps/webui/templates/webui/watchlist.html:59
+msgid "No edit summary"
+msgstr "無編輯摘要"
+
+#: apps/webui/templates/webui/contributions.html:61
+#: apps/webui/templates/webui/history.html:44
+#: apps/webui/templates/webui/revision.html:54
+msgid "minor"
+msgstr "小編輯"
+
+#: apps/webui/templates/webui/contributions.html:62
+#: apps/webui/templates/webui/history.html:45
+#: apps/webui/templates/webui/revision.html:55
+msgid "bot"
+msgstr "機器人"
+
+#: apps/webui/templates/webui/contributions.html:63
+#: apps/webui/templates/webui/history.html:46
+#: apps/webui/templates/webui/revision.html:56
+msgid "patrolled"
+msgstr "已巡查"
+
+#: apps/webui/templates/webui/contributions.html:66
+#: apps/webui/templates/webui/recent_changes.html:69
+#: apps/webui/templates/webui/watchlist.html:49
+msgid "diff"
+msgstr "差異"
+
+#: apps/webui/templates/webui/contributions.html:74
+#: apps/webui/templates/webui/history.html:59
+#: apps/webui/templates/webui/recent_changes.html:109
+#: apps/webui/templates/webui/special/list.html:51
+#: apps/webui/templates/webui/watchlist.html:65
+msgid "Newer"
+msgstr "較新"
+
+#: apps/webui/templates/webui/contributions.html:75
+#: apps/webui/templates/webui/history.html:60
+#: apps/webui/templates/webui/recent_changes.html:110
+#: apps/webui/templates/webui/special/list.html:52
+#: apps/webui/templates/webui/watchlist.html:66
+msgid "Older"
+msgstr "較舊"
+
+#: apps/webui/templates/webui/contributions.html:79
+msgid "No contributions"
+msgstr "沒有貢獻"
+
+#: apps/webui/templates/webui/contributions.html:80
+msgid "This account has not edited any page this wiki shows you."
+msgstr "此賬戶沒有編輯過本 wiki 向你展示的任何頁面。"
+
+#: apps/webui/templates/webui/diff.html:4
+#: apps/webui/templates/webui/diff.html:9
+#, python-format
+msgid "Changes to %(title)s"
+msgstr "%(title)s 的更改"
+
+#: apps/webui/templates/webui/diff.html:11
+#, python-format
+msgid "From revision %(old)s to revision %(new)s."
+msgstr "從修訂 %(old)s 到修訂 %(new)s。"
+
+#: apps/webui/templates/webui/diff.html:14
+msgid "View the newer revision"
+msgstr "查看較新的修訂"
+
+#: apps/webui/templates/webui/diff.html:15
+msgid "View the older revision"
+msgstr "查看較舊的修訂"
+
+#: apps/webui/templates/webui/diff.html:29
+msgid "No textual difference"
+msgstr "沒有文本差異"
+
+#: apps/webui/templates/webui/diff.html:30
+msgid "The two revisions have the same text in this slot."
+msgstr "兩個修訂在這個槽位中的文本相同。"
+
+#: apps/webui/templates/webui/edit.html:4
+#: apps/webui/templates/webui/edit.html:9
+#, python-format
+msgid "Editing %(title)s"
+msgstr "正在編輯 %(title)s"
+
+#: apps/webui/templates/webui/edit.html:11
+#: apps/webui/templates/webui/history.html:12
+#: apps/webui/templates/webui/paragraphs.html:12
+#: apps/webui/templates/webui/revision.html:39
+msgid "Back to the page"
+msgstr "返回頁面"
+
+#: apps/webui/templates/webui/edit.html:17
+msgid "Your changes were not saved"
+msgstr "你的修改沒有保存"
+
+#: apps/webui/templates/webui/edit.html:30
+msgid "The whole page is replaced by what you save here."
+msgstr "保存後，整頁內容會被這裡的文本替換。"
+
+#: apps/webui/templates/webui/edit.html:37
+msgid "One line, shown in the history and in recent changes."
+msgstr "一句話，會顯示在歷史與最近更改中。"
+
+#: apps/webui/templates/webui/edit.html:41
+msgid "Publish changes"
+msgstr "發布更改"
+
+#: apps/webui/templates/webui/edit.html:42
+#: apps/webui/templates/webui/upload.html:46
+msgid "Cancel"
+msgstr "取消"
+
+#: apps/webui/templates/webui/edit.html:45
+#, python-format
+msgid "Editing revision %(rev)s"
+msgstr "正在編輯修訂 %(rev)s"
+
+#: apps/webui/templates/webui/email_confirm.html:4
+#: apps/webui/templates/webui/email_confirm.html:10
+msgid "Email confirmation"
+msgstr "郵箱確認"
+
+#: apps/webui/templates/webui/email_confirm.html:13
+#: apps/webui/views/users.py:377
+msgid "Your email address is confirmed."
+msgstr "你的電子郵件地址已確認。"
+
+#: apps/webui/templates/webui/email_confirm.html:16
+msgid "That confirmation link is invalid or has expired. Request a new one from your preferences."
+msgstr "該確認鏈接無效或已過期。請從偏好設置中重新請求一個。"
+
+#: apps/webui/templates/webui/email_confirm.html:19
+msgid "Back to preferences"
+msgstr "返回偏好設置"
+
+#: apps/webui/templates/webui/email_user.html:4
+#: apps/webui/templates/webui/email_user.html:10
+#, python-format
+msgid "Email %(name)s"
+msgstr "給 %(name)s 發郵件"
+
+#: apps/webui/templates/webui/email_user.html:11
+msgid "The wiki sends this message; neither address is shown to the other side."
+msgstr "此消息由 wiki 發送；雙方均不會看到對方的地址。"
+
+#: apps/webui/templates/webui/email_user.html:15
+#: apps/webui/templates/webui/preferences.html:102
+msgid "Email is disabled on this wiki."
+msgstr "本 wiki 已禁用電子郵件。"
+
+#: apps/webui/templates/webui/email_user.html:23
+msgid "Send message"
+msgstr "發送消息"
+
+#: apps/webui/templates/webui/email_user.html:24
+msgid "Back to contributions"
+msgstr "返回貢獻"
+
+#: apps/webui/templates/webui/file.html:10
+msgid "File description"
+msgstr "文件說明"
+
+#: apps/webui/templates/webui/file.html:12
+msgid "Download"
+msgstr "下載"
+
+#: apps/webui/templates/webui/file.html:17
+msgid "File facts"
+msgstr "文件信息"
+
+#: apps/webui/templates/webui/file.html:19
+msgid "Original name"
+msgstr "原始文件名"
+
+#: apps/webui/templates/webui/file.html:20
+msgid "Size"
+msgstr "大小"
+
+#: apps/webui/templates/webui/file.html:21
+msgid "Type"
+msgstr "類型"
+
+#: apps/webui/templates/webui/file.html:22
+msgid "Versions"
+msgstr "版本數"
+
+#: apps/webui/templates/webui/file.html:23
+msgid "Uploaded"
+msgstr "上傳時間"
+
+#: apps/webui/templates/webui/file.html:25
+msgid "Checksum"
+msgstr "校驗和"
+
+#: apps/webui/templates/webui/file.html:30
+msgid "Pages show this file by linking to it with its File: title."
+msgstr "頁面通過鏈接到該文件的 File: 標題來展示它。"
+
+#: apps/webui/templates/webui/history.html:4
+#, python-format
+msgid "History of %(title)s"
+msgstr "%(title)s 的歷史"
+
+#: apps/webui/templates/webui/history.html:10
+#: apps/webui/templates/webui/page.html:87
+msgid "Revision history"
+msgstr "修訂歷史"
+
+#: apps/webui/templates/webui/history.html:13
+#: apps/webui/templates/webui/page.html:41
+#: apps/webui/templates/webui/paragraphs.html:22
+msgid "Paragraphs"
+msgstr "段落"
+
+#: apps/webui/templates/webui/history.html:23
+#: apps/webui/templates/webui/recent_changes.html:61
+#: apps/webui/templates/webui/watchlist.html:41
+msgid "Editor"
+msgstr "編輯者"
+
+#: apps/webui/templates/webui/history.html:25
+#: apps/webui/templates/webui/revision.html:31
+msgid "Revision"
+msgstr "修訂"
+
+#: apps/webui/templates/webui/history.html:39
+#: apps/webui/templates/webui/recent_changes.html:88
+#: apps/webui/templates/webui/revision.html:26
+msgid "talk"
+msgstr "討論"
+
+#: apps/webui/templates/webui/history.html:40
+#: apps/webui/templates/webui/page.html:25
+#: apps/webui/templates/webui/recent_changes.html:91
+#: apps/webui/templates/webui/revision.html:27
+#: apps/webui/templates/webui/watchlist.html:58
+msgid "Unknown"
+msgstr "未知"
+
+#: apps/webui/templates/webui/history.html:46
+#: apps/webui/templates/webui/recent_changes.html:74
+#: apps/webui/templates/webui/revision.html:56
+msgid "unpatrolled"
+msgstr "未巡查"
+
+#: apps/webui/templates/webui/history.html:47
+#: apps/webui/templates/webui/revision.html:57
+msgid "suppressed"
+msgstr "已隱藏"
+
+#: apps/webui/templates/webui/history.html:50
+msgid "compare"
+msgstr "對比"
+
+#: apps/webui/templates/webui/history.html:64
+msgid "No revisions yet"
+msgstr "還沒有修訂"
+
+#: apps/webui/templates/webui/history.html:65
+msgid "This page has never been saved."
+msgstr "這個頁面從未保存過。"
+
+#: apps/webui/templates/webui/home.html:12
+#, python-format
+msgid "%(counter)s save"
+msgid_plural "%(counter)s saves"
+msgstr[0] "%(counter)s 次保存"
+
+#: apps/webui/templates/webui/home.html:32
+msgid "Start here"
+msgstr "從這裡開始"
+
+#: apps/webui/templates/webui/home.html:33
+msgid "The page this wiki wants you to read first."
+msgstr "這個 Wiki 希望你首先閱讀的頁面。"
+
+#: apps/webui/templates/webui/home.html:34
+msgid "Read the main page"
+msgstr "閱讀首頁正文"
+
+#: apps/webui/templates/webui/home.html:39
+msgid "Recently changed"
+msgstr "最近更改"
+
+#: apps/webui/templates/webui/home.html:57
+#: apps/webui/templates/webui/watchlist.html:13
+msgid "All recent changes"
+msgstr "全部最近更改"
+
+#: apps/webui/templates/webui/home.html:60
+msgid "Nothing has been written yet"
+msgstr "還沒有任何內容"
+
+#: apps/webui/templates/webui/home.html:61
+msgid "The first save on this wiki will appear here."
+msgstr "這個 Wiki 的第一次保存會出現在這裡。"
+
+#: apps/webui/templates/webui/home.html:67
+msgid "Browse"
+msgstr "瀏覽"
+
+#: apps/webui/templates/webui/home.html:69
+msgid "All pages"
+msgstr "所有頁面"
+
+#: apps/webui/templates/webui/home.html:70
+msgid "New pages"
+msgstr "新頁面"
+
+#: apps/webui/templates/webui/home.html:71
+#: apps/webui/templates/webui/special/index.html:43
+msgid "Random page"
+msgstr "隨機頁面"
+
+#: apps/webui/templates/webui/login.html:12
+msgid "Every save is signed. Signing in puts your name on yours."
+msgstr "每次保存都會署名。登錄後，你的保存會寫上你的名字。"
+
+#: apps/webui/templates/webui/login.html:17
+msgid "Could not sign you in"
+msgstr "無法登錄"
+
+#: apps/webui/templates/webui/login.html:37
+#: apps/webui/templates/webui/register.html:4
+#: apps/webui/templates/webui/register.html:5
+#: apps/webui/templates/webui/register.html:11
+msgid "Create an account"
+msgstr "創建賬號"
+
+#: apps/webui/templates/webui/missing.html:4
+#, python-format
+msgid "%(title)s (page does not exist)"
+msgstr "%(title)s（頁面不存在）"
+
+#: apps/webui/templates/webui/missing.html:10
+msgid "This page does not exist yet."
+msgstr "這個頁面還不存在。"
+
+#: apps/webui/templates/webui/missing.html:12
+msgid "Create this page"
+msgstr "創建這個頁面"
+
+#: apps/webui/templates/webui/missing.html:13
+msgid "Search for this title"
+msgstr "搜索這個標題"
+
+#: apps/webui/templates/webui/missing.html:18
+msgid "You are looking at a gap in the wiki"
+msgstr "你看到的是一處 Wiki 空缺"
+
+#: apps/webui/templates/webui/missing.html:19
+msgid "Any link to this title leads here. Writing the first revision turns it into a page that every later link will reach."
+msgstr "指向這個標題的鏈接都會到這裡。寫下第一個修訂，它就會變成之後所有鏈接都能到達的頁面。"
+
+#: apps/webui/templates/webui/page.html:20
+msgid "Last edited"
+msgstr "最後編輯"
+
+#: apps/webui/templates/webui/page.html:24
+#: apps/webui/templates/webui/revision.html:22
+#: apps/webui/templates/webui/special/block.html:32
+#: apps/webui/templates/webui/special/user_rights.html:49
+msgid "By"
+msgstr "編輯者"
+
+#: apps/webui/templates/webui/page.html:29
+#: apps/webui/templates/webui/special/page_info.html:28
+#: apps/webui/templates/webui/special/statistics.html:14
+msgid "Revisions"
+msgstr "修訂數"
+
+#: apps/webui/templates/webui/page.html:38
+msgid "Edit"
+msgstr "編輯"
+
+#: apps/webui/templates/webui/page.html:40
+#: apps/webui/templates/webui/paragraphs.html:13
+#: apps/webui/templates/webui/revision.html:40
+msgid "History"
+msgstr "歷史"
+
+#: apps/webui/templates/webui/page.html:46
+msgid "Unwatch"
+msgstr "取消監視"
+
+#: apps/webui/templates/webui/page.html:46
+msgid "Watch"
+msgstr "監視"
+
+#: apps/webui/templates/webui/page.html:53
+#: apps/webui/templates/webui/page.html:54
+#: apps/webui/templates/webui/page.html:77
+#: apps/webui/templates/webui/page.html:78
+msgid "On this page"
+msgstr "本頁目錄"
+
+#: apps/webui/templates/webui/page.html:84
+#, python-format
+msgid "Revision %(rev)s"
+msgstr "修訂 %(rev)s"
+
+#: apps/webui/templates/webui/page.html:86
+msgid "Permanent link"
+msgstr "永久鏈接"
+
+#: apps/webui/templates/webui/page.html:88
+#: apps/webui/templates/webui/special/index.html:35
+#: apps/webui/templates/webui/special/page_info.html:4
+#: apps/webui/templates/webui/special/page_info.html:8
+msgid "Page information"
+msgstr "頁面信息"
+
+#: apps/webui/templates/webui/paragraphs.html:4
+#, python-format
+msgid "Paragraphs of %(name)s"
+msgstr "%(name)s 的段落"
+
+#: apps/webui/templates/webui/paragraphs.html:10
+msgid "Paragraph review"
+msgstr "段落審閱"
+
+#: apps/webui/templates/webui/paragraphs.html:18
+#, python-format
+msgid "Each paragraph is edited against base revision %(rev)s. A lock is exclusive and expires on its own."
+msgstr "每個段落都基於修訂 %(rev)s 編輯。鎖是排他的，並會自動過期。"
+
+#: apps/webui/templates/webui/paragraphs.html:30
+msgid "locked"
+msgstr "已鎖定"
+
+#: apps/webui/templates/webui/paragraphs.html:41
+#, python-format
+msgid "Locked by %(who)s until %(until)s"
+msgstr "由 %(who)s 鎖定，直到 %(until)s"
+
+#: apps/webui/templates/webui/paragraphs.html:51
+msgid "Release the lock"
+msgstr "釋放鎖"
+
+#: apps/webui/templates/webui/paragraphs.html:59
+msgid "Lock this paragraph"
+msgstr "鎖定此段落"
+
+#: apps/webui/templates/webui/paragraphs.html:69
+msgid "Paragraph text"
+msgstr "段落文本"
+
+#: apps/webui/templates/webui/paragraphs.html:89
+msgid "Apply the stale-base merge immediately when it is conflict-free"
+msgstr "當無衝突時立即應用基於舊版本的合併"
+
+#: apps/webui/templates/webui/paragraphs.html:92
+msgid "Save paragraph"
+msgstr "保存段落"
+
+#: apps/webui/templates/webui/paragraphs.html:93
+msgid "Delete paragraph"
+msgstr "刪除段落"
+
+#: apps/webui/templates/webui/paragraphs.html:101
+msgid "This revision has no paragraphs"
+msgstr "這個修訂沒有段落"
+
+#: apps/webui/templates/webui/paragraphs.html:102
+msgid "Paragraph tools appear once the page has text."
+msgstr "頁面有文本後，段落工具才會出現。"
+
+#: apps/webui/templates/webui/paragraphs.html:108
+msgid "Pending merge proposals"
+msgstr "待處理的合併提案"
+
+#: apps/webui/templates/webui/paragraphs.html:113
+#, python-format
+msgid "Proposal %(id)s"
+msgstr "提案 %(id)s"
+
+#: apps/webui/templates/webui/paragraphs.html:116
+#, python-format
+msgid "Proposed by %(who)s, based on revision %(base)s, targeting revision %(target)s."
+msgstr "由 %(who)s 提出，基於修訂 %(base)s，目標修訂 %(target)s。"
+
+#: apps/webui/templates/webui/paragraphs.html:123
+msgid "Paragraph"
+msgstr "段落"
+
+#: apps/webui/templates/webui/paragraphs.html:125
+msgid "Conflict"
+msgstr "衝突"
+
+#: apps/webui/templates/webui/paragraphs.html:126
+msgid "Base"
+msgstr "原文"
+
+#: apps/webui/templates/webui/paragraphs.html:127
+msgid "Proposed"
+msgstr "提案文本"
+
+#: apps/webui/templates/webui/paragraphs.html:128
+#: apps/webui/templates/webui/paragraphs.html:152
+msgid "Decision"
+msgstr "決定"
+
+#: apps/webui/templates/webui/paragraphs.html:129
+msgid "Review"
+msgstr "審閱"
+
+#: apps/webui/templates/webui/paragraphs.html:139
+msgid "conflict"
+msgstr "有衝突"
+
+#: apps/webui/templates/webui/paragraphs.html:141
+msgid "clean"
+msgstr "無衝突"
+
+#: apps/webui/templates/webui/paragraphs.html:154
+msgid "Adopt"
+msgstr "採納"
+
+#: apps/webui/templates/webui/paragraphs.html:155
+msgid "Reject"
+msgstr "拒絕"
+
+#: apps/webui/templates/webui/paragraphs.html:157
+msgid "Record"
+msgstr "記錄"
+
+#: apps/webui/templates/webui/paragraphs.html:170
+msgid "Apply adopted paragraphs"
+msgstr "應用已採納的段落"
+
+#: apps/webui/templates/webui/paragraphs.html:176
+msgid "Withdraw proposal"
+msgstr "撤回提案"
+
+#: apps/webui/templates/webui/paragraphs.html:182
+msgid "No pending proposals"
+msgstr "沒有待處理的提案"
+
+#: apps/webui/templates/webui/paragraphs.html:183
+msgid "A merge proposal appears here when a paragraph edit is made against an older revision."
+msgstr "當段落編輯基於較舊的修訂時，合併提案會出現在這裡。"
+
+#: apps/webui/templates/webui/password_reset.html:4
+#: apps/webui/templates/webui/password_reset.html:10
+msgid "Reset your password"
+msgstr "重置密碼"
+
+#: apps/webui/templates/webui/password_reset.html:11
+msgid "Enter your username or the email address on the account."
+msgstr "輸入你的用戶名或賬戶上的電子郵件地址。"
+
+#: apps/webui/templates/webui/password_reset.html:17
+msgid "Send reset link"
+msgstr "發送重置鏈接"
+
+#: apps/webui/templates/webui/password_reset.html:18
+#: apps/webui/templates/webui/password_reset_done.html:15
+msgid "Back to sign in"
+msgstr "返回登錄"
+
+#: apps/webui/templates/webui/password_reset_confirm.html:4
+#: apps/webui/templates/webui/password_reset_confirm.html:11
+msgid "Choose a new password"
+msgstr "選擇新密碼"
+
+#: apps/webui/templates/webui/password_reset_confirm.html:18
+msgid "Set password"
+msgstr "設置密碼"
+
+#: apps/webui/templates/webui/password_reset_confirm.html:22
+msgid "That link is no longer valid"
+msgstr "該鏈接已失效"
+
+#: apps/webui/templates/webui/password_reset_confirm.html:25
+msgid "The reset link is malformed, expired or already used. Request a new one."
+msgstr "重置鏈接格式錯誤、已過期或已被使用。請重新請求一個。"
+
+#: apps/webui/templates/webui/password_reset_confirm.html:27
+msgid "Request a new link"
+msgstr "請求新鏈接"
+
+#: apps/webui/templates/webui/password_reset_done.html:4
+#: apps/webui/templates/webui/password_reset_done.html:10
+msgid "Check your email"
+msgstr "檢查你的電子郵件"
+
+#: apps/webui/templates/webui/password_reset_done.html:13
+msgid "If that account has an email address, a reset link is on its way. The link expires after a while."
+msgstr "如果該賬戶有電子郵件地址，重置鏈接正在發送中。鏈接會在一段時間後過期。"
+
+#: apps/webui/templates/webui/preferences.html:11
+msgid "How the wiki looks, how it emails you, and what it shows you first."
+msgstr "設置 wiki 的外觀、郵件通知方式，以及優先展示的內容。"
+
+#: apps/webui/templates/webui/preferences.html:14
+msgid "Preference sections"
+msgstr "偏好設置分區"
+
+#: apps/webui/templates/webui/preferences.html:15
+#: apps/webui/templates/webui/preferences.html:34
+msgid "Profile"
+msgstr "個人資料"
+
+#: apps/webui/templates/webui/preferences.html:23
+msgid "Account"
+msgstr "賬戶"
+
+#: apps/webui/templates/webui/preferences.html:26
+msgid "Member of groups"
+msgstr "所屬用戶組"
+
+#: apps/webui/templates/webui/preferences.html:27
+#: apps/webui/templates/webui/special/group_rights.html:18
+msgid "Permissions"
+msgstr "權限"
+
+#: apps/webui/templates/webui/preferences.html:51
+msgid "Save profile"
+msgstr "保存個人資料"
+
+#: apps/webui/templates/webui/preferences.html:68
+msgid "Save defaults"
+msgstr "保存默認值"
+
+#: apps/webui/templates/webui/preferences.html:83
+msgid "Save watchlist defaults"
+msgstr "保存監視列表默認值"
+
+#: apps/webui/templates/webui/preferences.html:93
+msgid "confirmed"
+msgstr "已確認"
+
+#: apps/webui/templates/webui/preferences.html:95
+msgid "not confirmed"
+msgstr "未確認"
+
+#: apps/webui/templates/webui/preferences.html:98
+msgid "No address set."
+msgstr "尚未設置地址。"
+
+#: apps/webui/templates/webui/preferences.html:109
+msgid "Changing the address sends a confirmation link; the old address stays until you open it."
+msgstr "更改地址會發送確認鏈接；在你打開鏈接前，舊地址仍然有效。"
+
+#: apps/webui/templates/webui/preferences.html:110
+msgid "Send confirmation"
+msgstr "發送確認"
+
+#: apps/webui/templates/webui/preferences.html:114
+msgid "Email options"
+msgstr "郵件選項"
+
+#: apps/webui/templates/webui/preferences.html:121
+msgid "Save email options"
+msgstr "保存郵件選項"
+
+#: apps/webui/templates/webui/preferences.html:126
+#: apps/webui/templates/webui/preferences.html:135
+msgid "Change password"
+msgstr "修改密碼"
+
+#: apps/webui/templates/webui/preferences.html:136
+msgid "Forgot your password?"
+msgstr "忘記密碼？"
+
+#: apps/webui/templates/webui/recent_changes.html:10
+msgid "Every save across the wiki, newest first."
+msgstr "全站每一次保存，最新的在前。"
+
+#: apps/webui/templates/webui/recent_changes.html:12
+msgid "RSS feed"
+msgstr "RSS 訂閱"
+
+#: apps/webui/templates/webui/recent_changes.html:14
+msgid "Changes since my last visit"
+msgstr "自上次訪問以來的更改"
+
+#: apps/webui/templates/webui/recent_changes.html:22
+#: apps/webui/templates/webui/watchlist.html:20
+msgid "Days"
+msgstr "天數"
+
+#: apps/webui/templates/webui/recent_changes.html:26
+#: apps/webui/templates/webui/watchlist.html:24
+msgid "Rows"
+msgstr "行數"
+
+#: apps/webui/templates/webui/recent_changes.html:30
+#: apps/webui/templates/webui/special/index.html:51
+#: apps/webui/templates/webui/special/namespaces.html:4
+#: apps/webui/templates/webui/special/namespaces.html:8
+msgid "Namespaces"
+msgstr "命名空間"
+
+#: apps/webui/templates/webui/recent_changes.html:34
+msgid "User"
+msgstr "用戶"
+
+#: apps/webui/templates/webui/recent_changes.html:39
+#: apps/webui/templates/webui/watchlist.html:27
+msgid "Hide minor"
+msgstr "隱藏小編輯"
+
+#: apps/webui/templates/webui/recent_changes.html:40
+#: apps/webui/templates/webui/watchlist.html:28
+msgid "Hide bots"
+msgstr "隱藏機器人"
+
+#: apps/webui/templates/webui/recent_changes.html:41
+msgid "Hide anonymous"
+msgstr "隱藏匿名"
+
+#: apps/webui/templates/webui/recent_changes.html:42
+msgid "Hide signed-in"
+msgstr "隱藏已登錄"
+
+#: apps/webui/templates/webui/recent_changes.html:43
+msgid "Hide mine"
+msgstr "隱藏我的"
+
+#: apps/webui/templates/webui/recent_changes.html:44
+msgid "Hide patrolled"
+msgstr "隱藏已巡查"
+
+#: apps/webui/templates/webui/recent_changes.html:45
+#: apps/webui/templates/webui/watchlist.html:29
+msgid "Apply filters"
+msgstr "應用篩選"
+
+#: apps/webui/templates/webui/recent_changes.html:50
+msgid "Showing only changes since your last visit."
+msgstr "僅顯示自上次訪問以來的更改。"
+
+#: apps/webui/templates/webui/recent_changes.html:60
+#: apps/webui/templates/webui/watchlist.html:40
+msgid "Bytes"
+msgstr "字節"
+
+#: apps/webui/templates/webui/recent_changes.html:70
+#: apps/webui/templates/webui/watchlist.html:50
+msgid "hist"
+msgstr "歷史"
+
+#: apps/webui/templates/webui/recent_changes.html:71
+#: apps/webui/templates/webui/watchlist.html:51
+msgid "new"
+msgstr "新"
+
+#: apps/webui/templates/webui/recent_changes.html:72
+#: apps/webui/templates/webui/watchlist.html:52
+msgid "m"
+msgstr "小"
+
+#: apps/webui/templates/webui/recent_changes.html:73
+#: apps/webui/templates/webui/watchlist.html:53
+msgid "b"
+msgstr "機"
+
+#: apps/webui/templates/webui/recent_changes.html:100
+msgid "mark patrolled"
+msgstr "標記爲已巡查"
+
+#: apps/webui/templates/webui/recent_changes.html:114
+msgid "No changes match these filters"
+msgstr "沒有符合這些篩選的更改"
+
+#: apps/webui/templates/webui/recent_changes.html:115
+msgid "Widen the time window or clear a filter."
+msgstr "擴大時間範圍或清除篩選條件。"
+
+#: apps/webui/templates/webui/register.html:13
+msgid "An account lets you edit, keep a watchlist, and have your name attached to what you write."
+msgstr "賬號讓你可以編輯、維護監視列表，並讓你寫的內容署上你的名字。"
+
+#: apps/webui/templates/webui/register.html:19
+msgid "Registration is closed"
+msgstr "註冊已關閉"
+
+#: apps/webui/templates/webui/register.html:20
+msgid "This wiki is not accepting new accounts right now. Ask an administrator to create one for you."
+msgstr "這個 Wiki 目前不接受新賬號。請聯繫管理員爲你創建一個。"
+
+#: apps/webui/templates/webui/register.html:25
+msgid "The account was not created"
+msgstr "賬號沒有創建"
+
+#: apps/webui/templates/webui/register.html:47
+#, python-format
+msgid "At least %(counter)s character."
+msgid_plural "At least %(counter)s characters."
+msgstr[0] "至少 %(counter)s 個字符。"
+
+#: apps/webui/templates/webui/register.html:51
+msgid "Create account"
+msgstr "創建賬號"
+
+#: apps/webui/templates/webui/register.html:52
+msgid "I already have one"
+msgstr "我已有賬號"
+
+#: apps/webui/templates/webui/revision.html:4
+#, python-format
+msgid "Revision %(rev)s of %(title)s"
+msgstr "%(title)s 的修訂 %(rev)s"
+
+#: apps/webui/templates/webui/revision.html:11
+msgid "This is an old revision of this page."
+msgstr "這是此頁面的一個舊修訂。"
+
+#: apps/webui/templates/webui/revision.html:12
+msgid "It may differ substantially from the current page, and links shown here reflect the text as it was saved."
+msgstr "它可能與當前頁面差別很大，此處的鏈接反映的是保存時的文本。"
+
+#: apps/webui/templates/webui/revision.html:18
+msgid "Saved"
+msgstr "保存於"
+
+#: apps/webui/templates/webui/revision.html:53
+msgid "Compare with the previous revision"
+msgstr "與上一個修訂對比"
+
+#: apps/webui/templates/webui/search.html:12
+#, python-format
+msgid "%(counter)s page matches “%(term)s”"
+msgid_plural "%(counter)s pages match “%(term)s”"
+msgstr[0] "有 %(counter)s 個頁面匹配「%(term)s」"
+
+#: apps/webui/templates/webui/search.html:15
+msgid "Type in the search field above to look through page titles and text."
+msgstr "在上方搜索框中輸入內容，即可檢索頁面標題與正文。"
+
+#: apps/webui/templates/webui/search.html:31
+#: apps/webui/templates/webui/watchlist_pages.html:24
+msgid "Previous"
+msgstr "上一頁"
+
+#: apps/webui/templates/webui/search.html:32
+#: apps/webui/templates/webui/watchlist_pages.html:25
+msgid "Next"
+msgstr "下一頁"
+
+#: apps/webui/templates/webui/search.html:37
+#, python-format
+msgid "Nothing matches “%(query)s”"
+msgstr "沒有匹配「%(query)s」的結果"
+
+#: apps/webui/templates/webui/search.html:38
+msgid "Check the spelling, try fewer words, or start the page yourself."
+msgstr "檢查一下拼寫，少用幾個詞，或者由你來創建這個頁面。"
+
+#: apps/webui/templates/webui/search.html:40
+#, python-format
+msgid "Create “%(query)s”"
+msgstr "創建「%(query)s」"
+
+#: apps/webui/templates/webui/special/action.html:4
+#: apps/webui/templates/webui/special/action.html:8
+#: apps/webui/templates/webui/special/index.html:81
+msgid "Maintenance actions"
+msgstr "維護操作"
+
+#: apps/webui/templates/webui/special/action.html:9
+msgid "Operations that rebuild projections or report on drift. Every action can be checked before it is run."
+msgstr "重建投影或報告漂移的操作。每個操作都可以先檢查再運行。"
+
+#: apps/webui/templates/webui/special/action.html:15
+#, python-format
+msgid "Result: %(label)s"
+msgstr "結果：%(label)s"
+
+#: apps/webui/templates/webui/special/action.html:15
+msgid "check only"
+msgstr "僅檢查"
+
+#: apps/webui/templates/webui/special/action.html:32
+msgid "Check first"
+msgstr "先檢查"
+
+#: apps/webui/templates/webui/special/action.html:37
+msgid "I understand this changes stored projections."
+msgstr "我明白這會修改已存儲的投影。"
+
+#: apps/webui/templates/webui/special/action.html:40
+msgid "Run"
+msgstr "運行"
+
+#: apps/webui/templates/webui/special/action.html:45
+msgid "No maintenance actions are registered"
+msgstr "沒有註冊維護操作"
+
+#: apps/webui/templates/webui/special/action.html:46
+msgid "Actions are declared by the apps that own the projections they rebuild."
+msgstr "操作由擁有對應投影的應用聲明。"
+
+#: apps/webui/templates/webui/special/block.html:4
+#: apps/webui/templates/webui/special/block.html:8
+#: apps/webui/templates/webui/special/index.html:70
+msgid "Block a user"
+msgstr "封禁用戶"
+
+#: apps/webui/templates/webui/special/block.html:9
+msgid "Users, IP addresses and CIDR ranges. Blocks are recorded in the operation log."
+msgstr "用戶、IP 地址和 CIDR 範圍。封禁會記錄在操作日誌中。"
+
+#: apps/webui/templates/webui/special/block.html:17
+msgid "Leave blank for an indefinite block."
+msgstr "留空表示永久封禁。"
+
+#: apps/webui/templates/webui/special/block.html:22
+msgid "Place block"
+msgstr "執行封禁"
+
+#: apps/webui/templates/webui/special/block.html:23
+#: apps/webui/templates/webui/special/statistics.html:17
+#: apps/webui/templates/webui/special/unblock.html:19
+msgid "Active blocks"
+msgstr "生效中的封禁"
+
+#: apps/webui/templates/webui/special/block.html:29
+msgid "Active blocks for this target"
+msgstr "該目標的有效封禁"
+
+#: apps/webui/templates/webui/special/block.html:32
+msgid "Target"
+msgstr "目標"
+
+#: apps/webui/templates/webui/special/block.html:32
+#: apps/webui/templates/webui/special/user_rights.html:49
+msgid "Expiry"
+msgstr "到期"
+
+#: apps/webui/templates/webui/special/block.html:32
+msgid "Remove"
+msgstr "移除"
+
+#: apps/webui/templates/webui/special/block.html:39
+#: apps/webui/templates/webui/special/user_rights.html:56
+msgid "indefinite"
+msgstr "永久"
+
+#: apps/webui/templates/webui/special/block.html:40
+#: apps/webui/templates/webui/special/index.html:76
+#: apps/webui/templates/webui/special/unblock.html:4
+#: apps/webui/templates/webui/special/unblock.html:8
+msgid "Unblock"
+msgstr "解除封禁"
+
+#: apps/webui/templates/webui/special/category_tree.html:9
+msgid "Categories nested the way they nest each other."
+msgstr "按分類之間實際的嵌套關係展開。"
+
+#: apps/webui/templates/webui/special/category_tree.html:16
+msgid "No categories."
+msgstr "沒有分類。"
+
+#: apps/webui/templates/webui/special/group_rights.html:4
+#: apps/webui/templates/webui/special/group_rights.html:8
+#: apps/webui/templates/webui/special/index.html:59
+msgid "Group rights"
+msgstr "用戶組權限"
+
+#: apps/webui/templates/webui/special/group_rights.html:9
+#: apps/webui/templates/webui/special/index.html:60
+msgid "Which permissions each group carries."
+msgstr "每個用戶組擁有的權限。"
+
+#: apps/webui/templates/webui/special/group_rights.html:16
+#: apps/webui/templates/webui/special/user_rights.html:49
+msgid "Group"
+msgstr "用戶組"
+
+#: apps/webui/templates/webui/special/group_rights.html:17
+msgid "Members"
+msgstr "成員"
+
+#: apps/webui/templates/webui/special/group_rights.html:26
+msgid "implicit"
+msgstr "隱式"
+
+#: apps/webui/templates/webui/special/group_rights.html:35
+msgid "No permissions"
+msgstr "無權限"
+
+#: apps/webui/templates/webui/special/index.html:9
+msgid "Reports and maintenance actions that look at the whole wiki, not at one page."
+msgstr "面向整個 Wiki 而非單個頁面的報告與維護操作。"
+
+#: apps/webui/templates/webui/special/index.html:26
+msgid "No listings are registered"
+msgstr "沒有註冊列表"
+
+#: apps/webui/templates/webui/special/index.html:27
+msgid "Special page listings are declared by installed apps."
+msgstr "特殊頁面列表由已安裝的應用聲明。"
+
+#: apps/webui/templates/webui/special/index.html:36
+msgid "Facts about one page: size, categories, templates, links."
+msgstr "關於單個頁面的事實：大小、分類、模板、鏈接。"
+
+#: apps/webui/templates/webui/special/index.html:40
+msgid "Categories nested by their own membership."
+msgstr "按成員關係嵌套的分類。"
+
+#: apps/webui/templates/webui/special/index.html:44
+msgid "Somewhere to start when you have no title in mind."
+msgstr "沒有想好標題時的起點。"
+
+#: apps/webui/templates/webui/special/index.html:47
+#: apps/webui/templates/webui/special/statistics.html:4
+#: apps/webui/templates/webui/special/statistics.html:8
+msgid "Statistics"
+msgstr "統計"
+
+#: apps/webui/templates/webui/special/index.html:48
+msgid "How much there is: pages, revisions, files, users."
+msgstr "有多少內容：頁面、修訂、文件、用戶。"
+
+#: apps/webui/templates/webui/special/index.html:52
+msgid "The identifier, name and case rule of each namespace."
+msgstr "每個命名空間的編號、名稱與大小寫規則。"
+
+#: apps/webui/templates/webui/special/index.html:55
+#: apps/webui/templates/webui/special/version.html:4
+#: apps/webui/templates/webui/special/version.html:8
+msgid "Version"
+msgstr "版本"
+
+#: apps/webui/templates/webui/special/index.html:56
+msgid "Which Djanki, Django and Python are running."
+msgstr "正在運行的是哪個 Djanki、Django 與 Python。"
+
+#: apps/webui/templates/webui/special/index.html:64
+#: apps/webui/templates/webui/special/user_rights.html:4
+#: apps/webui/templates/webui/special/user_rights.html:8
+msgid "User rights"
+msgstr "用戶權限"
+
+#: apps/webui/templates/webui/special/index.html:65
+msgid "Add or remove groups for an account."
+msgstr "爲賬戶添加或移除用戶組。"
+
+#: apps/webui/templates/webui/special/index.html:71
+msgid "Block a username, IP address or range."
+msgstr "封禁用戶名、IP 地址或範圍。"
+
+#: apps/webui/templates/webui/special/index.html:77
+msgid "Lift active blocks for a target."
+msgstr "解除目標的生效封禁。"
+
+#: apps/webui/templates/webui/special/namespaces.html:9
+msgid "Each namespace separates one kind of page from another. The case rule decides when two titles are the same title."
+msgstr "每個命名空間把一類頁面與其他頁面分開。大小寫規則決定兩個標題何時是同一個標題。"
+
+#: apps/webui/templates/webui/special/namespaces.html:16
+msgid "ID"
+msgstr "編號"
+
+#: apps/webui/templates/webui/special/namespaces.html:17
+msgid "Name"
+msgstr "名稱"
+
+#: apps/webui/templates/webui/special/namespaces.html:18
+msgid "Case"
+msgstr "大小寫"
+
+#: apps/webui/templates/webui/special/namespaces.html:25
+msgid "(main)"
+msgstr "（主）"
+
+#: apps/webui/templates/webui/special/page_info.html:9
+msgid "Facts about a single page, including what it includes and what points at it."
+msgstr "單個頁面的事實，包括它引用了什麼、什麼指向它。"
+
+#: apps/webui/templates/webui/special/page_info.html:15
+msgid "Title"
+msgstr "標題"
+
+#: apps/webui/templates/webui/special/page_info.html:18
+msgid "Show"
+msgstr "查看"
+
+#: apps/webui/templates/webui/special/page_info.html:26
+msgid "Page ID"
+msgstr "頁面 ID"
+
+#: apps/webui/templates/webui/special/page_info.html:29
+msgid "Main-slot size"
+msgstr "主槽位大小"
+
+#: apps/webui/templates/webui/special/page_info.html:30
+msgid "Protection"
+msgstr "保護狀態"
+
+#: apps/webui/templates/webui/special/page_info.html:32
+#: apps/webui/templates/webui/special/page_info.html:35
+#: apps/webui/templates/webui/special/page_info.html:37
+#: apps/webui/templates/webui/special/page_info.html:39
+msgid "none"
+msgstr "無"
+
+#: apps/webui/templates/webui/special/page_info.html:34
+msgid "Categories"
+msgstr "分類"
+
+#: apps/webui/templates/webui/special/page_info.html:36
+msgid "Templates"
+msgstr "模板"
+
+#: apps/webui/templates/webui/special/page_info.html:38
+#: apps/webui/templates/webui/special/statistics.html:15
+msgid "Files"
+msgstr "文件"
+
+#: apps/webui/templates/webui/special/page_info.html:40
+msgid "Outbound links"
+msgstr "出站鏈接"
+
+#: apps/webui/templates/webui/special/page_info.html:41
+msgid "Inbound links"
+msgstr "入站鏈接"
+
+#: apps/webui/templates/webui/special/statistics.html:9
+msgid "Counts of the things this wiki holds."
+msgstr "這個 Wiki 所擁有內容的數量。"
+
+#: apps/webui/templates/webui/special/statistics.html:13
+msgid "Pages"
+msgstr "頁面"
+
+#: apps/webui/templates/webui/special/statistics.html:16
+msgid "Users"
+msgstr "用戶"
+
+#: apps/webui/templates/webui/special/statistics.html:21
+#, python-format
+msgid "Generated %(when)s."
+msgstr "生成於 %(when)s。"
+
+#: apps/webui/templates/webui/special/unblock.html:9
+msgid "Lift every active block for a user, IP address or range."
+msgstr "解除用戶、IP 地址或範圍的所有生效封禁。"
+
+#: apps/webui/templates/webui/special/unblock.html:18
+msgid "Lift block"
+msgstr "解除封禁"
+
+#: apps/webui/templates/webui/special/unblock.html:25
+msgid "Currently active"
+msgstr "當前生效"
+
+#: apps/webui/templates/webui/special/user_rights.html:9
+msgid "Load an account, then add or remove groups. Every change is logged."
+msgstr "載入賬戶後添加或移除用戶組。所有更改都會記錄。"
+
+#: apps/webui/templates/webui/special/user_rights.html:19
+msgid "Load user"
+msgstr "載入用戶"
+
+#: apps/webui/templates/webui/special/user_rights.html:25
+msgid "Groups:"
+msgstr "用戶組："
+
+#: apps/webui/templates/webui/special/user_rights.html:39
+msgid "Save rights"
+msgstr "保存權限"
+
+#: apps/webui/templates/webui/special/user_rights.html:45
+msgid "Grant history"
+msgstr "授權歷史"
+
+#: apps/webui/templates/webui/special/user_rights.html:49
+msgid "Granted"
+msgstr "授予時間"
+
+#: apps/webui/templates/webui/special/user_rights.html:49
+msgid "State"
+msgstr "狀態"
+
+#: apps/webui/templates/webui/special/user_rights.html:57
+msgid "active"
+msgstr "生效"
+
+#: apps/webui/templates/webui/special/user_rights.html:57
+msgid "inactive"
+msgstr "失效"
+
+#: apps/webui/templates/webui/special/user_rights.html:64
+msgid "No grant history."
+msgstr "沒有授權歷史。"
+
+#: apps/webui/templates/webui/special/version.html:9
+msgid "What is running right now."
+msgstr "當前正在運行的組件。"
+
+#: apps/webui/templates/webui/special/version.html:13
+msgid "Djanki"
+msgstr "Djanki"
+
+#: apps/webui/templates/webui/special/version.html:14
+msgid "Django"
+msgstr "Django"
+
+#: apps/webui/templates/webui/special/version.html:15
+msgid "Python"
+msgstr "Python"
+
+#: apps/webui/templates/webui/upload.html:4
+#: apps/webui/templates/webui/upload.html:9
+msgid "Upload a file"
+msgstr "上傳文件"
+
+#: apps/webui/templates/webui/upload.html:11
+#, python-format
+msgid "Files up to %(limit)s are accepted."
+msgstr "可接受最大 %(limit)s 的文件。"
+
+#: apps/webui/templates/webui/upload.html:17
+msgid "The file was not uploaded"
+msgstr "文件沒有上傳"
+
+#: apps/webui/templates/webui/upload.html:35
+msgid "Leave empty to use the file's own name."
+msgstr "留空則使用文件自身的名稱。"
+
+#: apps/webui/templates/webui/watchlist.html:10
+msgid "Changes to pages you asked to keep an eye on."
+msgstr "你要求留意的頁面的更改。"
+
+#: apps/webui/templates/webui/watchlist.html:12
+#: apps/webui/templates/webui/watchlist_pages.html:4
+#: apps/webui/templates/webui/watchlist_pages.html:9
+msgid "Watched pages"
+msgstr "監視的頁面"
+
+#: apps/webui/templates/webui/watchlist.html:71
+msgid "No changes to watched pages"
+msgstr "監視的頁面沒有更改"
+
+#: apps/webui/templates/webui/watchlist.html:72
+msgid "Your watched pages have not changed inside this window."
+msgstr "你的監視頁面在此時間窗口內沒有更改。"
+
+#: apps/webui/templates/webui/watchlist.html:74
+#: apps/webui/templates/webui/watchlist_pages.html:29
+msgid "No watched pages."
+msgstr "沒有監視中的頁面。"
+
+#: apps/webui/templates/webui/watchlist.html:75
+#: apps/webui/templates/webui/watchlist_pages.html:30
+msgid "Open a page and choose Watch to follow its changes."
+msgstr "打開一個頁面並選擇「監視」，即可跟進它的更改。"
+
+#: apps/webui/templates/webui/watchlist.html:78
+msgid "See what is changing"
+msgstr "看看有什麼在變"
+
+#: apps/webui/templates/webui/watchlist_pages.html:10
+msgid "The pages on your watchlist."
+msgstr "監視列表中的頁面。"
+
+#: apps/webui/templates/webui/watchlist_pages.html:12
+msgid "Watchlist changes"
+msgstr "監視列表更改"
+
+#: apps/webui/views/accounts.py:51
+msgid "That username and password do not match."
+msgstr "用戶名與密碼不匹配。"
+
+#: apps/webui/views/special_users.py:36
+msgid "You may not change user rights."
+msgstr "你無權更改用戶權限。"
+
+#: apps/webui/views/special_users.py:47
+msgid "No such account."
+msgstr "沒有此賬戶。"
+
+#: apps/webui/views/special_users.py:61
+msgid "The user rights were changed."
+msgstr "用戶權限已更改。"
+
+#: apps/webui/views/special_users.py:90
+msgid "You may not read this wiki."
+msgstr "你沒有閱讀此 wiki 的權限。"
+
+#: apps/webui/views/special_users.py:154
+msgid "You may not block users."
+msgstr "你無權封禁用戶。"
+
+#: apps/webui/views/special_users.py:172
+msgid "Soft blocks only apply to IP addresses and ranges."
+msgstr "軟封禁僅適用於 IP 地址和範圍。"
+
+#: apps/webui/views/special_users.py:200
+msgid "The block was placed."
+msgstr "封禁已執行。"
+
+#: apps/webui/views/special_users.py:223
+msgid "You may not unblock users."
+msgstr "你無權解除封禁。"
+
+#: apps/webui/views/special_users.py:249
+msgid "The block was lifted."
+msgstr "封禁已解除。"
+
+#: apps/webui/views/special_users.py:251
+msgid "There was no active block for that target."
+msgstr "該目標沒有生效的封禁。"
+
+#: apps/webui/views/users.py:200
+msgid "Your profile was saved."
+msgstr "你的個人資料已保存。"
+
+#: apps/webui/views/users.py:217
+msgid "Your recent-changes defaults were saved."
+msgstr "你的最近更改默認設置已保存。"
+
+#: apps/webui/views/users.py:233
+msgid "Your watchlist defaults were saved."
+msgstr "你的監視列表默認設置已保存。"
+
+#: apps/webui/views/users.py:250
+msgid "Your email options were saved."
+msgstr "你的郵件選項已保存。"
+
+#: apps/webui/views/users.py:257
+msgid "That is not your current password."
+msgstr "當前密碼不正確。"
+
+#: apps/webui/views/users.py:262
+msgid "Your password was changed."
+msgstr "你的密碼已更改。"
+
+#: apps/webui/views/users.py:274
+msgid "Your email address was removed."
+msgstr "你的電子郵件地址已移除。"
+
+#: apps/webui/views/users.py:278
+msgid "That address is already confirmed."
+msgstr "該地址已確認。"
+
+#: apps/webui/views/users.py:281
+msgid "Email is not enabled on this wiki."
+msgstr "本 wiki 未啓用電子郵件。"
+
+#: apps/webui/views/users.py:294
+msgid "A confirmation link was sent. Your address changes when you open it."
+msgstr "確認鏈接已發送。打開鏈接後地址才會更改。"
+
+#: apps/webui/views/users.py:349
+msgid "Your password was changed. You can sign in now."
+msgstr "你的密碼已更改，現在可以登錄。"
+
+#: apps/webui/views/users.py:379
+msgid "This email address is confirmed. Sign in to continue."
+msgstr "此電子郵件地址已確認。請登錄後繼續。"
+
+#: apps/webui/views/users.py:407
+msgid "Your message was sent."
+msgstr "消息已發送。"
+
+#: config/settings/base.py:194
+msgid "English"
+msgstr "English"
+
+#: config/settings/base.py:195
+msgid "Simplified Chinese"
+msgstr "簡體中文"
+
+#~ msgid "No changes yet"
+#~ msgstr "还没有更改"
+
+#~ msgid "When someone saves a page, the save appears here."
+#~ msgstr "有人保存页面时，那次保存会出现在这里。"
+
+msgid "More filters"
+msgstr "更多篩選"
+
+msgid "Clear filters"
+msgstr "清除篩選"
+
+msgid "Time"
+msgstr "時間"
+
+msgid "Δ bytes"
+msgstr "Δ 字節"
+
+msgid "Hide"
+msgstr "隱藏"
+
+msgid "Maintenance"
+msgstr "維護"
+
+msgid "Links"
+msgstr "鏈接"
+
+msgid "System"
+msgstr "系統"
+
+msgid "Unused files"
+msgstr "未使用文件"
+
+msgid "Files that no page currently uses."
+msgstr "當前沒有任何頁面使用的文件。"
+
+msgid "Every file is in use."
+msgstr "所有文件都在使用中。"
+
+msgid "All active files."
+msgstr "所有有效文件。"
+
+msgid "New files"
+msgstr "新文件"
+
+msgid "Newest uploaded files."
+msgstr "最新上傳的文件。"
+
+msgid "Duplicate files"
+msgstr "重複文件"
+
+msgid "Files that share content with another file."
+msgstr "與其他文件內容相同的文件。"
+
+msgid "No duplicate files."
+msgstr "沒有重複文件。"
+
+msgid "Media statistics"
+msgstr "媒體統計"
+
+msgid "File counts and bytes grouped by MIME type."
+msgstr "按 MIME 類型統計的文件數量和字節數。"
+
+msgid "MIME search"
+msgstr "MIME 搜索"
+
+msgid "Files whose MIME type contains the query."
+msgstr "MIME 類型包含查詢詞的文件。"
+
+msgid "Most linked files"
+msgstr "鏈接最多的文件"
+
+msgid "Files with the most active uses."
+msgstr "有效使用次數最多的文件。"
+
+msgid "Unused templates"
+msgstr "未使用模板"
+
+msgid "Template pages that no page transcludes."
+msgstr "沒有任何頁面嵌入的模板頁面。"
+
+msgid "Most transcluded templates"
+msgstr "嵌入最多的模板"
+
+msgid "Template pages by active transclusion count."
+msgstr "按有效嵌入次數排列的模板頁面。"
+
+msgid "Unused categories"
+msgstr "未使用分類"
+
+msgid "Category pages with no active members."
+msgstr "沒有有效成員頁面的分類頁面。"
+
+msgid "Active users"
+msgstr "活躍用戶"
+
+msgid "Users with revisions inside the requested window."
+msgstr "在所選時間範圍內有編輯的用戶。"
+
+msgid "User contributions"
+msgstr "用戶貢獻"
+
+msgid "Revisions by one user, newest first."
+msgstr "某位用戶的編輯，最新在前。"
+
+msgid "Accounts and their groups."
+msgstr "賬號及其用戶組。"
+
+msgid "Groups and their permission counts."
+msgstr "用戶組及其權限數量。"
+
+msgid "Unified operation history, newest first."
+msgstr "統一的操作歷史，最新在前。"
+
+msgid "Wanted pages"
+msgstr "需要的頁面"
+
+msgid "Linked main-namespace titles that do not exist."
+msgstr "被鏈接但不存在的主命名空間標題。"
+
+msgid "Wanted templates"
+msgstr "需要的模板"
+
+msgid "Transcluded template titles that do not exist."
+msgstr "被嵌入但不存在的模板標題。"
+
+msgid "Wanted categories"
+msgstr "需要的分類"
+
+msgid "Category memberships whose category page does not exist."
+msgstr "分類頁面不存在的分類成員關係。"
+
+msgid "Wanted files"
+msgstr "需要的文件"
+
+msgid "File links whose file does not exist."
+msgstr "文件不存在的文件鏈接。"
+
+msgid "What links here"
+msgstr "鏈入頁面"
+
+msgid "Pages that link to the requested title."
+msgstr "鏈接到所請求標題的頁面。"
+
+msgid "No pages link here."
+msgstr "沒有頁面鏈接到這裡。"
+
+msgid "Most linked pages"
+msgstr "鏈接最多的頁面"
+
+msgid "Existing titles with the most inbound links."
+msgstr "入鏈最多的現有標題。"
+
+msgid "Related changes"
+msgstr "相關更改"
+
+msgid "Recent changes to pages linked from the requested page."
+msgstr "所請求頁面鏈接到的頁面的最近更改。"
+
+msgid "No linked changes in the last 30 days."
+msgstr "最近 30 天沒有相關更改。"
+
+msgid "External link search"
+msgstr "外部鏈接搜索"
+
+msgid "External URLs whose address contains the query."
+msgstr "地址包含查詢詞的外部 URL。"
+
+msgid "No matching external links."
+msgstr "沒有匹配的外部鏈接。"
+
+msgid "Lonely talk pages"
+msgstr "孤立討論頁"
+
+msgid "Talk pages that no other page links to."
+msgstr "沒有其他頁面鏈接到的討論頁。"
+
+msgid "Newest live pages, most recent first."
+msgstr "最新的有效頁面，最新在前。"
+
+msgid "Broken redirects"
+msgstr "損壞的重定向"
+
+msgid "Redirects whose target is missing or deleted."
+msgstr "目標缺失或已刪除的重定向。"
+
+msgid "Lonely pages"
+msgstr "孤立頁面"
+
+msgid "Pages that no other page links to."
+msgstr "沒有其他頁面鏈接到的頁面。"
+
+msgid "User, IP and range blocks currently in force."
+msgstr "當前生效的用戶、IP 和範圍封禁。"
+
+msgid "Active primary titles, alphabetical."
+msgstr "有效的主標題，按字母順序。"
+
+msgid "Redirects"
+msgstr "重定向"
+
+msgid "Live redirect pages and their targets."
+msgstr "有效的重定向頁面及其目標。"
+
+msgid "Double redirects"
+msgstr "雙重重定向"
+
+msgid "Redirects whose target is itself a redirect."
+msgstr "目標本身也是重定向的重定向。"
+
+msgid "Protected pages"
+msgstr "受保護頁面"
+
+msgid "Pages with active protection rows."
+msgstr "有有效保護記錄的頁面。"
+
+msgid "Protected titles"
+msgstr "受保護標題"
+
+msgid "Active titles whose page is protected."
+msgstr "頁面受保護的有效標題。"
+
+msgid "Short pages"
+msgstr "短頁面"
+
+msgid "Pages by ascending main-slot size."
+msgstr "按主內容大小升序排列的頁面。"
+
+msgid "Long pages"
+msgstr "長頁面"
+
+msgid "Pages by descending main-slot size."
+msgstr "按主內容大小降序排列的頁面。"
+
+msgid "Most revisions"
+msgstr "編輯最多的頁面"
+
+msgid "Pages with the most edits."
+msgstr "編輯次數最多的頁面。"
+
+msgid "Most categories"
+msgstr "分類最多的頁面"
+
+msgid "Pages with the most active category memberships."
+msgstr "有效分類成員關係最多的頁面。"
+
+msgid "Uncategorized pages"
+msgstr "未分類頁面"
+
+msgid "Main-namespace pages without an active category."
+msgstr "沒有有效分類的主命名空間頁面。"
+
+msgid "Category pages with active member counts."
+msgstr "有有效成員計數的分類頁面。"
+
+msgid "Action"
+msgstr "操作"
+
+msgid "Active"
+msgstr "有效"
+
+msgid "Autoblock"
+msgstr "自動封禁"
+
+msgid "Created"
+msgstr "創建時間"
+
+msgid "Issued by"
+msgstr "執行者"
+
+msgid "Last edit"
+msgstr "最後編輯"
+
+msgid "Level"
+msgstr "級別"
+
+msgid "MIME type"
+msgstr "MIME 類型"
+
+msgid "Names"
+msgstr "名稱"
+
+msgid "Prefix"
+msgstr "前綴"
+
+msgid "Redirect"
+msgstr "重定向"
+
+msgid "SHA-1"
+msgstr "SHA-1"
+
+msgid "Start"
+msgstr "開始時間"
+
+msgid "Template"
+msgstr "模板"
+
+msgid "Transclusions"
+msgstr "嵌入數"
+
+msgid "URL"
+msgstr "URL"
+
+msgid "URL contains"
+msgstr "URL 包含"
+
+msgid "Username prefix"
+msgstr "用戶名前綴"
+
+msgid "Uses"
+msgstr "使用次數"
+
+msgid "When"
+msgstr "時間"
+
+msgid "User talk"
+msgstr "用戶討論"
+
+msgid "Project"
+msgstr "項目"
+
+msgid "Project talk"
+msgstr "項目討論"
+
+msgid "File talk"
+msgstr "文件討論"
+
+msgid "MediaWiki talk"
+msgstr "MediaWiki 討論"
+
+msgid "Template talk"
+msgstr "模板討論"
+
+msgid "Help talk"
+msgstr "幫助討論"
+
+msgid "Category talk"
+msgstr "分類討論"
+
+msgid "Breadcrumb"
+msgstr "麵包屑導航"
+
+msgid "Help"
+msgstr "幫助"
+
+msgid "Everyone"
+msgstr "所有人"
+
+msgid "Autoconfirmed users"
+msgstr "自動確認用戶"
+
+msgid "Bots"
+msgstr "機器人"
+
+msgid "Administrators"
+msgstr "管理員"
+
+msgid "Interface administrators"
+msgstr "界面管理員"
+
+msgid "Suppressors"
+msgstr "監督員"
+
+msgid "Bureaucrats"
+msgstr "行政員"
+
+msgid "Every visitor, including readers who are not signed in."
+msgstr "每個訪客，包括未登錄的讀者。"
+
+msgid "Every signed-in account. Read and edit rights."
+msgstr "每個已登錄賬號。擁有閱讀和編輯權限。"
+
+msgid "Accounts that meet the age and edit-count thresholds."
+msgstr "達到賬號年齡和編輯次數閾值的賬號。"
+
+msgid "Automated accounts; their edits can be hidden from recent changes."
+msgstr "自動化賬號；它們的編輯可以從最近更改中隱藏。"
+
+msgid "Delete, protect, block, import and export; patrol new edits; manage user groups."
+msgstr "刪除、保護、封禁、導入和導出；巡查新編輯；管理用戶組。"
+
+msgid "Edit interface messages, site CSS/JS and content models."
+msgstr "編輯界面消息、站點 CSS/JS 和內容模型。"
+
+msgid "Hide revisions and deleted material from readers."
+msgstr "對讀者隱藏版本和已刪除內容。"
+
+msgid "Grant and revoke user groups."
+msgstr "授予和撤銷用戶組。"
+
+msgid "Delete, protect, block, import and export; patrol new edits; manage ordinary user groups."
+msgstr "刪除、保護、封禁、導入和導出；巡查新編輯；管理普通用戶組。"
+
+msgid "Grant and revoke user groups, including administrators, interface administrators, suppressors and other bureaucrats."
+msgstr "授予和撤銷用戶組，包括管理員、界面管理員、監督員和其他行政員。"
+
+msgid "No account by that name."
+msgstr "沒有這個賬號。"
+
+msgid "No groups."
+msgstr "沒有用戶組。"
+
+msgid "No groups are available to you."
+msgstr "你沒有可管理的用戶組。"
+
+#: apps/interface/contracts/messages.json
+msgid "A category page: browse its members and subcategories."
+msgstr "分類頁面：瀏覽其成員和子分類。"
+
+#: apps/interface/contracts/messages.json
+msgid "A free wiki engine under GPL-3.0."
+msgstr "一個採用 GPL-3.0 的自由 wiki 引擎。"
+
+#: apps/interface/contracts/messages.json
+msgid "A language subpage such as MediaWiki:Edit/zh-hans overrides the site default for that language."
+msgstr "像 MediaWiki:Edit/zh-hans 這樣的語言子頁面會覆蓋該語言的站點默認值。"
+
+#: apps/interface/contracts/messages.json
+msgid "Actions"
+msgstr "操作"
+
+#: apps/interface/contracts/messages.json
+msgid "Add alias"
+msgstr "添加別名"
+
+#: apps/interface/contracts/messages.json
+msgid "Add category"
+msgstr "添加分類"
+
+#: apps/interface/contracts/messages.json
+msgid "Add infobox row"
+msgstr "添加信息框行"
+
+#: apps/interface/contracts/messages.json
+msgid "Add language override"
+msgstr "添加語言覆蓋"
+
+#: apps/interface/contracts/messages.json
+msgid "Alias"
+msgstr "別名"
+
+#: apps/interface/contracts/messages.json
+msgid "Aliases"
+msgstr "別名"
+
+#: apps/interface/contracts/messages.json
+msgid "All messages"
+msgstr "所有消息"
+
+#: apps/interface/contracts/messages.json
+msgid "An account lets you edit pages, keep a watchlist and receive messages from other editors."
+msgstr "賬戶可讓你編輯頁面、維護監視列表並接收其他編輯者的消息。"
+
+#: apps/interface/contracts/messages.json
+msgid "Apply"
+msgstr "應用"
+
+#: apps/interface/contracts/messages.json
+msgid "Author"
+msgstr "作者"
+
+#: apps/interface/contracts/messages.json
+msgid "Bold"
+msgstr "粗體"
+
+#: apps/interface/contracts/messages.json
+msgid "Browse recent changes"
+msgstr "瀏覽最近更改"
+
+#: apps/interface/contracts/messages.json
+msgid "Bulleted list"
+msgstr "項目符號列表"
+
+#: apps/interface/contracts/messages.json
+msgid "Changes"
+msgstr "更改"
+
+#: apps/interface/contracts/messages.json
+msgid "Choose a file"
+msgstr "選擇文件"
+
+#: apps/interface/contracts/messages.json
+msgid "Confirmation is required: pass confirm=yes."
+msgstr "需要確認：請傳入 confirm=yes。"
+
+#: apps/interface/contracts/messages.json
+msgid "Content"
+msgstr "正文"
+
+#: apps/interface/contracts/messages.json
+msgid "Continue to the editor"
+msgstr "繼續前往編輯"
+
+#: apps/interface/contracts/messages.json
+msgid "Contribute"
+msgstr "參與"
+
+#: apps/interface/contracts/messages.json
+msgid "Create"
+msgstr "創建"
+
+#: apps/interface/contracts/messages.json
+msgid "Create a page"
+msgstr "新建頁面"
+
+#: apps/interface/contracts/messages.json
+msgid "Create description"
+msgstr "創建描述頁"
+
+#: apps/interface/contracts/messages.json
+msgid "Create page"
+msgstr "新建頁面"
+
+#: apps/interface/contracts/messages.json
+msgid "Current language"
+msgstr "當前語言"
+
+#: apps/interface/contracts/messages.json
+msgid "Current text"
+msgstr "當前文本"
+
+#: apps/interface/contracts/messages.json
+msgid "Customize interface text and site CSS or JavaScript through MediaWiki-namespace pages."
+msgstr "通過 MediaWiki 命名空間頁面自定義界面文字和站點 CSS 或 JavaScript。"
+
+#: apps/interface/contracts/messages.json
+msgid "Default"
+msgstr "默認"
+
+#: apps/interface/contracts/messages.json
+msgid "Describe the file"
+msgstr "描述文件"
+
+#: apps/interface/contracts/messages.json
+msgid "Description"
+msgstr "描述"
+
+#: apps/interface/contracts/messages.json
+msgid "Drop a file here, or choose one"
+msgstr "將文件拖到這裡，或選擇文件"
+
+#: apps/interface/contracts/messages.json
+msgid "Editing properties of %(title)s"
+msgstr "正在編輯 %(title)s 的屬性"
+
+#: apps/interface/contracts/messages.json
+msgid "Editor mode"
+msgstr "編輯模式"
+
+#: apps/interface/contracts/messages.json
+msgid "Editor sections"
+msgstr "編輯分區"
+
+#: apps/interface/contracts/messages.json
+msgid "Enter the new title without changing the namespace."
+msgstr "輸入新標題，不要改變命名空間。"
+
+#: apps/interface/contracts/messages.json
+msgid "Enter your username or email address and we will send a reset link if the account has one."
+msgstr "輸入用戶名或電子郵件地址；如果賬戶有郵箱，我們會發送重置鏈接。"
+
+#: apps/interface/contracts/messages.json
+msgid "Every infobox row needs a key and a value."
+msgstr "每個信息框行都需要鍵和值。"
+
+#: apps/interface/contracts/messages.json
+msgid "Every infobox row needs a key."
+msgstr "每個信息框行都需要鍵。"
+
+#: apps/interface/contracts/messages.json
+msgid "Every saved revision, newest first."
+msgstr "所有已保存的修訂，最新在前。"
+
+#: apps/interface/contracts/messages.json
+msgid "Explore"
+msgstr "探索"
+
+#: apps/interface/contracts/messages.json
+msgid "File description page"
+msgstr "文件描述頁"
+
+#: apps/interface/contracts/messages.json
+msgid "File information"
+msgstr "文件信息"
+
+#: apps/interface/contracts/messages.json
+msgid "Footer"
+msgstr "頁腳"
+
+#: apps/interface/contracts/messages.json
+msgid "For example: Project notes"
+msgstr "例如：項目筆記"
+
+#: apps/interface/contracts/messages.json
+msgid "Formatting help"
+msgstr "格式幫助"
+
+#: apps/interface/contracts/messages.json
+msgid "Give the new page a title. You will write its first revision on the next screen."
+msgstr "爲新頁面命名。下一步編寫它的第一個修訂。"
+
+#: apps/interface/contracts/messages.json
+msgid "Heading"
+msgstr "標題"
+
+#: apps/interface/contracts/messages.json
+msgid "If the title already exists, you will go to that page instead."
+msgstr "如果標題已存在，你會被帶到該頁面。"
+
+#: apps/interface/contracts/messages.json
+msgid "Images, documents and other files up to %(limit)s."
+msgstr "圖片、文檔及其他文件，最大 %(limit)s。"
+
+#: apps/interface/contracts/messages.json
+msgid "Infobox"
+msgstr "信息框"
+
+#: apps/interface/contracts/messages.json
+msgid "Infobox keys must be unique."
+msgstr "信息框的鍵必須唯一。"
+
+#: apps/interface/contracts/messages.json
+msgid "Inline code"
+msgstr "行內代碼"
+
+#: apps/interface/contracts/messages.json
+msgid "Italic"
+msgstr "斜體"
+
+#: apps/interface/contracts/messages.json
+msgid "Key"
+msgstr "鍵"
+
+#: apps/interface/contracts/messages.json
+msgid "Leave a redirect at the old title"
+msgstr "在舊標題留下重定向"
+
+#: apps/interface/contracts/messages.json
+msgid "License"
+msgstr "許可"
+
+#: apps/interface/contracts/messages.json
+msgid "Link"
+msgstr "鏈接"
+
+#: apps/interface/contracts/messages.json
+msgid "Lock one paragraph, edit it against the current revision, or review a merge proposal."
+msgstr "鎖定一個段落，基於當前修訂編輯它，或審閱合併提議。"
+
+#: apps/interface/contracts/messages.json
+msgid "Main page"
+msgstr "首頁"
+
+#: apps/interface/contracts/messages.json
+msgid "Mainpage"
+msgstr "首頁"
+
+#: apps/interface/contracts/messages.json
+msgid "Maintenance reports, tools and administration, grouped by what they act on."
+msgstr "維護報告、工具與管理功能，按作用對象分組。"
+
+#: apps/interface/contracts/messages.json
+msgid "Markdown is supported. Press Ctrl or Cmd + Enter to publish."
+msgstr "支持 Markdown。按 Ctrl 或 Cmd + Enter 發布。"
+
+#: apps/interface/contracts/messages.json
+msgid "Mine"
+msgstr "我的"
+
+#: apps/interface/contracts/messages.json
+msgid "More"
+msgstr "更多"
+
+#: apps/interface/contracts/messages.json
+msgid "Move"
+msgstr "移動"
+
+#: apps/interface/contracts/messages.json
+msgid "Move page"
+msgstr "移動頁面"
+
+#: apps/interface/contracts/messages.json
+msgid "Moving %(title)s"
+msgstr "正在移動 %(title)s"
+
+#: apps/interface/contracts/messages.json
+msgid "New title"
+msgstr "新標題"
+
+#: apps/interface/contracts/messages.json
+msgid "No file uploaded"
+msgstr "未上傳文件"
+
+#: apps/interface/contracts/messages.json
+msgid "No messages match this search."
+msgstr "沒有匹配此搜索的消息。"
+
+#: apps/interface/contracts/messages.json
+msgid "Not created yet."
+msgstr "尚未創建。"
+
+#: apps/interface/contracts/messages.json
+msgid "One alternate title per row. Aliases redirect to the primary title."
+msgstr "每行一個備用標題。別名會重定向到主標題。"
+
+#: apps/interface/contracts/messages.json
+msgid "One category per row. A blank row joins a new category; remove a row to leave one."
+msgstr "每行一個分類。填寫空行可加入新分類；移除一行可退出該分類。"
+
+#: apps/interface/contracts/messages.json
+msgid "One category per row. Fill a blank row to add one."
+msgstr "每行一個分類。填寫空行即可添加。"
+
+#: apps/interface/contracts/messages.json
+msgid "One key and value per row. Remove a row to delete an entry."
+msgstr "每行一個鍵和值。移除一行即可刪除條目。"
+
+#: apps/interface/contracts/messages.json
+msgid "Open page"
+msgstr "打開頁面"
+
+#: apps/interface/contracts/messages.json
+msgid "Page actions"
+msgstr "頁面操作"
+
+#: apps/interface/contracts/messages.json
+msgid "Page title"
+msgstr "頁面標題"
+
+#: apps/interface/contracts/messages.json
+msgid "Parent categories"
+msgstr "上級分類"
+
+#: apps/interface/contracts/messages.json
+msgid "Pick a password you have not used elsewhere."
+msgstr "選擇一個未在其他地方使用過的密碼。"
+
+#: apps/interface/contracts/messages.json
+msgid "Preview"
+msgstr "預覽"
+
+#: apps/interface/contracts/messages.json
+msgid "Properties"
+msgstr "屬性"
+
+#: apps/interface/contracts/messages.json
+msgid "Publish"
+msgstr "發布"
+
+#: apps/interface/contracts/messages.json
+msgid "Quote"
+msgstr "引用"
+
+#: apps/interface/contracts/messages.json
+msgid "Read"
+msgstr "閱讀"
+
+#: apps/interface/contracts/messages.json
+msgid "Recent changes to the pages you follow."
+msgstr "你關注的頁面的最近更改。"
+
+#: apps/interface/contracts/messages.json
+msgid "Restore"
+msgstr "恢復"
+
+#: apps/interface/contracts/messages.json
+msgid "Revisions by this account, newest first."
+msgstr "此賬戶的修訂，最新在前。"
+
+#: apps/interface/contracts/messages.json
+msgid "Save properties"
+msgstr "保存屬性"
+
+#: apps/interface/contracts/messages.json
+msgid "Search keys or text"
+msgstr "搜索鍵名或文字"
+
+#: apps/interface/contracts/messages.json
+msgid "Search messages"
+msgstr "搜索消息"
+
+#: apps/interface/contracts/messages.json
+msgid "Search the wiki"
+msgstr "搜索 wiki"
+
+#: apps/interface/contracts/messages.json
+msgid "Search titles and text"
+msgstr "搜索標題和正文"
+
+#: apps/interface/contracts/messages.json
+msgid "Shown in the move log and in recent changes."
+msgstr "顯示在移動日誌和最近更改中。"
+
+#: apps/interface/contracts/messages.json
+msgid "Sign in to edit pages, follow changes and keep your preferences."
+msgstr "登錄後可編輯頁面、關注更改並保存偏好設置。"
+
+#: apps/interface/contracts/messages.json
+msgid "Sign in to manage your watchlist"
+msgstr "登錄以管理監視列表"
+
+#: apps/interface/contracts/messages.json
+msgid "Sign in to view your watchlist"
+msgstr "登錄以查看監視列表"
+
+#: apps/interface/contracts/messages.json
+msgid "Signed in as %(name)s"
+msgstr "已登錄爲 %(name)s"
+
+#: apps/interface/contracts/messages.json
+msgid "Since my last visit"
+msgstr "自上次訪問以來"
+
+#: apps/interface/contracts/messages.json
+msgid "Site assets"
+msgstr "站點資源"
+
+#: apps/interface/contracts/messages.json
+msgid "Source"
+msgstr "來源"
+
+#: apps/interface/contracts/messages.json
+msgid "Subcategories"
+msgstr "子分類"
+
+#: apps/interface/contracts/messages.json
+msgid "Switch light or dark theme"
+msgstr "切換亮色或暗色主題"
+
+#: apps/interface/contracts/messages.json
+msgid "The language of buttons, menus and messages, not of page content."
+msgstr "按鈕、菜單和消息的語言，不是頁面內容的語言。"
+
+#: apps/interface/contracts/messages.json
+msgid "The page was not moved"
+msgstr "頁面未移動"
+
+#: apps/interface/contracts/messages.json
+msgid "The pages you follow, without their changes."
+msgstr "你關注的頁面，不含其更改。"
+
+#: apps/interface/contracts/messages.json
+msgid "The preview could not be loaded."
+msgstr "無法加載預覽。"
+
+#: apps/interface/contracts/messages.json
+msgid "These pages are injected as trusted CSS and JavaScript for every visitor. Only interface administrators should edit them."
+msgstr "這些頁面會作爲受信任的 CSS 和 JavaScript 注入給每位訪客。只有界面管理員才應編輯它們。"
+
+#: apps/interface/contracts/messages.json
+msgid "This description page has no stored file yet."
+msgstr "此描述頁尚未存儲文件。"
+
+#: apps/interface/contracts/messages.json
+msgid "This is a minor edit"
+msgstr "這是小編輯"
+
+#: apps/interface/contracts/messages.json
+msgid "Type a title or a few words above to find a page."
+msgstr "在上方輸入標題或幾個詞來查找頁面。"
+
+#: apps/interface/contracts/messages.json
+msgid "Upload file"
+msgstr "上傳文件"
+
+#: apps/interface/contracts/messages.json
+msgid "Username or IP address"
+msgstr "用戶名或 IP 地址"
+
+#: apps/interface/contracts/messages.json
+msgid "Value"
+msgstr "值"
+
+#: apps/interface/contracts/messages.json
+msgid "Watching"
+msgstr "監視中"
+
+#: apps/interface/contracts/messages.json
+msgid "Watchlist views"
+msgstr "監視列表視圖"
+
+#: apps/interface/contracts/messages.json
+msgid "What the wiki changed lately, newest first."
+msgstr "wiki 最近的更改，最新在前。"
+
+#: apps/interface/contracts/messages.json
+msgid "Write"
+msgstr "編寫"
+
+#: apps/interface/contracts/messages.json
+msgid "You do not have permission to create a description page."
+msgstr "你沒有創建描述頁的權限。"
+
+#: apps/interface/contracts/messages.json
+msgid "You do not have permission to create pages."
+msgstr "你沒有創建頁面的權限。"
+
+#: apps/interface/contracts/messages.json
+msgid "You do not have permission to edit the interface."
+msgstr "你沒有編輯界面消息的權限。"
+
+#: apps/interface/contracts/messages.json
+msgid "You do not have permission to edit this page."
+msgstr "你沒有編輯此頁面的權限。"
+
+#: apps/interface/contracts/messages.json
+msgid "You do not have permission to move this page."
+msgstr "你沒有移動此頁面的權限。"
+
+#: apps/interface/contracts/messages.json
+msgid "You do not have permission to search this wiki."
+msgstr "你沒有搜索此 wiki 的權限。"
+
+#: apps/interface/contracts/messages.json
+msgid "You do not have permission to upload files."
+msgstr "你沒有上傳文件的權限。"
+
+#: apps/interface/contracts/messages.json
+msgid "You have unsaved changes. Leave this page anyway?"
+msgstr "你有未保存的更改。仍要離開此頁面嗎？"
+
+#: apps/interface/contracts/messages.json
+msgid "You may not apply this proposal."
+msgstr "你不能應用此提議。"
+
+#: apps/interface/contracts/messages.json
+msgid "You may not edit this page."
+msgstr "你不能編輯此頁面。"
+
+#: apps/interface/contracts/messages.json
+msgid "You may not patrol revisions."
+msgstr "你不能巡查修訂。"
+
+#: apps/interface/contracts/messages.json
+msgid "You may not review this proposal."
+msgstr "你不能審閱此提議。"
+
+#: apps/interface/contracts/messages.json
+msgid "You may not run maintenance actions."
+msgstr "你不能運行維護操作。"
+
+#: apps/interface/contracts/messages.json
+msgid "You may not send email."
+msgstr "你不能發送電子郵件。"
+
+#: apps/interface/contracts/messages.json
+msgid "You may not view this listing."
+msgstr "你不能查看此列表。"
+
+#: apps/interface/contracts/messages.json
+msgid "You may not withdraw this proposal."
+msgstr "你不能撤回此提議。"
+
+#: apps/interface/contracts/messages.json
+msgid "action must be claim or release."
+msgstr "action 必須是 claim 或 release。"
+
+#: apps/interface/contracts/messages.json
+msgid "adds the page to a category"
+msgstr "將頁面加入分類"
+
+#: apps/interface/contracts/messages.json
+msgid "base_revid must be a positive integer."
+msgstr "base_revid 必須是正整數。"
+
+#: apps/interface/contracts/messages.json
+msgid "changes"
+msgstr "項更改"
+
+#: apps/interface/contracts/messages.json
+msgid "characters"
+msgstr "個字符"
+
+#: apps/interface/contracts/messages.json
+msgid "decision must be adopted or rejected."
+msgstr "decision 必須是 adopted 或 rejected。"
+
+#: apps/interface/contracts/messages.json
+msgid "default"
+msgstr "默認"
+
+#: apps/interface/contracts/messages.json
+msgid "item_id is required."
+msgstr "缺少 item_id。"
+
+#: apps/interface/contracts/messages.json
+msgid "links to another wiki page"
+msgstr "鏈接到另一個 wiki 頁面"
+
+#: apps/interface/contracts/messages.json
+msgid "mode must be 'check' or 'run'."
+msgstr "mode 必須是 'check' 或 'run'。"
+
+#: apps/interface/contracts/messages.json
+msgid "paragraph_index is required."
+msgstr "缺少 paragraph_index。"
+
+#: apps/interface/contracts/messages.json
+msgid "site asset"
+msgstr "站點資源"
+
+#: apps/webui/views/pages.py
+msgid "Editing interface messages needs the interface right."
+msgstr "編輯界面消息需要界面權限。"
+
+#: apps/interface/contracts/messages.json
+msgid "Account menu for %(name)s"
+msgstr "%(name)s 的賬戶菜單"
+
+#: apps/interface/contracts/messages.json
+msgid "More actions"
+msgstr "更多操作"
+
+#: apps/interface/contracts/messages.json
+msgid "Sign in to create pages"
+msgstr "登錄後即可創建頁面"
+
+#: apps/interface/contracts/messages.json
+msgid "Sign in to create this page"
+msgstr "登錄後即可創建此頁面"
+
+#: apps/interface/contracts/messages.json
+msgid "%(days)d days"
+msgstr "%(days)d 天"
+
+#: apps/interface/contracts/messages.json
+msgid "API tokens"
+msgstr "API 令牌"
+
+#: apps/interface/contracts/messages.json
+msgid "Active sessions"
+msgstr "活躍會話"
+
+#: apps/interface/contracts/messages.json
+msgid "Also revoke API tokens and bot passwords"
+msgstr "同時吊銷 API 令牌和機器人密碼"
+
+#: apps/interface/contracts/messages.json
+msgid "Bot passwords"
+msgstr "機器人密碼"
+
+#: apps/interface/contracts/messages.json
+msgid "Bot passwords are separate credentials for automation. They keep working when you change your account password."
+msgstr "機器人密碼是供自動化使用的獨立憑據。修改賬戶密碼後它們仍然有效。"
+
+#: apps/interface/contracts/messages.json
+msgid "Copy this bot password now"
+msgstr "立即複製此機器人密碼"
+
+#: apps/interface/contracts/messages.json
+msgid "Copy this token now"
+msgstr "立即複製此令牌"
+
+#: apps/interface/contracts/messages.json
+msgid "Create bot password"
+msgstr "創建機器人密碼"
+
+#: apps/interface/contracts/messages.json
+msgid "Create token"
+msgstr "創建令牌"
+
+#: apps/interface/contracts/messages.json
+msgid "Device"
+msgstr "設備"
+
+#: apps/interface/contracts/messages.json
+msgid "Each signed-in browser is listed here. Sign out any device you do not recognise."
+msgstr "這裡列出每個已登錄的瀏覽器。請退出你不認識的設備。"
+
+#: apps/interface/contracts/messages.json
+msgid "Expires"
+msgstr "過期時間"
+
+#: apps/interface/contracts/messages.json
+msgid "Expires in"
+msgstr "有效期"
+
+#: apps/interface/contracts/messages.json
+msgid "IP address"
+msgstr "IP 地址"
+
+#: apps/interface/contracts/messages.json
+msgid "It is shown only once and cannot be recovered."
+msgstr "它只顯示一次，無法找回。"
+
+#: apps/interface/contracts/messages.json
+msgid "Keep me signed in on this device"
+msgstr "在此設備上保持登錄"
+
+#: apps/interface/contracts/messages.json
+msgid "Label"
+msgstr "標籤"
+
+#: apps/interface/contracts/messages.json
+msgid "Last active"
+msgstr "最後活躍"
+
+#: apps/interface/contracts/messages.json
+msgid "Last used"
+msgstr "最後使用"
+
+#: apps/interface/contracts/messages.json
+msgid "New API token"
+msgstr "新 API 令牌"
+
+#: apps/interface/contracts/messages.json
+msgid "New bot password"
+msgstr "新機器人密碼"
+
+#: apps/interface/contracts/messages.json
+msgid "No active sessions."
+msgstr "沒有活躍會話。"
+
+#: apps/interface/contracts/messages.json
+msgid "No sign-in activity recorded yet."
+msgstr "尚未記錄登錄活動。"
+
+#: apps/interface/contracts/messages.json
+msgid "Other devices were signed out."
+msgstr "其他設備已退出登錄。"
+
+#: apps/interface/contracts/messages.json
+msgid "Recent sign-in activity"
+msgstr "最近登錄活動"
+
+#: apps/interface/contracts/messages.json
+msgid "Revoke"
+msgstr "吊銷"
+
+#: apps/interface/contracts/messages.json
+msgid "Rotate"
+msgstr "輪換"
+
+#: apps/interface/contracts/messages.json
+msgid "Sessions"
+msgstr "會話"
+
+#: apps/interface/contracts/messages.json
+msgid "Sign out all other sessions"
+msgstr "退出其他所有會話"
+
+#: apps/interface/contracts/messages.json
+msgid "Signed in"
+msgstr "登錄時間"
+
+#: apps/interface/contracts/messages.json
+msgid "Stay signed in for 30 days on this device. Leave it unchecked to sign out when you close the browser."
+msgstr "在此設備上保持登錄 30 天。不勾選則在關閉瀏覽器時退出。"
+
+#: apps/interface/contracts/messages.json
+msgid "That API token was revoked."
+msgstr "該 API 令牌已吊銷。"
+
+#: apps/interface/contracts/messages.json
+msgid "That API token was rotated."
+msgstr "該 API 令牌已輪換。"
+
+#: apps/interface/contracts/messages.json
+msgid "That bot password was revoked."
+msgstr "該機器人密碼已吊銷。"
+
+#: apps/interface/contracts/messages.json
+msgid "That device was signed out."
+msgstr "該設備已退出登錄。"
+
+#: apps/interface/contracts/messages.json
+msgid "This device"
+msgstr "此設備"
+
+#: apps/interface/contracts/messages.json
+msgid "Tokens"
+msgstr "令牌"
+
+#: apps/interface/contracts/messages.json
+msgid "Tokens let scripts and tools act as you. Treat them like passwords and revoke any you no longer use."
+msgstr "令牌讓腳本和工具以你的身份操作。請像對待密碼一樣保管，並吊銷不再使用的令牌。"
+
+#: apps/interface/contracts/messages.json
+msgid "Too many failed sign-in attempts. Try again later."
+msgstr "登錄失敗次數過多。請稍後再試。"
+
+#: apps/interface/contracts/messages.json
+msgid "You have no API tokens."
+msgstr "你還沒有 API 令牌。"
+
+#: apps/interface/contracts/messages.json
+msgid "You have no bot passwords."
+msgstr "你還沒有機器人密碼。"
+
+#: apps/interface/contracts/messages.json
+msgid "Your API token was created."
+msgstr "你的 API 令牌已創建。"
+
+#: apps/interface/contracts/messages.json
+msgid "Your bot password was created."
+msgstr "你的機器人密碼已創建。"
+
+#: apps/interface/contracts/messages.json
+msgid "revoked"
+msgstr "已吊銷"
+
+#: apps/interface/contracts/messages.json
+msgid "Sort key (optional)"
+msgstr "排序鍵（可選）"
+
+#: apps/interface/contracts/messages.json
+msgid "Sort key"
+msgstr "排序鍵"
+
+#: apps/interface/contracts/messages.json
+msgid "Default sort key"
+msgstr "默認排序鍵"
+
+#: apps/interface/contracts/messages.json
+msgid "Used for categories without their own sort key. Defaults to the page title."
+msgstr "用於沒有單獨排序鍵的分類。默認爲頁面標題。"
+
+#: apps/interface/contracts/messages.json
+msgid "Hidden category"
+msgstr "隱藏分類"
+
+#: apps/interface/contracts/messages.json
+msgid "This category is hidden: it is not listed at the bottom of member pages."
+msgstr "此分類已隱藏：不會顯示在成員頁面底部。"
+
+#: apps/interface/contracts/messages.json
+msgid "One category per row. A blank row joins a new category; remove a row to leave one. The optional sort key controls where the page appears in the category listing."
+msgstr "每行一個分類。填寫空行可加入新分類；移除行則退出該分類。可選排序鍵控制頁面在分類列表中的位置。"
+
+#: apps/special/services/catalog/pages.py
+msgid "Level change"
+msgstr "級別變更"
+
+#: apps/special/services/catalog/pages.py
+msgid "Cascade"
+msgstr "級聯"
+
+#: apps/special/services/catalog/pages.py
+msgid "Performed by"
+msgstr "執行者"
+
+#: apps/special/services/catalog/pages.py
+msgid "Expiry state"
+msgstr "到期狀態"
+
+#: apps/special/services/catalog/pages.py
+msgid "Performer"
+msgstr "執行者"
+
+#: apps/special/services/catalog/pages.py
+msgid "Protection log"
+msgstr "保護日誌"
+
+#: apps/special/services/catalog/pages.py
+msgid "Page protection changes, newest first."
+msgstr "頁面保護更改，最新在前。"
+
+#: apps/special/services/catalog/pages.py
+msgid "No protection changes match these filters."
+msgstr "沒有符合這些篩選條件的保護更改。"
+
+#: apps/webui/templates/webui/_bot_credentials.html
+msgid "Manage bot passwords"
+msgstr "管理機器人密碼"
+
+#: apps/webui/templates/webui/_bot_credentials.html
+msgid "Creating bot passwords requires the bot right."
+msgstr "創建機器人密碼需要 bot 權限。"
+
+#: apps/webui/templates/webui/_bot_credentials.html
+msgid "Existing bot passwords stay listed and can still be revoked."
+msgstr "現有機器人密碼仍會列出，並且仍可撤銷。"
+
+#: apps/webui/templates/webui/special/bot_passwords.html
+msgid "Create separate credentials for automation without sharing your account password."
+msgstr "爲自動化創建獨立憑據，無需分享你的賬戶密碼。"
+
+#: apps/webui/templates/webui/special/bot_passwords.html
+msgid "Manage API tokens in preferences"
+msgstr "在偏好設置中管理 API 令牌"
+
+#: apps/webui/templates/webui/special/index.html
+msgid "Create and revoke separate credentials for automation."
+msgstr "創建和撤銷用於自動化的獨立憑據。"
+
+#: apps/webui/views/users.py
+msgid "You may not create bot passwords."
+msgstr "你不能創建機器人密碼。"
+
+#: apps/webui/views/users.py
+#: apps/interface/contracts/messages.json
+msgid "Unknown action."
+msgstr "未知操作。"
+msgid "Change tags"
+msgstr "更改標籤"
+
+#: apps/interface/contracts/messages.json
+msgid "Change tag name"
+msgstr "更改標籤名稱"
+
+#: apps/interface/contracts/messages.json
+msgid "Comma-separated tag names; unknown or inactive tags are rejected."
+msgstr "以逗號分隔的標籤名；未知或未啓用的標籤會被拒絕。"
+
+#: apps/interface/contracts/messages.json
+msgid "For example: mw-undo, rollback"
+msgstr "例如：mw-undo, rollback"
+
+#: apps/interface/contracts/messages.json
+msgid "For example: upload, mw-replace"
+msgstr "例如：upload, mw-replace"
+
+#: apps/interface/contracts/messages.json
+msgid "Tag"
+msgstr "標籤"
+
+#: apps/core/exceptions.py
+msgid "Unknown change tag"
+msgstr "未知的更改標籤"
+
+#: apps/core/exceptions.py
+msgid "Change tag is not active"
+msgstr "更改標籤未啓用"
+
+#: apps/special/services/catalog/logs.py
+msgid "Deletion log"
+msgstr "刪除日誌"
+
+#: apps/special/services/catalog/logs.py
+msgid "Page deletions and restorations, newest first."
+msgstr "頁面刪除與恢復，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "Block log"
+msgstr "封禁日誌"
+
+#: apps/special/services/catalog/logs.py
+msgid "Blocks and unblocks, newest first."
+msgstr "封禁與解除封禁，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "User rights log"
+msgstr "用戶權限日誌"
+
+#: apps/special/services/catalog/logs.py
+msgid "Group membership changes, newest first."
+msgstr "用戶組變更，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "Upload log"
+msgstr "上傳日誌"
+
+#: apps/special/services/catalog/logs.py
+msgid "Uploaded files, newest first."
+msgstr "已上傳文件，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "Move log"
+msgstr "移動日誌"
+
+#: apps/special/services/catalog/logs.py
+msgid "Page and file renames, newest first."
+msgstr "頁面與文件重命名，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "Patrol log"
+msgstr "巡查日誌"
+
+#: apps/special/services/catalog/logs.py
+msgid "Revision patrol changes, newest first."
+msgstr "版本巡查變更，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "All logs"
+msgstr "所有日誌"
+
+#: apps/special/services/catalog/logs.py
+msgid "Every recorded operation, newest first."
+msgstr "所有已記錄操作，最新在前。"
+
+#: apps/special/services/catalog/logs.py
+msgid "Timestamp"
+msgstr "時間戳"
+
+#: apps/special/services/catalog/logs.py
+msgid "No log entries match these filters."
+msgstr "沒有符合這些篩選條件的日誌條目。"
+
+#: apps/special/services/catalog/logs.py
+msgid "delete"
+msgstr "刪除"
+
+#: apps/special/services/catalog/logs.py
+msgid "restore"
+msgstr "恢復"
+
+#: apps/special/services/catalog/logs.py
+msgid "block"
+msgstr "封禁"
+
+#: apps/special/services/catalog/logs.py
+msgid "unblock"
+msgstr "解除封禁"
+
+#: apps/special/services/catalog/logs.py
+msgid "rights"
+msgstr "權限"
+
+#: apps/special/services/catalog/logs.py
+msgid "upload"
+msgstr "上傳"
+
+#: apps/special/services/catalog/logs.py
+msgid "move"
+msgstr "移動"
+
+#: apps/special/services/catalog/logs.py
+msgid "patrol"
+msgstr "巡查"
+
+#: apps/special/services/catalog/logs.py
+msgid "unpatrol"
+msgstr "取消巡查"
+
+#: apps/special/services/catalog/logs.py
+msgid "revision"
+msgstr "版本"
+
+#: apps/special/services/catalog/logs.py
+msgid "expires"
+msgstr "到期"
+
+#: apps/special/services/catalog/logs.py
+msgid "autoblock"
+msgstr "自動封禁"
+
+#: apps/special/services/catalog/logs.py
+msgid "soft"
+msgstr "軟封禁"
+
+#: apps/special/services/catalog/logs.py
+msgid "no-create"
+msgstr "禁止創建賬戶"
+
+#: apps/special/services/catalog/logs.py
+msgid "blocks lifted"
+msgstr "個封禁已解除"
+
+#: apps/special/services/catalog/logs.py
+msgid "bytes"
+msgstr "字節"
+
+#: apps/webui/templates/webui/special/index.html
+msgid "Logs"
+msgstr "日誌"

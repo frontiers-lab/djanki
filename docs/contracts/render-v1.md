@@ -69,6 +69,26 @@ Non-class/id table attributes, non-numeric image sizing, section transclusion an
 Scribunto/Lua semantics are not rendered. Each is additive work under
 the same tag/escaping rules and requires new conformance cases or a new version.
 
+## Chinese variant conversion (adapter step)
+
+Render-v1 is language-neutral and its output is unchanged. Chinese variant
+conversion is a caller-side adapter step around the renderer, not part of this
+contract:
+
+- the caller applies `common.zh_variant.convert_markup()` to expanded source
+  before calling the renderer, resolving MediaWiki `-{...}-` rules and visible
+  text;
+- after the renderer returns HTML (and after the `render.html` filter), the
+  caller applies `common.zh_variant.convert_html()`, which converts text nodes
+  only and leaves tags, attributes, entities and whitespace byte-for-byte
+  identical;
+- link `href` values, image `src`/`alt`, template names and code regions are
+  never converted.
+
+A renderer implementation therefore never receives a variant parameter and must
+not vary its output by language. The Rust service in `services/parser` and its
+`render-v1.json` conformance cases remain unchanged.
+
 ## Service endpoint
 
 The Rust service in `services/parser` implements this contract at

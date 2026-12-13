@@ -6,6 +6,9 @@
   `ErrorPolicy`、`HookVeto`）以及进程级 `hook_registry`。领域应用和插件通过
   `apps.extension` 注册实现；注册表本身不导入任何 Django 模型。
 - `utils.actor_name` —— 用于修订和操作作者的显示名或 IP。
+- `zh_variant` —— 中文变体规范化、`zhconv` 文本转换、MediaWiki `-{...}-`
+  标记/规则处理，以及仅转换文本节点的 HTML 转换。它不导入 Django 模型；
+  请求/目录辅助函数惰性读取 Django。
 - `admin` —— 由各应用 admin 注册共享的只读 admin 基类。
 
 领域特定的辅助工具留在其所属应用中：

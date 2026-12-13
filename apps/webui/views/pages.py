@@ -71,6 +71,7 @@ from apps.webui.forms import (
 from apps.webui.links import wiki_edit_url, wiki_move_url, wiki_properties_url
 from apps.webui.seo import article_json_ld, plain_text_summary
 from common.hooks import apply_filters
+from common.zh_variant import convert_html, convert_markup, variant_for_request
 
 
 def page_view(request, title: str) -> HttpResponse:
@@ -161,8 +162,9 @@ def page_view(request, title: str) -> HttpResponse:
         return _file_page_response(request, page, revision, state, canonical_title)
 
     main_slot = state[SlotRole.MAIN]
+    variant = variant_for_request(request)
     if page.namespace == MODULE:
-        # Module pages hold Lua source: never transclude or render it as wikitext.
+        # Module pages hold Lua source: never transclude, convert or render it.
         content = f"<pre><code>{escape(main_slot.text)}</code></pre>"
     else:
         main_text = expand_templates(
@@ -171,6 +173,10 @@ def page_view(request, title: str) -> HttpResponse:
             context_title=canonical_title,
         )
         images = image_url_map(main_text)
+        # Convert visible source (including -{...}- rules) before rendering, then
+        # convert the rendered text nodes so plugin output is covered too. Link
+        # targets and attributes are protected by both passes.
+        main_text = convert_markup(main_text, variant)
         if main_slot.content_model == ContentModel.MARKDOWN:
             content = render_markdown_text(main_text, image_map=images)
         else:
@@ -183,6 +189,7 @@ def page_view(request, title: str) -> HttpResponse:
                 content_model=main_slot.content_model,
             )
         )
+        content = convert_html(content, variant)
     watching = is_watching(user=request.user, page=page)
     properties = state[SlotRole.PROPERTIES].as_json()
     page_category_rows = _visible_category_rows(properties)
@@ -213,7 +220,7 @@ def page_view(request, title: str) -> HttpResponse:
                 description=summary,
                 modified=revision.created_at.isoformat(),
                 author=revision.author_name or None,
-                language=get_language() or None,
+                language=variant or get_language() or None,
             ),
             "category_rows": category_rows,
             "subcategory_rows": subcategory_rows,
@@ -390,11 +397,14 @@ def edit_preview_view(request, title: str) -> JsonResponse:
         context_title=canonical_title,
     )
     images = image_url_map(text)
+    variant = variant_for_request(request)
+    text = convert_markup(text, variant)
     if content_model == ContentModel.MARKDOWN:
         html = render_markdown_text(text, image_map=images)
     else:
         html = render_wikitext(text, image_map=images)
     html = str(apply_filters("render.html", html, page=page, content_model=content_model))
+    html = convert_html(html, variant)
     return JsonResponse({"html": html})
 
 
@@ -786,6 +796,8 @@ def _file_page_response(
     main_slot = state[SlotRole.MAIN]
     main_text = expand_templates(main_slot.text, user=request.user, context_title=canonical_title)
     images = image_url_map(main_text)
+    variant = variant_for_request(request)
+    main_text = convert_markup(main_text, variant)
     if main_slot.content_model == ContentModel.MARKDOWN:
         content = render_markdown_text(main_text, image_map=images)
     else:
@@ -798,6 +810,7 @@ def _file_page_response(
             content_model=main_slot.content_model,
         )
     )
+    content = convert_html(content, variant)
 
     properties = state[SlotRole.PROPERTIES].as_json()
     raw_file_info = properties.get("file")
@@ -895,6 +908,10 @@ def _diff_view(request, page, oldid: str | None, diff_value: str) -> HttpRespons
 
     result = diff_revisions(old_revision, new_revision)
     main_slot = result["slots"].get(SlotRole.MAIN, {})
+    unified = main_slot.get("unified", "")
+    # The diff shows source lines; convert their visible text for the reader while
+    # leaving link destinations and other protected constructs unchanged.
+    unified = convert_markup(unified, variant_for_request(request))
     return render(
         request,
         "webui/diff.html",
@@ -902,7 +919,7 @@ def _diff_view(request, page, oldid: str | None, diff_value: str) -> HttpRespons
             "title": page.primary_title or f"Page {page.pk}",
             "old_revid": old_revision.pk,
             "new_revid": new_revision.pk,
-            "unified": main_slot.get("unified", ""),
+            "unified": unified,
         },
     )
 
