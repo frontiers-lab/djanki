@@ -1,5 +1,7 @@
 """Input validation for the supported MediaWiki action API subset."""
 
+from __future__ import annotations
+
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 
@@ -60,9 +62,15 @@ class MediaWikiActionSerializer(serializers.Serializer):
             "patrol",
             "maniptags",
             "rollback",
+            "compare",
+            "expandtemplates",
+            "purge",
+            "paraminfo",
+            "help",
+            "emailuser",
         ]
     )
-    format = serializers.ChoiceField(choices=["json"], required=False)
+    format = serializers.ChoiceField(choices=["json", "xml"], required=False)
     formatversion = serializers.ChoiceField(choices=[1, 2], required=False, default=1)
     maxlag = serializers.IntegerField(required=False, min_value=0)
     assertion = serializers.ChoiceField(choices=["user", "bot", "anon"], required=False)
@@ -70,8 +78,24 @@ class MediaWikiActionSerializer(serializers.Serializer):
     requestid = serializers.RegexField(r"^[\x20-\x7E]{0,255}$", required=False, allow_blank=True)
     curtimestamp = serializers.BooleanField(required=False, default=False)
     title = serializers.CharField(required=False)
+    titles = serializers.CharField(required=False, allow_blank=True, default="")
     page = serializers.CharField(required=False)
     pageid = serializers.IntegerField(required=False, min_value=1)
+    pageids = serializers.CharField(required=False, allow_blank=True, default="")
+    revids = serializers.CharField(required=False, allow_blank=True, default="")
+    generator = serializers.CharField(required=False, allow_blank=True, default="")
+    gaplimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
+    gapnamespace = serializers.IntegerField(required=False, default=0)
+    gapfrom = serializers.CharField(required=False, allow_blank=True, default="")
+    gapcontinue = serializers.CharField(required=False, allow_blank=True, default="")
+    gcmlimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
+    gcmtitle = serializers.CharField(required=False, allow_blank=True, default="")
+    gcmnamespace = serializers.CharField(required=False, allow_blank=True, default="")
+    gcmcontinue = serializers.IntegerField(required=False, default=0, min_value=0)
+    cmlimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
+    cmtitle = serializers.CharField(required=False, allow_blank=True, default="")
+    cmnamespace = serializers.CharField(required=False, allow_blank=True, default="")
+    cmcontinue = serializers.IntegerField(required=False, default=0, min_value=0)
     summary = serializers.CharField(required=False, allow_blank=True, default="")
     token = serializers.CharField(required=False, allow_blank=True, default="")
     namespace = serializers.IntegerField(required=False, default=0)
@@ -96,6 +120,14 @@ class MediaWikiActionSerializer(serializers.Serializer):
     protections = serializers.CharField(required=False, allow_blank=True, default="")
     expiry = serializers.CharField(required=False, allow_blank=True, default="")
     filename = serializers.CharField(required=False, allow_blank=False, max_length=255)
+    fromrev = serializers.CharField(required=False, allow_blank=True, default="")
+    torev = serializers.CharField(required=False, allow_blank=True, default="")
+    fromtitle = serializers.CharField(required=False, allow_blank=True, default="")
+    totitle = serializers.CharField(required=False, allow_blank=True, default="")
+    target = serializers.CharField(required=False, allow_blank=True, default="")
+    subject = serializers.CharField(required=False, allow_blank=True, default="")
+    ccme = serializers.BooleanField(required=False, default=False)
+    modules = serializers.CharField(required=False, allow_blank=True, default="")
     unwatch = serializers.BooleanField(required=False, default=False)
     user = serializers.CharField(required=False, allow_blank=True, default="")
     add = serializers.CharField(required=False, allow_blank=True, default="")
@@ -154,8 +186,20 @@ class MediaWikiActionSerializer(serializers.Serializer):
         required=False,
         default="ids|timestamp|user|comment|size|flags",
     )
+    rvstart = serializers.CharField(required=False, allow_blank=True, default="")
+    rvend = serializers.CharField(required=False, allow_blank=True, default="")
+    rvdir = serializers.ChoiceField(choices=["older", "newer"], required=False, default="older")
+    rvcontinue = serializers.CharField(required=False, allow_blank=True, default="")
     inprop = serializers.CharField(required=False, allow_blank=True, default="")
     clshow = serializers.CharField(required=False, allow_blank=True, default="")
+    cllimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
+    clcontinue = serializers.IntegerField(required=False, default=0, min_value=0)
+    pllimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
+    plcontinue = serializers.IntegerField(required=False, default=0, min_value=0)
+    imlimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
+    imcontinue = serializers.IntegerField(required=False, default=0, min_value=0)
+    iilimit = serializers.IntegerField(required=False, default=1, min_value=1, max_value=500)
+    iicontinue = serializers.IntegerField(required=False, default=0, min_value=0)
     piprop = serializers.CharField(required=False, allow_blank=True, default="")
     meta = serializers.CharField(required=False, allow_blank=True, default="")
     list = serializers.CharField(required=False, default="")
@@ -219,13 +263,15 @@ class MediaWikiActionSerializer(serializers.Serializer):
     )
     SUPPORTED_INPROPS = frozenset({"url", "protection"})
     SUPPORTED_PIPROPS = frozenset({"name", "original", "thumbnail"})
-    SUPPORTED_METAS = frozenset({"siteinfo", "userinfo"})
+    SUPPORTED_METAS = frozenset({"siteinfo", "userinfo", "tokens"})
+    SUPPORTED_GENERATORS = frozenset({"allpages", "categorymembers"})
     SUPPORTED_LISTS = frozenset(
         {
             "allpages",
             "allimages",
             "allusers",
             "allcategories",
+            "categorymembers",
             "search",
             "recentchanges",
             "prefixsearch",
@@ -303,6 +349,48 @@ class MediaWikiActionSerializer(serializers.Serializer):
             )
         return sorted(set(namespaces))
 
+    def _parse_title_list(self, raw: str) -> Sequence[str]:
+        """Split a pipe-separated ``titles`` selector, dropping empty entries."""
+        return [token.strip() for token in raw.split("|") if token.strip()]
+
+    def _parse_id_list(self, raw: str, field: str) -> Sequence[int]:
+        """Parse a pipe/comma-separated list of positive integer ids.
+
+        The original order is kept and duplicates are dropped.
+
+        Raises:
+            serializers.ValidationError: If a token is not a positive integer.
+        """
+        seen: set[int] = set()
+        values: list[int] = []
+        for token in raw.replace(",", "|").split("|"):
+            token = token.strip()
+            if not token:
+                continue
+            if not token.isdigit() or int(token) < 1:
+                raise serializers.ValidationError({field: f"Invalid id: {token}"})
+            value = int(token)
+            if value not in seen:
+                seen.add(value)
+                values.append(value)
+        return values
+
+    def _parse_timestamp(self, raw: str, field: str) -> datetime | None:
+        """Parse an optional ISO-8601 revision boundary.
+
+        Raises:
+            serializers.ValidationError: If the value is not ISO-8601.
+        """
+        value = raw.strip()
+        if not value:
+            return None
+        parsed = parse_datetime(value)
+        if parsed is None:
+            raise serializers.ValidationError({field: "Use an ISO-8601 timestamp."})
+        if timezone.is_naive(parsed):
+            parsed = timezone.make_aware(parsed)
+        return parsed
+
     def validate(self, attrs):
         """Require the parameters appropriate to the selected action."""
         allowed_parameters = {*self.fields, "from", "to", "continue", "file", "assert"}
@@ -353,13 +441,33 @@ class MediaWikiActionSerializer(serializers.Serializer):
             unknown_metas = metas - self.SUPPORTED_METAS
             if unknown_metas:
                 raise serializers.ValidationError({"meta": sorted(unknown_metas)})
+            if "categorymembers" in list_modules and not attrs["cmtitle"].strip():
+                raise serializers.ValidationError(
+                    {"cmtitle": "categorymembers requires a category title."}
+                )
+            generator = attrs["generator"].strip()
+            if generator:
+                if generator not in self.SUPPORTED_GENERATORS:
+                    raise serializers.ValidationError({"generator": [generator]})
+                if generator == "categorymembers" and not attrs["gcmtitle"].strip():
+                    raise serializers.ValidationError(
+                        {"gcmtitle": "generator=categorymembers requires a category title."}
+                    )
+            attrs["titles_set"] = self._parse_title_list(attrs["titles"])
+            attrs["pageids_set"] = self._parse_id_list(attrs["pageids"], "pageids")
+            attrs["revids_set"] = self._parse_id_list(attrs["revids"], "revids")
+            attrs["rvstart_at"] = self._parse_timestamp(attrs["rvstart"], "rvstart")
+            attrs["rvend_at"] = self._parse_timestamp(attrs["rvend"], "rvend")
             attrs["prop_set"] = props
             attrs["rvprop_set"] = rvprops
             attrs["inprop_set"] = inprops
             attrs["piprop_set"] = piprops
             attrs["meta_set"] = metas
             attrs["list_set"] = list_modules
+            attrs["generator_name"] = generator
             attrs["srnamespace_set"] = self._parse_search_namespaces(attrs["srnamespace"])
+            attrs["gcmnamespace_set"] = self._parse_search_namespaces(attrs["gcmnamespace"])
+            attrs["cmnamespace_set"] = self._parse_search_namespaces(attrs["cmnamespace"])
         elif attrs["list"]:
             raise serializers.ValidationError({"list": "List modules are query-only."})
         if attrs["action"] == "opensearch":
@@ -395,8 +503,45 @@ class MediaWikiActionSerializer(serializers.Serializer):
                 raise serializers.ValidationError({"title": "Rollback requires title or pageid."})
         if attrs["action"] in {"protect", "userrights", "block", "watch"}:
             attrs["expiry_at"] = self._parse_expiry(attrs["expiry"])
+        if attrs["action"] == "compare":
+            if not (
+                attrs["fromrev"].strip() or attrs["fromtitle"].strip() or attrs.get("from_title")
+            ):
+                raise serializers.ValidationError(
+                    {"fromrev": "compare requires fromrev or fromtitle."}
+                )
+            if not (attrs["torev"].strip() or attrs["totitle"].strip() or attrs.get("to_title")):
+                raise serializers.ValidationError({"torev": "compare requires torev or totitle."})
+        if attrs["action"] == "expandtemplates" and "text" not in attrs:
+            raise serializers.ValidationError({"text": "expandtemplates requires text."})
+        if attrs["action"] == "purge":
+            if not (attrs["titles"].strip() or attrs["title"] or attrs["pageids"].strip()):
+                raise serializers.ValidationError({"titles": "purge requires a title or pageid."})
+            attrs["pageids_set"] = self._parse_id_list(attrs["pageids"], "pageids")
+        if attrs["action"] == "paraminfo" and not attrs["modules"].strip():
+            raise serializers.ValidationError({"modules": "paraminfo requires modules."})
+        if attrs["action"] == "emailuser":
+            if not attrs["target"].strip():
+                raise serializers.ValidationError({"target": "emailuser requires a target user."})
+            if not attrs["subject"].strip():
+                raise serializers.ValidationError({"subject": "emailuser requires a subject."})
+            if not attrs["text"].strip():
+                raise serializers.ValidationError({"text": "emailuser requires a message."})
+        has_selector = bool(
+            attrs.get("titles_set")
+            or attrs.get("pageids_set")
+            or attrs.get("revids_set")
+            or attrs.get("pageid") is not None
+        )
         required_fields = {
-            "query": () if list_modules or attrs.get("meta_set") else ("title",),
+            "query": (
+                ()
+                if list_modules
+                or attrs.get("meta_set")
+                or attrs.get("generator_name")
+                or has_selector
+                else ("title",)
+            ),
             "parse": (),
             "opensearch": (),
             "edit": ("title", "text"),
@@ -413,6 +558,12 @@ class MediaWikiActionSerializer(serializers.Serializer):
             "patrol": ("revid",),
             "maniptags": ("revid",),
             "rollback": (),
+            "compare": (),
+            "expandtemplates": (),
+            "purge": (),
+            "paraminfo": (),
+            "help": (),
+            "emailuser": (),
         }[attrs["action"]]
         missing = [field for field in required_fields if field not in attrs]
         if missing:
