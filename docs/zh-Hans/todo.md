@@ -164,6 +164,7 @@
   分组与轮询式实时最近更改、编辑器语法覆盖层/查找替换与媒体灯箱、搜索命名空间
   筛选/高亮/建议/opensearch、Action API `formatversion`/MediaWiki 错误封装/
   `assert`/`maxlag`，以及跨 wiki 感知渲染。参见 ADR 0038–0054。
+- 第二轮 MediaWiki 对齐（2026-12-14）：`Djanki:` 界面命名空间（保留 `MediaWiki:` 别名）、更深的渲染支持（nowiki/pre、标题锚点/目录、红链、表格属性、图片选项、画廊）、ReplaceText、列表/工具特殊页面（含 MergeHistory、ComparePages、ExpandTemplates、Purge、ApiHelp）、Action API 补全、后台作业队列、按动作限流、AbuseFilter、CheckUser、TOTP 2FA、Echo 通知与感谢、XML 导入/导出、最近更改过滤/书签、原始监视列表/过期、监视列表 feed、媒体元数据/缩略图/播放、监视人数与历史字节数、友好权限错误与后续 IP 自动封禁、RTL、TemplateData 感知插入、CodeEditor 内容模型、Gadgets 与可编辑侧栏。参见 ADR 0055–0076。
 
 ## 未来目标（推迟）
 
