@@ -35,7 +35,9 @@ lua`）嵌入 Lua。一次页面展开中的所有模块共用一个运行时。
   `isRTL(code)`、`getDir(code)`、`formatNum(value, nocommafy)`、
   `plural(n, ...)` 以及 `ucfirst`/`lcfirst`。语言对象以方法形式暴露相同操作。
   内容语言为 `settings.LANGUAGE_CODE`；英语使用 `n == 1` 表示第一种复数形式，
-  `zh` 系语言对任何计数都使用第一种形式。
+  `zh` 系语言对任何计数都使用第一种形式。`formatNum` 只格式化有限的 Lua 数字；
+  字符串及其他值原样返回，超出指数、整数大小或输出长度上限的值回退为纯字符串
+  形式。
 
 模块返回值会作为 wikitext 再次解析，因此模块可以返回模板调用。
 
@@ -51,9 +53,15 @@ lua`）嵌入 Lua。一次页面展开中的所有模块共用一个运行时。
 
 每次页面展开还有一个墙钟截止时间，由模板嵌入、解析器函数和 Lua 模块调用共享。
 UTF-8 设置 `DJANKI_TEMPLATE_CPU_SECONDS`（默认 `2.0`；`0` 或更小禁用墙钟上限）
-从环境读取。Lua 调试钩子每 1000 条指令检查一次截止时间，并在捕获的 `pcall` 之后
-重新抛出，因此 `while true do end` 无法让请求一直挂起。超过墙钟或指令预算会记录
-一条警告，将整个展开渲染为空文本，并用 `Pages with script errors` 标记页面。
+从环境读取。Lua 调试钩子每 1000 条指令调用一次 Python 回调；该回调持有指令计数
+与截止时间并抛出专用异常，因此模块重写 `error` 或截止标志无法取消防护。`error`、
+`select`、`table.unpack`、`pcall` 与 `xpcall` 在任何模块运行前被捕获为局部变量，
+`pcall`/`xpcall` 包装器在捕获到中止后重新抛出，因此即使模块在自己的 `pcall`
+循环中，`while true do end` 也无法让请求一直挂起。超过墙钟或指令预算会记录一条
+警告，将整个展开渲染为空文本，并用 `Pages with script errors` 标记页面。
+
+展开次数上限与大小上限是普通的大页面限制，而非错误：它们停止继续展开模板，保留已
+累积的文本加上剩余的原始 wikitext，并且不添加追踪分类。
 
 `mw.site.stats` 每次页面展开用仅聚合查询计算一次。当追踪在修订写入期间计算时，
 计数是尽力而为的快照，包含该事务自己未提交的行；渲染路径会独立重新计算它们。
@@ -66,7 +74,8 @@ UTF-8 设置 `DJANKI_TEMPLATE_CPU_SECONDS`（默认 `2.0`；`0` 或更小禁用�
 `expand_templates_with_tracking()` 返回一个 `TemplateExpansion`，其中包含展开后的
 文本以及展开所隐含的追踪分类。`expand_templates()` 是纯文本包装器。模板循环和
 嵌套上限会添加 `Pages with template loops`；Lua 错误、缺失的 `lupa` 运行时和
-预算中止会添加 `Pages with script errors`。
+CPU/指令中止会添加 `Pages with script errors`。展开次数与大小耗尽可能保留部分
+输出且不添加分类。
 
 template 应用注册一个 properties 富化器，因此这些键会在每个新修订创建之前写入
 `properties.tracking_categories`。客户端输入无法设置该键，而 main 文本编辑会

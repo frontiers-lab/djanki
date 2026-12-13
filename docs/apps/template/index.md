@@ -40,7 +40,9 @@ page. Modules see this documented subset of Scribunto:
   `plural(n, ...)` and `ucfirst`/`lcfirst`. Language objects expose the same
   operations as methods. The content language is `settings.LANGUAGE_CODE`;
   English uses `n == 1` for the first plural form, and `zh`-family languages use
-  the first form for every count.
+  the first form for every count. `formatNum` only formats finite Lua numbers;
+  strings and other values return unchanged, and values beyond the exponent,
+  integer-size or output-length bounds fall back to their plain string form.
 
 Module output is parsed as wikitext, so a module may return template calls.
 
@@ -55,11 +57,19 @@ renders empty text. Without `lupa`, `#invoke` also renders empty text and
 Every page expansion also has a wall-clock deadline shared by template
 transclusion, parser functions and Lua module invocation. The UTF-8 setting
 `DJANKI_TEMPLATE_CPU_SECONDS` (default `2.0`; `0` or less disables the wall-clock
-cap) is read from the environment. A Lua debug hook checks the deadline every
-1000 instructions and re-raises after a caught `pcall`, so `while true do end`
-cannot hold a request open. Exceeding the wall-clock or instruction budget logs a
-warning, renders the whole expansion as empty text, and marks the page with
-`Pages with script errors`.
+cap) is read from the environment. A Lua debug hook calls a Python callback every
+1000 instructions; the callback owns the instruction counter and deadline and
+raises a dedicated exception, so module code cannot cancel the guard by
+reassigning `error` or a deadline flag. `error`, `select`, `table.unpack`, `pcall`
+and `xpcall` are captured before any module runs, and the `pcall`/`xpcall`
+wrappers re-raise after a caught abort, so `while true do end` cannot hold a
+request open even inside a module-defined `pcall` loop. Exceeding the wall-clock or
+instruction budget logs a warning, renders the whole expansion as empty text, and
+marks the page with `Pages with script errors`.
+
+The expansion-count cap and the size cap are ordinary large-page limits, not
+errors: they stop expanding further templates and keep the accumulated text plus
+the raw remaining wikitext, without adding a tracking category.
 
 `mw.site.stats` is computed once per page expansion with aggregate-only queries.
 When tracking is computed while a revision is being written, the counts are a
@@ -75,8 +85,9 @@ parity; see ADR 0027.
 `expand_templates_with_tracking()` returns a `TemplateExpansion` with the expanded
 text and the tracking categories the expansion implies. `expand_templates()` is
 the text-only wrapper. Template cycles and the nesting limit add
-`Pages with template loops`; Lua errors, a missing `lupa` runtime and budget aborts
-add `Pages with script errors`.
+`Pages with template loops`; Lua errors, a missing `lupa` runtime and CPU or
+instruction aborts add `Pages with script errors`. Expansion-count and size
+exhaustion keep partial output and add no category.
 
 The template app registers a properties enricher, so these keys are written to
 `properties.tracking_categories` before each new revision is created. Client

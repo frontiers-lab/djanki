@@ -24,9 +24,13 @@ Scribunto 模块失败或让请求一直挂起：
 
 1. **墙钟预算。** `_ExpansionBudget` 在指令数、展开次数和大小上限之外携带绝对的
    `time.monotonic()` 截止时间。它在每个展开循环、模板嵌入、解析器函数和模块调用
-   中检查。Lua 运行时接收同一个截止时间，调试钩子每 1000 条指令回调一次 Python；
-   该钩子先于指令计数检查截止时间，并在捕获的 `pcall` 之后重新抛出，因此模块无法
-   吞掉中止。CPU 或指令中止会使整个展开失败关闭为空文本，并记录一条警告。预算由
+   中检查。Lua 运行时接收同一个截止时间，调试钩子每 1000 条指令调用一次 Python。
+   钩子虽是 Lua 闭包，但通过捕获的 upvalue 调用 Python 回调；指令计数与截止时间
+   由该回调持有，并抛出专用异常，因此模块重写 `error` 或 Lua 可见的截止标志也无法
+   禁用防护。`error`、`select`、`table.unpack`、`pcall` 与 `xpcall` 在任何模块运行
+   前被捕获为局部变量，且 `pcall`/`xpcall` 包装器在 Python 报告中止后重新抛出，
+   因此被捕获的钩子错误无法让模块继续循环。CPU 或指令中止会使整个展开失败关闭为
+   空文本，并记录一条警告。预算由
    `DJANKI_TEMPLATE_CPU_SECONDS` 配置（默认 2 秒；`<= 0` 禁用墙钟上限，但指令
    上限仍然有效）。
 2. **`mw.language` 子集。** `getContentLanguage()`、`new(code)`/`getLanguage(code)`、
@@ -34,8 +38,10 @@ Scribunto 模块失败或让请求一直挂起：
    以及 `ucfirst`/`lcfirst` 同时暴露在模块表和语言对象上（`:isRTL()`、
    `:formatNum()` 等）。内容语言来自 `settings.LANGUAGE_CODE`。表与对象由一个
    纯 Lua 前奏构建；Python 辅助函数实现 RTL 检测、逗号分组、大小写和复数规则。
-   英语使用 `n == 1` → 第一种形式，否则第二种；`zh` 及其他单形式语言始终使用
-   第一种形式。
+   `formatNum` 只转换有限的 Lua 数字：字符串及其他值原样返回，超出十进制指数、
+   整数大小或输出长度上限的值回退为纯字符串形式，因此巨大的数字字符串无法在不可
+   中断的 Python 回调中触发无界的 `Decimal` → `int` → `str` 运算。英语使用
+   `n == 1` → 第一种形式，否则第二种；`zh` 及其他单形式语言始终使用第一种形式。
 3. **`mw.site.stats`。** 运行时接收一个请求/页面作用域的统计映射，包含 `pages`、
    `articles`（主命名空间、活跃、未隐藏、非重定向）、`edits`、`files` 和 `users`。
    预算在每次页面展开时用仅聚合查询计算一次，并为该页面上的每个模块缓存。当展开
@@ -44,9 +50,11 @@ Scribunto 模块失败或让请求一直挂起：
    行。
 4. **`expand_templates_with_tracking()`。** 它返回 `TemplateExpansion`（`text`、
    `tracking_categories`）；`expand_templates()` 是现有渲染器使用的纯文本包装器。
-   循环、嵌套上限、Lua 错误、缺失的 `lupa` 运行时和预算中止会在一个集合中标记
-   规范分类 `Pages with template loops` 和 `Pages with script errors`，因此重复
-   失败不会使它们重复。
+   循环与嵌套上限标记 `Pages with template loops`；Lua 错误、缺失的 `lupa` 运行时
+   以及 CPU/指令中止标记 `Pages with script errors`。分类保存在集合中，因此重复
+   失败不会使它们重复。展开次数或大小上限耗尽属于合法的大页面而非错误：这些路径
+   返回已累积的文本加上剩余的原始 wikitext，与大小上限的回退语义一致，不会清空
+   页面，也不会添加追踪分类。
 5. **服务端管理的属性。** 由 template 应用注册的修订时 properties 富化器会根据
    新的 main 文本重新计算 `properties.tracking_categories`，并在修订创建之前运行。
    客户端输入中的该键会被 `validate_properties` 剥离，因此编辑者无法伪造或移除它。
