@@ -185,7 +185,7 @@ implementation section of the design.
 | Account creation block | `nocreate` | Model field; registration did not enforce | Enforced for account creation |
 | Email block | `noemail` | **Gap** | Implemented (`Block.noemail`, default on) |
 | Talk-page edit block | `allowusertalk` | **Gap** | Implemented (own `User talk:` page only) |
-| Partial blocks | Pages/namespaces/actions | **Gap** (soft IP blocks only) | Soft IP blocks implemented; page/namespace/action partial blocks remain a **Gap** |
+| Partial blocks | Pages/namespaces/actions | **Gap** (soft IP blocks only) | Implemented for user targets; IP partial enforcement is method-level for anonymous requests |
 | Hide user | `hideuser` | **Gap** | Implemented (`user.hide_user`, redacted listings/logs) |
 | Block list | `Special:BlockList`, filters | Listing | Listing + restriction badges + unblock links |
 | Block log | `Special:Log/block` | Operation log filter | Operation log filter (hidden targets redacted) |
@@ -270,8 +270,6 @@ Still deferred, and deliberately documented rather than half-built:
 
 - Log rows interleaved into recent changes.
 - Grouped/enhanced recent changes, live updates and saved filters.
-- Watchlist email notifications and a notification subsystem.
-- Partial blocks (page/namespace/action restrictions).
 - User renaming, 2FA, CentralAuth, Echo, Gadgets, AbuseFilter, CheckUser.
 - `mw.html`, sanitized raw HTML (render-v2) and full parser parity remain as recorded
   in `docs/todo.md`.

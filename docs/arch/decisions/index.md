@@ -41,4 +41,5 @@ Each ADR follows the same structure: status, context, decision, consequences, re
 - [0032: Dedicated operation-log pages](0032-dedicated-log-pages.md)
 - [0033: Chinese variant conversion](0033-chinese-variant-conversion.md)
 - [0034: Tag administration](0034-tag-administration.md)
+- [0035: Partial blocks](0035-partial-blocks.md)
 - [0036: Watchlist change notifications](0036-watchlist-notifications.md)

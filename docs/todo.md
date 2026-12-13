@@ -266,6 +266,10 @@ the small follow-ups that remain unscheduled. Development guides are in
   REST `/api/v1/tags/` and `/api/v1/tags/{name}/revisions/`, and MediaWiki
   `list=tags` with `tgprop`/`tgtag`/continuation. See
   [ADR 0034](arch/decisions/0034-tag-administration.md).
+- Partial blocks (2026-12-13): `BlockRestriction` action/page/namespace rows,
+  sitewide-overrides-partial evaluation, REST/MediaWiki/web UI surfaces and block
+  listing badges. IP partial restrictions are method-level for anonymous requests;
+  see [ADR 0035](arch/decisions/0035-partial-blocks.md).
 
 ## Future goals (deferred)
 
@@ -295,10 +299,8 @@ measurement; they are not commitments to the current release:
 Small, unscheduled follow-ups. They are documented in the app docs/ADRs and do not
 block the feature-complete status above:
 
-- Partial blocks (page/namespace/action restriction model); `noemail`,
-  `allowusertalk`, block-ID lift and block-log/listing `hideuser` are implemented
-  (ADR 0029). Full oversight-style removal of hidden usernames from revision
-  history remains deferred.
+- Full oversight-style removal of hidden usernames from revision history remains
+  deferred.
 - Run `manage.py sync_user_rights` from cron if expiring group grants must stop
   granting exactly at their expiry rather than at the next login/rights change.
 - Change tags are implemented (ADR 0026); remaining work is log-row interleaving,
