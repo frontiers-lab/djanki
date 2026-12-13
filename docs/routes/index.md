@@ -94,6 +94,7 @@ See [API app](../apps/api/index.md) for request/response details.
 | GET | `/recent-changes/?days=&limit=&namespace=&user=&hideminor=&hidebots=&hideanons=&hideliu=&hidemyself=&hidepatrolled=&since=last` |
 | GET | `/recent-changes/feed/` |
 | POST | `/patrol/{revision_id}` |
+| POST | `/rollback/{title}` |
 | GET | `/watchlist/` |
 | GET | `/watchlist/pages/` |
 | GET/POST | `/upload/` |
@@ -116,6 +117,7 @@ See [API app](../apps/api/index.md) for request/response details.
 | GET/POST | `/special/unblock/` |
 | GET/POST | `/special/bot-passwords/` (alias `/wiki/Special:BotPasswords`) |
 | GET | `/special/protection-log/?page=...&action=...&level=...&expiry=...&performer=...` |
+| POST | `/api/v1/pages/{id}/rollback` |
 | GET | `/special/log/<log_type>/?target=...&performer=...&days=...` (`delete`, `block`, `rights`, `upload`, `move`, `patrol`) |
 | GET | `/api/schema/`, `/api/docs/` |
 

@@ -251,6 +251,11 @@ the small follow-ups that remain unscheduled. Development guides are in
   tab strip, event-cell links from the unified log, and visibility rules that hide
   deleted/suppressed targets and IP block rows from callers without the matching
   rights. See [ADR 0032](arch/decisions/0032-dedicated-log-pages.md).
+- Rollback (2026-12-13): `core.rollback` and `rollback_page()` revert a target user's
+  newest contiguous edits to the preceding revision, apply the `rollback` tag, log
+  `page.rolled_back` and emit `rollback.perform`; exposed through REST, MediaWiki
+  `action=rollback` and history/recent-changes buttons. See
+  [ADR 0031](arch/decisions/0031-rollback.md).
 
 ## Future goals (deferred)
 

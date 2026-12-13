@@ -94,7 +94,7 @@ implementation section of the design.
 | Contributions link | For anonymous editors | **Gap** | Implemented |
 | Watchlist emphasis | Bold watched titles | **Gap** | Implemented |
 | Edit summary | Comment | Implemented | Implemented |
-| Tags | Change tags, rollback tags | **Gap** (no tag registry) | Implemented (registry, application, API and RC filtering; rollback action is in progress) |
+| Tags | Change tags, rollback tags | **Gap** (no tag registry) | Implemented (registry, application, API, RC filtering and `action=rollback`) |
 | Log rows | Block/delete/protect/upload/move rows interleaved | **Gap** | **Gap** (unified operation log exists; see §9) |
 | Thanks / rollback links | Extension-level actions | Out of scope | Out of scope |
 | ORES / quality filters | Machine-learning predictions | Out of scope | Out of scope |
