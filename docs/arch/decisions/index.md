@@ -33,5 +33,6 @@ Each ADR follows the same structure: status, context, decision, consequences, re
 - [0024: Session and credential lifecycle](0024-session-and-credential-lifecycle.md)
 - [0025: Template modules and category sort keys](0025-template-modules-and-category-sort-keys.md)
 - [0026: Revision change tags](0026-change-tags.md)
+- [0027: Scribunto libraries and tracking categories](0027-scribunto-libraries-and-tracking-categories.md)
 - [0028: Bot passwords, protection log and expiry notifications](0028-bot-passwords-protection-log-and-notifications.md)
 - [0030: Typed hook completion and plugin-host hardening](0030-typed-hook-completion.md)

@@ -58,6 +58,8 @@ DJANGO_DB_PATH=/tmp/djanki-fresh.sqlite3 uv run python manage.py shell -c \
 - `test.py`：CI 的 PostgreSQL（`DB_*` 环境变量，无 SSL redirect）。
 - `prod.py`：PostgreSQL；必需 `DJANGO_SECRET_KEY`、`DB_NAME`、`DB_USER`、`DB_PASSWORD`，可选 `DB_HOST`/`DB_PORT`；用 `os.environ[...]` 快速失败，强制 HTTPS/安全 cookie、`X_FRAME_OPTIONS="DENY"`。
 - 临时用别的 settings：`DJANGO_SETTINGS_MODULE=config.settings.prod ...`。
+- 模板渲染预算：`DJANKI_TEMPLATE_CPU_SECONDS`（默认 2.0；<=0 关闭墙钟上限）。
+- 保护到期提醒：`DJANKI_PROTECTION_EXPIRY_WARNING_DAYS`（默认 7）。
 
 ## 必须遵守的约定
 
