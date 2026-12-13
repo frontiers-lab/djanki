@@ -46,6 +46,7 @@ from apps.core.services.interwiki import (
     update_interwiki_prefix,
 )
 from apps.core.services.nuke import nuke_delete, nuke_preview
+from apps.core.services.replace_text import preview_text, replace_text
 from apps.core.services.revisions import get_revision_state, resolve_revision
 from apps.core.services.titles import resolve_title
 from apps.core.services.xml_export import select_export_pages, stream_export
@@ -71,7 +72,13 @@ from apps.special.services.maintenance import MAINTENANCE_ACTIONS
 from apps.special.services.operations import record_operation
 from apps.special.services.visibility import apply_visibility
 from apps.template.models.binding import TemplateBinding
-from apps.webui.forms import ExportForm, ImportForm, InterwikiPrefixForm, NukeForm
+from apps.webui.forms import (
+    ExportForm,
+    ImportForm,
+    InterwikiPrefixForm,
+    NukeForm,
+    ReplaceTextForm,
+)
 
 PAGE_SIZE = 50
 """Rows per page in the generic listing view."""
@@ -441,6 +448,69 @@ def special_nuke_view(request) -> HttpResponse:
         request,
         "webui/special/nuke.html",
         {"form": form, "preview": preview, "result": result},
+    )
+
+
+def special_replace_text_view(request) -> HttpResponse:
+    """Preview and apply literal or regular-expression replacements (ADR 0066).
+
+    The form is a CSRF-protected POST. ``dry_run`` (checked by default) renders the
+    matched pages and a context excerpt without writing; unchecking it applies the
+    replacement to every matched page the caller may edit. Each page is rewritten
+    through the ordinary edit service, so protection, blocks, blacklists, hooks,
+    tags and ``base_revid`` conflicts behave like a normal edit. The service
+    enforces ``core.edit_page`` and the same page/match bounds again.
+    """
+    if not can(request.user, "edit"):
+        return HttpResponseForbidden(ui("You may not edit pages."))
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    form = ReplaceTextForm(request.POST or None)
+    preview = None
+    result = None
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        namespace = int(data["namespace"]) if data.get("namespace") else None
+        try:
+            if data.get("dry_run"):
+                preview = preview_text(
+                    search=data["search"],
+                    replacement=data.get("replacement", ""),
+                    performer=request.user,
+                    namespace=namespace,
+                    category=data.get("category") or None,
+                    regex=bool(data.get("regex")),
+                    case_sensitive=bool(data.get("case_sensitive")),
+                    limit=data.get("limit"),
+                )
+            else:
+                result = replace_text(
+                    search=data["search"],
+                    replacement=data.get("replacement", ""),
+                    performer=request.user,
+                    namespace=namespace,
+                    category=data.get("category") or None,
+                    regex=bool(data.get("regex")),
+                    case_sensitive=bool(data.get("case_sensitive")),
+                    limit=data.get("limit"),
+                    summary=data.get("summary", ""),
+                    minor=bool(data.get("minor")),
+                    tags=data.get("tags") or None,
+                )
+        except ContentValidationError as exc:
+            form.add_error(None, exc.message)
+        except PermissionDenied:
+            return HttpResponseForbidden(ui("You may not edit pages."))
+
+    status = 400 if request.method == "POST" and not form.is_valid() else 200
+    if request.method == "POST" and form.is_valid() and preview is None and result is None:
+        status = 400
+    return render(
+        request,
+        "webui/special/replace_text.html",
+        {"form": form, "preview": preview, "result": result},
+        status=status,
     )
 
 

@@ -16,6 +16,12 @@ from apps.core.services.interwiki import (
     validate_interwiki_prefix,
     validate_interwiki_url_template,
 )
+from apps.core.services.replace_text import (
+    DEFAULT_REPLACE_LIMIT,
+    MAX_PATTERN_LENGTH,
+    MAX_REPLACE_LIMIT,
+    MAX_REPLACEMENT_LENGTH,
+)
 from apps.core.services.xml_export import DEFAULT_EXPORT_LIMIT, MAX_EXPORT_LIMIT
 from apps.core.services.xml_import import (
     CONFLICT_NO_OVERWRITE,
@@ -920,6 +926,100 @@ class NukeForm(forms.Form):
         max_length=500,
         widget=forms.TextInput(attrs={"class": "input"}),
     )
+
+
+def _replace_namespace_choices() -> list[tuple[str, str]]:
+    """Return namespace options for replace-text, with an "all" entry."""
+    return [("", _("All namespaces")), *_namespace_choices()]
+
+
+class ReplaceTextForm(forms.Form):
+    """Collect a literal or regular-expression search and replacement.
+
+    ``dry_run`` defaults to checked so a submitted form previews matches without
+    writing; unchecking it applies the replacement to every matched page the
+    performer may edit. The service enforces the same bounds again.
+    """
+
+    search = forms.CharField(
+        label=_("Search"),
+        max_length=MAX_PATTERN_LENGTH,
+        strip=False,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+    )
+    replacement = forms.CharField(
+        label=_("Replace with"),
+        required=False,
+        max_length=MAX_REPLACEMENT_LENGTH,
+        strip=False,
+        widget=forms.Textarea(attrs={"class": "textarea", "rows": 2}),
+    )
+    namespace = forms.ChoiceField(
+        label=_("Namespace"),
+        choices=_replace_namespace_choices,
+        required=False,
+        initial="",
+        widget=forms.Select(attrs={"class": "input"}),
+    )
+    category = forms.CharField(
+        label=_("Category"),
+        required=False,
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+        help_text=_("Only replace text in pages in this category."),
+    )
+    regex = forms.BooleanField(
+        label=_("Regular expression"),
+        required=False,
+        help_text=_("Treat the search as a regular expression and the replacement as a template."),
+    )
+    case_sensitive = forms.BooleanField(
+        label=_("Match case"),
+        required=False,
+    )
+    minor = forms.BooleanField(
+        label=_("This is a minor edit"),
+        required=False,
+    )
+    summary = forms.CharField(
+        label=_("Edit summary"),
+        required=False,
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": "input", "maxlength": 500}),
+    )
+    tags = forms.CharField(
+        label=_("Change tags"),
+        required=False,
+        max_length=255,
+        help_text=_("Comma-separated tag names; unknown or inactive tags are rejected."),
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+    )
+    dry_run = forms.BooleanField(
+        label=_("Preview only (dry run)"),
+        required=False,
+        initial=True,
+        help_text=_("Report matches without writing any page or revision."),
+    )
+    limit = forms.IntegerField(
+        label=_("Page limit"),
+        min_value=1,
+        max_value=MAX_REPLACE_LIMIT,
+        required=False,
+        initial=DEFAULT_REPLACE_LIMIT,
+        help_text=_("Maximum number of pages to inspect (1–500)."),
+        widget=forms.NumberInput(attrs={"class": "input", "min": 1, "max": MAX_REPLACE_LIMIT}),
+    )
+
+    def clean_search(self) -> str:
+        """Reject a whitespace-only search term."""
+        value = self.cleaned_data.get("search", "")
+        if not value.strip():
+            raise forms.ValidationError(_("A search string is required."))
+        return value
+
+    def clean_namespace(self) -> str:
+        """Default an omitted namespace to the "all namespaces" sentinel."""
+        return self.cleaned_data.get("namespace") or ""
 
 
 class BlockForm(forms.Form):

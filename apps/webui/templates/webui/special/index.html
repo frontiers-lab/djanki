@@ -91,6 +91,12 @@
           <span class="special-item__description">{% ui "Upload a MediaWiki XML file and import the latest revision of each page." %}</span>
         </li>
       {% endif %}
+      {% if perms.core.edit_page %}
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-replace-text' %}">{% ui "Replace text" %}</a>
+          <span class="special-item__description">{% ui "Find and replace text across many pages, with a dry-run preview." %}</span>
+        </li>
+      {% endif %}
       <li class="special-item">
         <a class="special-item__link" href="{% url 'wiki-special-group-rights' %}">{% ui "Group rights" %}</a>
         <span class="special-item__description">{% ui "Which permissions each group carries." %}</span>

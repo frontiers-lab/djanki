@@ -84,6 +84,7 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/special/cite-this-page/` | `special.special_cite_this_page_view` | Citation snippets (plain text, wiki markup, permalink) for a page or oldid; read right required (ADR 0053) |
 | `/special/export/` | `special.special_export_view` | GET form (titles, prefix, namespace, all-revisions) that streams a MediaWiki XML export of readable pages (ADR 0054) |
 | `/special/import/` | `special.special_import_view` | Upload a restricted MediaWiki XML file, choose conflict policy and dry-run, and review per-page outcomes; `core.import_data` required (ADR 0054) |
+| `/special/replace-text/` | `special.special_replace_text_view` | Preview and apply literal or regex replacements across current page text, with namespace/category filters, dry run and per-page results; `core.edit_page` required (ADR 0066) |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
 | `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, bounded version history with per-version downloads, license/description metadata, rendered body, categories and download link; moderators can inspect a deleted file and restore it |
 | `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks and change-tag chips |
@@ -262,6 +263,18 @@ in one transaction. See [ADR 0046](../../arch/decisions/0046-watchlist-raw-edit-
   event with counts only. Per-page edit permission, protection, blocks and hooks
   still apply because the service calls the ordinary page service. See
   [ADR 0054](../../arch/decisions/0054-xml-import-export.md).
+- `Special:ReplaceText` at `/special/replace-text/` is a CSRF-protected POST form
+  gated by `core.edit_page`. It collects a search and replacement, an optional
+  namespace or category, regular-expression and match-case switches, a minor flag,
+  an edit summary, change tags and a page limit. "Preview only (dry run)" is
+  checked by default and writes nothing; the preview table shows each page's
+  namespace, occurrence count, a context excerpt and whether the page is editable.
+  Unchecking the dry run applies the replacement through the ordinary edit service
+  and renders a per-page updated/skipped/failed table with revision ids and
+  messages. Protected pages, pages the caller may not edit and pages that changed
+  after the preview are reported instead of overwritten; per-page transactions keep
+  successful edits committed. See
+  [ADR 0066](../../arch/decisions/0066-replace-text.md).
 - `Special:Tags` lists the tag registry with name, display name, description,
   active state, usage count, definer and definition time, filtered by `q` and
   `active`. The listing is readable with `core.read`. For callers holding
