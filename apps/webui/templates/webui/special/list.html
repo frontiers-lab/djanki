@@ -9,6 +9,18 @@
     <p class="doc-subtitle">{{ listing.description }}</p>
   </header>
 
+  {% if log_tabs %}
+    <nav class="page-tabs" aria-label="{{ listing.title }}">
+      {% for tab in log_tabs %}
+        {% if tab.active %}
+          <span class="page-tabs__link" aria-current="page">{{ tab.label }}</span>
+        {% else %}
+          <a class="page-tabs__link" href="{{ tab.url }}">{{ tab.label }}</a>
+        {% endif %}
+      {% endfor %}
+    </nav>
+  {% endif %}
+
   {% if param_inputs %}
     <form class="toolbar" method="get">
       <div class="toolbar__row">

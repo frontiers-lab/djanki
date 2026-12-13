@@ -4,14 +4,32 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 
-from apps.core.permissions import can_view_deleted
+from apps.core.models.page import Page
+from apps.core.models.revision import Revision
+from apps.core.permissions import can, can_review_suppressed, can_view_deleted
+from apps.file.models import File
 from apps.special.models import OperationLog
 from common.utils import actor_name
 
 DELETE_EVENTS = frozenset({"page.deleted", "page.restored"})
 """Operation events that reveal deleted content and require the review right."""
+
+LOG_TYPE_EVENTS: dict[str, frozenset[str]] = {
+    "delete": frozenset({"page.deleted", "page.restored"}),
+    "block": frozenset({"user.blocked", "user.unblocked"}),
+    "rights": frozenset({"user.rights_changed"}),
+    "upload": frozenset({"file.uploaded"}),
+    "move": frozenset({"page.moved", "file.moved"}),
+    "patrol": frozenset({"page.patrolled"}),
+}
+"""MediaWiki log types exposed as dedicated pages, mapped to their events."""
+
+EVENT_LOG_TYPES: dict[str, str] = {
+    event: log_type for log_type, events in LOG_TYPE_EVENTS.items() for event in events
+}
+"""Reverse map from one operation event to its dedicated log type."""
 
 
 def record_operation(
@@ -65,4 +83,52 @@ def visible_operation_history(user, **filters) -> QuerySet[OperationLog]:
     queryset = operation_history(**filters)
     if not can_view_deleted(user):
         queryset = queryset.exclude(event__in=DELETE_EVENTS)
+    return queryset
+
+
+def visible_log_history(
+    user, *, log_type: str, since: datetime | None = None
+) -> QuerySet[OperationLog]:
+    """Return one dedicated log type with deleted and suppressed targets hidden.
+
+    The delete log reuses ``visible_operation_history`` so delete/restore rows stay
+    hidden from callers without the deleted-content right. Every log additionally
+    hides page, revision and file targets that the caller may not see: suppressed
+    rows stay hidden from callers without the suppression right, and deleted rows
+    stay hidden from callers without the deleted-content right. Block rows that
+    target an IP or range are hidden from callers without ``user.block_user``.
+
+    Raises:
+        KeyError: If ``log_type`` is not a registered dedicated log type.
+    """
+    events = LOG_TYPE_EVENTS[log_type]
+    queryset = visible_operation_history(user, since=since).filter(event__in=events)
+    if not can_review_suppressed(user):
+        queryset = queryset.exclude(
+            target_type="page",
+            target_id__in=Page.objects.filter(is_suppressed=True).values("pk"),
+        )
+        queryset = queryset.exclude(
+            target_type="revision",
+            target_id__in=Revision.objects.filter(
+                Q(suppressed=True) | Q(page__is_suppressed=True)
+            ).values("pk"),
+        )
+    if not can_view_deleted(user):
+        queryset = queryset.exclude(
+            target_type="page",
+            target_id__in=Page.objects.filter(is_deleted=True).values("pk"),
+        )
+        queryset = queryset.exclude(
+            target_type="revision",
+            target_id__in=Revision.objects.filter(
+                Q(deleted=True) | Q(page__is_deleted=True)
+            ).values("pk"),
+        )
+        queryset = queryset.exclude(
+            target_type="file",
+            target_id__in=File.objects.filter(is_deleted=True).values("pk"),
+        )
+    if not can(user, "block"):
+        queryset = queryset.exclude(target_type__in=("ip", "ip_range"))
     return queryset

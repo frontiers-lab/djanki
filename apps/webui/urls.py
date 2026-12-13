@@ -39,6 +39,7 @@ from apps.webui.views.special import (
     special_category_tree_view,
     special_index_view,
     special_listing_view,
+    special_log_view,
     special_maintenance_view,
     special_namespaces_view,
     special_page_info_view,
@@ -110,6 +111,7 @@ urlpatterns = [
         special_action_view,
         name="wiki-special-action",
     ),
+    path("special/log/<slug:log_type>/", special_log_view, name="wiki-special-log"),
     path("special/random/", special_random_view, name="wiki-special-random"),
     path("special/page-info/", special_page_info_view, name="wiki-special-page-info"),
     path(

@@ -28,6 +28,11 @@ from apps.core.services.revisions import get_revision_state
 from apps.core.services.titles import resolve_title
 from apps.file.models.usage import FileUsageBinding
 from apps.property.models.category import CategoryBinding
+from apps.special.services.catalog.logs import (
+    get_log_listing,
+    log_nav_entries,
+    log_tab_links,
+)
 from apps.special.services.catalog.pages import category_tree_nodes
 from apps.special.services.catalog.system import statistics_context, version_context
 from apps.special.services.cells import page_url
@@ -63,16 +68,14 @@ def special_index_view(request) -> HttpResponse:
         "webui/special/index.html",
         {
             "sections": sections,
+            "logs": log_nav_entries(),
             "maintenance_url": reverse("wiki-special-maintenance"),
         },
     )
 
 
-def special_listing_view(request, listing: str) -> HttpResponse:
-    """Render one registered listing with pagination and read checks."""
-    entry = get_listing(listing)
-    if entry is None:
-        raise Http404
+def _render_listing(request, entry, *, log_type: str | None = None) -> HttpResponse:
+    """Render one listing with permission checks, pagination and optional log tabs."""
     entry = translate_listing(entry)
     if not can(request.user, "read"):
         return HttpResponseForbidden(ui("You may not read this wiki."))
@@ -81,14 +84,18 @@ def special_listing_view(request, listing: str) -> HttpResponse:
 
     params = resolve_params(entry, request.GET)
     page_obj = Paginator(entry.source(request, params), PAGE_SIZE).get_page(request.GET.get("page"))
+    objects = list(page_obj)
+    if entry.decorate is not None:
+        entry.decorate(request, objects)
     rows = [
         [
             {**cell, "kind": column.kind, "label": column.label}
             for cell, column in zip(entry.row(obj), entry.columns)
         ]
-        for obj in page_obj
+        for obj in objects
     ]
     query = urlencode({key: value for key, value in params.items() if value})
+    log_tabs = log_tab_links(log_type) if log_type is not None or entry.slug == "log" else None
     return render(
         request,
         "webui/special/list.html",
@@ -98,12 +105,29 @@ def special_listing_view(request, listing: str) -> HttpResponse:
             "rows": rows,
             "page_obj": page_obj,
             "page_query": f"&{query}" if query else "",
+            "log_tabs": log_tabs,
             "param_inputs": [
                 {"name": param.name, "label": param.label, "value": params[param.name]}
                 for param in entry.params
             ],
         },
     )
+
+
+def special_listing_view(request, listing: str) -> HttpResponse:
+    """Render one registered listing with pagination and read checks."""
+    entry = get_listing(listing)
+    if entry is None:
+        raise Http404
+    return _render_listing(request, entry)
+
+
+def special_log_view(request, log_type: str) -> HttpResponse:
+    """Render one dedicated MediaWiki-style log page, or 404 for unknown types."""
+    entry = get_log_listing(log_type)
+    if entry is None:
+        raise Http404
+    return _render_listing(request, entry, log_type=log_type)
 
 
 def special_random_view(request) -> HttpResponse:

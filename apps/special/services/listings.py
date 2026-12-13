@@ -77,6 +77,14 @@ class Listing:
     empty_message: str = "Nothing to show."
     required_action: str | None = None
     """Extra permission action required to view the listing (e.g. ``"block"``)."""
+    decorate: Callable[[HttpRequest, Sequence[Any]], None] | None = None
+    """Optional bulk-decoration hook run once with the rendered page's objects.
+
+    A listing may need values from a related row that is not reachable through the
+    logged model (for example the namespace of a page referenced by an operation
+    log). A decorate hook resolves those values in one query and stores them on the
+    objects so ``row`` stays free of per-row queries.
+    """
 
 
 LISTINGS: dict[str, Listing] = {}
