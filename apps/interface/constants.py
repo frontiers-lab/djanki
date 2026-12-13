@@ -8,5 +8,11 @@ SITE_JS_KEY = "Common.js"
 SITE_ASSET_KEYS = (SITE_CSS_KEY, SITE_JS_KEY)
 """Assets injected untranslated into every page shell."""
 
+GADGET_PREFIX = "Gadget-"
+"""Namespace-8 page prefix for gadget definitions and their asset pages."""
+
+GADGET_ASSET_SUFFIXES = (".js", ".css")
+"""Suffixes that mark an interface page as a gadget payload, not a definition."""
+
 RESERVED_MESSAGE_KEYS = frozenset({SITE_CSS_KEY, SITE_JS_KEY, "Common.json", "Sidebar"})
 """Site-asset and navigation pages that are not ordinary interface messages."""

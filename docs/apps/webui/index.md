@@ -126,7 +126,7 @@ rather than the generic IP error.
 | `/login/` | `accounts.login_view` | Sign-in form with "Keep me signed in"; starts a tracked session and honours a safe `next`. An account with a confirmed TOTP factor first gets a CSRF-protected code form, and no session row exists until the code passes |
 | `/logout/` | `accounts.logout_view` | POST-only sign-out; revokes the current session row |
 | `/register/` | `accounts.register_view` | Self-service account creation, gated by `SiteConfig.open_registration` and `no-create` blocks |
-| `/preferences/` | `users.preferences_view` | Profile, recent-changes, watchlist, email, password, security, sessions and tokens sections |
+| `/preferences/` | `users.preferences_view` | Profile, recent-changes, watchlist, notifications, gadgets, email, password, security, sessions and tokens sections |
 | `/password-reset/` | `users.password_reset_request_view` | Request a reset link (always reports success) |
 | `/password-reset/{uidb64}/{token}/` | `users.password_reset_confirm_view` | Set a new password from a reset link |
 | `/confirm-email/{token}` | `users.confirm_email_view` | Confirm a pending email address |
@@ -141,6 +141,7 @@ rather than the generic IP error.
 | `/special/abuse-filter/` | `abuse.abuse_filter_view` | List, create, edit, enable and disable abuse-filter definitions; `core.edit_interface` required for the page and every action, and rule/action/tag references are validated (ADR 0062) |
 | `/special/abuse-filter/log/` | `abuse.abuse_filter_log_view` | Append-only matched-filter history; hidden rows require `core.suppress_page` or superuser (ADR 0062) |
 | `/special/interwiki/` | `special.special_interwiki_view` | List the interwiki prefix map; `core.edit_interface` holders add, update and delete prefixes; `/wiki/Special:Interwiki` redirects here (ADR 0048) |
+| `/special/gadgets/` | `interface.gadgets_view` | List and validate `Djanki:Gadget-` JSON definitions for `core.edit_interface` holders; `/wiki/Special:Gadgets` redirects here (ADR 0075) |
 | `/special/bot-passwords/` | `users.bot_passwords_view` | Owner-scoped bot-password list/create/revoke; the generated secret is shown once with `no-store`; `/wiki/Special:BotPasswords` redirects here |
 | `/special/log/{type}/` | `special.special_log_view` | One dedicated MediaWiki log (`delete`, `block`, `rights`, `upload`, `move`, `patrol`); unknown types 404 |
 | `/special/nuke/` | `special.special_nuke_view` | Preview and mass-delete pages by case-insensitive title prefix; `core.delete_page` required (ADR 0043) |
@@ -423,7 +424,9 @@ given source page through active `LinkBinding` projections.
   still gated by the email section's `email_allow`, a confirmed address and the
   site email switch. The language field accepts every code in `settings.LANGUAGES`;
   a Chinese regional code persists as-is, activates its script catalogue and drives
-  content conversion on subsequent requests.
+  content conversion on subsequent requests. `/preferences/?section=gadgets`
+  stores the complete enabled gadget set in `UserPreferences.gadgets` (JSON,
+  `null` = use the definitions' defaults). See ADR 0075.
 - The footer language form posts the regional code and `next`; the selected
   option and the visible variant label come from
   `common.zh_variant.language_options()`. No JavaScript is involved.
@@ -652,6 +655,23 @@ account. The action posts to `/thanks/{revision_id}` (`wiki-thank-revision`);
 the service in `apps.echo.services.thanks` enforces the one-thanks-per-actor
 rule and records the notification and `revision.thanked` operation log. A
 revision the reader already thanked shows a `thanked` chip instead of the form.
+
+## Gadgets
+
+`/preferences/?section=gadgets` lists the valid gadget definitions from
+`apps.interface.services.gadgets` with a checkbox each. The initial state is the
+effective selection (defaults when the account has never saved the section), and
+saving writes the complete checked set to `UserPreferences.gadgets`. An empty
+set turns every gadget off, including defaults. The section shows a "no gadgets
+available" message when the registry is empty.
+
+The base template injects the enabled concatenated styles after `Common.css` and
+the scripts after `Common.js`; both are trusted interface-administrator content
+and are not escaped. `request_targets()` chooses the desktop or mobile bucket
+from the user agent. Defaults also reach anonymous readers, while an opt-in
+gadget needs an authenticated preference row. Pages remain ordinary
+server-rendered HTML, so a no-JavaScript reader loses only the gadget behaviour.
+`/special/gadgets/` is the validator surface for `core.edit_interface` holders.
 
 ## Interfaces
 

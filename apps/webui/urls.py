@@ -22,7 +22,7 @@ from apps.webui.views.navigation import (
     watchlist_raw_view,
     watchlist_view,
 )
-from apps.webui.views.interface import all_messages_view
+from apps.webui.views.interface import all_messages_view, gadgets_view
 from apps.webui.views.pages import (
     create_view,
     delete_view,
@@ -143,6 +143,7 @@ urlpatterns = [
     path("search/", search_view, name="wiki-search"),
     path("special/", special_index_view, name="wiki-special-index"),
     path("special/all-messages/", all_messages_view, name="wiki-special-all-messages"),
+    path("special/gadgets/", gadgets_view, name="wiki-special-gadgets"),
     path(
         "special/bot-passwords/",
         bot_passwords_view,
@@ -309,6 +310,10 @@ urlpatterns = [
     path(
         "wiki/Special:ApiHelp",
         RedirectView.as_view(pattern_name="wiki-special-api-help", permanent=False),
+    ),
+    path(
+        "wiki/Special:Gadgets",
+        RedirectView.as_view(pattern_name="wiki-special-gadgets", permanent=False),
     ),
     path("wiki/<path:title>", page_view, name="wiki-page"),
 ]

@@ -37,7 +37,7 @@
       equivalents: interface administrators publish them as pages in the
       MediaWiki namespace, and a gadget registry appends to these blocks.
     {% endcomment %}
-    {% block site_styles %}{% if site_css %}<style>{{ site_css|safe }}</style>{% endif %}{% endblock %}
+    {% block site_styles %}{% if site_css %}<style>{{ site_css|safe }}</style>{% endif %}{% if gadget_css %}<style>{{ gadget_css|safe }}</style>{% endif %}{% endblock %}
     {% block head_extra %}{% endblock %}
   </head>
   <body class="{% block body_class %}{% endblock %}">
@@ -208,6 +208,6 @@
       </div>
     </footer>
     {% include "webui/_media_viewer.html" %}
-    {% block site_scripts %}{% if site_js %}<script>{{ site_js|safe }}</script>{% endif %}{% endblock %}
+    {% block site_scripts %}{% if site_js %}<script>{{ site_js|safe }}</script>{% endif %}{% if gadget_js %}<script>{{ gadget_js|safe }}</script>{% endif %}{% endblock %}
   </body>
 </html>

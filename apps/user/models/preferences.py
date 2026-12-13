@@ -12,8 +12,10 @@ class UserPreferences(models.Model):
     MediaWiki keeps these in a key/value ``user_properties`` table. Djanki uses
     typed columns instead: every option is validated in
     :mod:`apps.user.services.preferences`, and the read path never needs a JSON
-    lookup. A row is created lazily, so accounts that never open preferences keep
-    the model defaults.
+    lookup. ``gadgets`` is the exception: it is an open-ended list of gadget page
+    titles, so it is stored as JSON with ``None`` meaning "use the gadgets'
+    defaults". A row is created lazily, so accounts that never open preferences
+    keep the model defaults.
     """
 
     user = models.OneToOneField(
@@ -70,6 +72,11 @@ class UserPreferences(models.Model):
     rc_hide_patrolled = models.BooleanField(default=False)
     rc_hide_myself = models.BooleanField(default=False)
     rc_last_visit = models.DateTimeField(null=True, blank=True)
+
+    # Gadget selection. ``None`` means "no explicit choice yet, use the
+    # definitions' defaults"; a list stores the complete set of enabled gadget
+    # page titles, so a reader can also turn a default gadget off.
+    gadgets = models.JSONField(default=None, null=True, blank=True)
 
     updated_at = models.DateTimeField(auto_now=True)
 

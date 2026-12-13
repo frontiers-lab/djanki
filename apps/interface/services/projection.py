@@ -11,6 +11,7 @@ from apps.core.constants import SlotRole
 from apps.core.namespaces import MEDIAWIKI
 from apps.core.services.revisions import get_revision_state
 from apps.interface.models import InterfaceMessage
+from apps.interface.services.gadgets import invalidate_gadget_cache
 from apps.interface.services.messages import invalidate_interface_cache
 from common.hooks import emit
 
@@ -61,6 +62,7 @@ def sync_interface_messages(*, page, revision, properties: dict) -> None:
         # keep supplying site-wide labels or raw CSS/JS.
         InterfaceMessage.objects.filter(page=page).delete()
         invalidate_interface_cache()
+        invalidate_gadget_cache()
         return
 
     binding = page.title_bindings.filter(is_primary=True, released_at__isnull=True).first()
@@ -83,6 +85,7 @@ def sync_interface_messages(*, page, revision, properties: dict) -> None:
         },
     )
     invalidate_interface_cache()
+    invalidate_gadget_cache()
     # Emit only the plugin-facing event. The page edit already produced the
     # ordinary ``page.edited`` operation-log row; a second row for the same edit
     # would make the log noisy without adding information.
@@ -105,6 +108,7 @@ def release_interface_messages(*, page, revision) -> None:
     deleted, _ = InterfaceMessage.objects.filter(page=page).delete()
     if deleted:
         invalidate_interface_cache()
+    invalidate_gadget_cache()
 
 
 def expected_interface_messages() -> set[tuple[str, str, int, int | None, str]]:
@@ -164,4 +168,5 @@ def rebuild_interface_messages(*, check_only: bool = False) -> int:
                 text=text,
             )
     invalidate_interface_cache()
+    invalidate_gadget_cache()
     return len(actual)
