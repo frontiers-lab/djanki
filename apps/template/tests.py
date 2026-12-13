@@ -307,6 +307,30 @@ def test_comments_are_stripped_before_expansion(user):
     assert expand_templates("{{Commented}}", user=user) == "XY"
 
 
+def test_transcluded_refs_survive_expansion_for_the_renderer(user):
+    """Template expansion leaves ref tags intact so the renderer collects them."""
+    create_page(
+        title="Citation template",
+        namespace=10,
+        main_content='<ref name="t">From template</ref>',
+        author=user,
+    )
+
+    expanded = expand_templates(
+        "Page<ref>Local</ref>{{Citation template}}\n\n<references/>",
+        user=user,
+    )
+
+    assert expanded == ('Page<ref>Local</ref><ref name="t">From template</ref>\n\n<references/>')
+    html = render_wikitext(expanded)
+    assert '<sup class="reference"><a href="#cite_note-1">[1]</a></sup>' in html
+    assert '<sup class="reference"><a href="#cite_note-2">[2]</a></sup>' in html
+    assert (
+        '<li id="cite_note-1"><span class="reference-text">Local</span></li>'
+        '<li id="cite_note-2"><span class="reference-text">From template</span></li>'
+    ) in html
+
+
 def test_nested_parameter_defaults_resolve(user):
     """A parameter default may reference another parameter."""
     create_page(

@@ -28,7 +28,8 @@ Escaped HTML as a string:
 ### Tag and escaping rules fixed by v1
 
 - The renderer generates only `p`, `h1`–`h6`, `ul`, `ol`, `li`, `a`, `strong`,
-  `em`, `table`, `tr`, `th`, `td`, `caption`, `dl`, `dt` and `dd`. Every other character from the
+  `em`, `table`, `tr`, `th`, `td`, `caption`, `dl`, `dt`, `dd`, `img`, `figure`,
+  `figcaption`, `sup`, `span`, `pre` and `code`. Every other character from the
   source is HTML-escaped; raw HTML is never passed through, including inside link
   captions and headings.
 - `== heading ==` through `====== heading ======` become `h2`–`h6`; a leading or
@@ -62,6 +63,52 @@ Escaped HTML as a string:
   `caption`. `class`/`id` attributes on the table and `class` on cells are
   preserved; other attributes are ignored. Tables nest inside cells. Inline markup
   renders inside cells.
+
+### Cite (`<ref>` and `<references/>`)
+
+Cite is pre-processed into opaque tokens before block rendering, so reference
+text never becomes block structure and cannot inject raw HTML. Templates are
+expanded before rendering, so references defined in transcluded templates are
+collected together with the page's own references, in document order.
+
+- `<ref>text</ref>` and `<ref name="x">text</ref>` render
+  `<sup class="reference"><a href="#cite_note-N">[N]</a></sup>`, where `N` is the
+  footnote's 1-based position in document order.
+- `<ref name="x" />` reuses the number of the first definition of `x`. A later
+  definition with the same name is ignored; if the first definition was empty, a
+  later non-empty definition fills it. A self-closing reference whose name was
+  never defined still gets its own empty footnote, so numbering is deterministic.
+  Names are compared exactly (case-sensitive) after trimming whitespace.
+- Footnote text is rendered with the normal inline rules (links, emphasis) and is
+  always escaped.
+- `<references/>` renders the numbered
+  `<ol class="references"><li id="cite_note-N"><span class="reference-text">…</span></li>…</ol>`
+  at that position. `<references>…</references>` is accepted as a marker and its
+  body is ignored. The complete list is emitted at every marker.
+- A reference page with no marker gets a trailing `<h2>References</h2>` and the
+  same list appended at the end. MediaWiki reports an error instead; Djanki keeps
+  the references visible. This is a deliberate v1 choice.
+- Reference tags inside `<syntaxhighlight>`/`<source>` code are not collected.
+  `group` and other attributes are accepted and ignored (all footnotes share one
+  list).
+
+### SyntaxHighlight (`<syntaxhighlight>` and `<source>`)
+
+- `<syntaxhighlight lang="python">code</syntaxhighlight>` renders
+  `<pre class="mw-highlight"><code class="language-python">escaped code</code></pre>`;
+  `<source>` is an alias with identical output.
+- Only `lang`/`language` is used. A language is accepted only when it matches
+  `[A-Za-z0-9_+.-]+`; otherwise the `language-*` class is omitted. Other
+  attributes are ignored.
+- Code content is always escaped and is never interpreted as wikitext, links or
+  references.
+- An element on its own line becomes a block. An element embedded inside a
+  paragraph has its `pre` substituted in place, which is invalid nesting; authors
+  should put `<syntaxhighlight>`/`<source>` on their own line. The same applies to
+  an inline `<references/>` marker.
+- v1 performs no tokenization: no Pygments or other highlighter is used, so the
+  Python and Rust implementations return byte-identical HTML. Token colouring is
+  additive future work under a new contract version.
 
 ### Not fixed by v1
 
@@ -137,5 +184,8 @@ uv run pytest apps/parser/tests.py -q
 ## Versioning rules
 
 The rules in [parse-v1](parse-v1.md#versioning-rules) apply unchanged. Adding tags or
-turning previously escaped text into markup changes output and therefore requires a
-new fixture version.
+turning previously escaped text into markup changes output and therefore requires
+updating the checked-in fixture. Cite and SyntaxHighlight were added to v1 in one
+step (ADR 0039) with new conformance cases; once a v1 implementation is deployed
+and versioned independently, a further tag or grammar change requires a new
+fixture version and a new page here.
