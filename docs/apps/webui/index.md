@@ -96,7 +96,8 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/paragraphs/{title}/edit` | `paragraphs.paragraph_edit_view` | Submit a paragraph modification or deletion |
 | `/paragraphs/{title}/proposals/{id}/…` | `paragraphs.proposal_*` | Decide, apply or withdraw a merge proposal |
 | `/r/{revid-or-slug}` | `navigation.revision_view` | Render one revision with metadata |
-| `/recent-changes/` | `navigation.recent_changes_view` | Newest visible revisions and operation-log rows with MediaWiki-style filters, byte deltas, log-type chips and patrol state |
+| `/recent-changes/` | `navigation.recent_changes_view` | Newest visible revisions and operation-log rows with MediaWiki-style filters, byte deltas, log-type chips and patrol state; `group=page` paginates over page groups and `live=1` arms client polling |
+| `/recent-changes/updates/` | `navigation.recent_changes_updates_view` | JSON `{"rows", "latest"}` of rows newer than `since`, using the page's filters and visibility rules (max 100 rows) |
 | `/recent-changes/feed/` | `feeds.RecentChangesFeed` | RSS feed of the newest merged revision and log rows |
 | `/patrol/{revision_id}` | `navigation.patrol_revision_view` | POST: mark a revision patrolled |
 | `/rollback/{title}` | `navigation.rollback_view` | POST: revert one editor's newest consecutive edits (ADR 0031) |
@@ -163,6 +164,23 @@ in one transaction. See [ADR 0046](../../arch/decisions/0046-watchlist-raw-edit-
   and a target link for page, file, revision or user targets. History rows also
   show tag chips. See
   [ADR 0037](../../arch/decisions/0037-recent-changes-log-rows.md).
+- `group=page` groups the same visible stream by page or log target and pages
+  over groups, not rows: `limit` becomes groups per page, each group shows its
+  newest five rows and a no-JavaScript `details` "show all" disclosure, and
+  the group order follows the newest row of each group. The scan is bounded to
+  the newest 2000 merged rows; `truncated` reports when older matching rows
+  fall outside it. All filters, byte deltas, tags, flags and visibility rules
+  are shared with the flat view. See
+  [ADR 0049](../../arch/decisions/0049-grouped-recent-changes-and-live-updates.md).
+  The MediaWiki `list=recentchanges` adapter intentionally stays flat because
+  the API has no grouped equivalent.
+- The filter bar also carries a "Live updates" toggle. When armed,
+  `djanki.js` polls `/recent-changes/updates/` every 30 seconds with the
+  current filters and an ISO `since` cursor, stops while the document is
+  hidden and shows a "new changes" notice with a refresh action. The endpoint
+  requires `read`, returns at most 100 rows in a strict `timestamp > since`
+  batch, and reuses the same visibility pipeline, so suppressed, deleted and
+  hidden rows cannot leak (ADR 0049).
 - Recent-changes log visibility follows the dedicated logs: delete/restore rows
   need the deleted-content right, deleted/suppressed targets follow the shared
   log selectors, every block row needs `user.block_user`, and hidden block
@@ -250,8 +268,9 @@ region alone (ADR 0017).
   optional margin outline, and a footer with the language switch.
 - `static/webui/djanki.js` adds a remembered light/dark theme, the mobile drawer and
   disclosure behaviour, heading anchors and the margin outline, the editor toolbar
-  and preview, upload drag-and-drop, removable property rows, and same-origin History
-  API transitions. Every feature is optional.
+  and preview, upload drag-and-drop, removable property rows, same-origin History
+  API transitions, and the recent-changes live poll (30 seconds, paused while the
+  document is hidden). Every feature is optional.
 - `static/webui/fonts/` self-hosts Literata and Schibsted Grotesk (OFL, latin and
   latin-ext woff2). CJK falls back to the platform's serif/sans stack.
 - `templatetags/webui_tags.py` also exposes `{% icon "name" %}`; symbols live in

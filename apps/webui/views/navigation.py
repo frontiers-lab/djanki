@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import timedelta
 from urllib.parse import urlencode
 
@@ -25,10 +26,12 @@ from django.http import (
     HttpResponseNotAllowed,
     HttpResponsePermanentRedirect,
     HttpResponseRedirect,
+    JsonResponse,
 )
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext
 
@@ -90,8 +93,12 @@ from apps.search.services.index import (
 from apps.special.services.catalog.logs import LOG_TYPE_ORDER, LOG_TYPES, details_text
 from apps.special.services.operations import LOG_TYPE_EVENTS
 from apps.special.services.recent_changes import (
+    RecentChangeGroup,
     RecentChangeRow,
     RecentChangesFilters,
+    RecentChangesGroupPage,
+    RecentChangesPage,
+    group_recent_changes,
     merge_recent_changes,
 )
 from apps.template.services.transclusion import expand_templates
@@ -429,8 +436,12 @@ def _page_number(request) -> int:
         return 1
 
 
-def recent_changes_view(request) -> HttpResponse:
-    """Render recent changes with MediaWiki-style filters and mixed rows."""
+def _recent_changes_filter_state(request) -> tuple[RecentChangesFilters, dict]:
+    """Parse the shared recent-changes filters and filter-bar values.
+
+    Both the rendered page and the JSON updates endpoint use this so a live poll
+    applies exactly the visibility and filter rules of the page it augments.
+    """
     defaults = recent_changes_defaults(request.user)
     days = _int_param(request, "days", defaults["days"], 1, 3650)
     limit = _int_param(request, "limit", defaults["limit"], 1, 500)
@@ -466,8 +477,92 @@ def recent_changes_view(request) -> HttpResponse:
         hide_log=hide_log,
         log_type=log_type,
     )
-    page_obj = merge_recent_changes(request.user, filters, limit, _page_number(request))
-    rows = _recent_rows(page_obj.rows, can_rollback=can(request.user, "rollback"))
+    return filters, {
+        "days": days,
+        "limit": limit,
+        "namespace_ids": namespace_ids,
+        "hide_minor": hide_minor,
+        "hide_bots": hide_bots,
+        "hide_anons": hide_anons,
+        "hide_logged_in": hide_logged_in,
+        "hide_myself": hide_myself,
+        "hide_patrolled": hide_patrolled,
+        "hide_log": hide_log,
+        "user_filter": user_filter,
+        "tag_filter": tag_filter,
+        "log_type": log_type,
+        "since_last": since_last,
+        "defaults": defaults,
+    }
+
+
+def _group_row_dict(group: RecentChangeGroup, *, can_rollback: bool) -> dict:
+    """Render one page group with its preview and disclosure rows."""
+    latest_rows = _recent_rows(group.rows[:1], can_rollback=can_rollback)
+    return {
+        "title": group.title,
+        "page_url": latest_rows[0]["page_url"] if latest_rows else None,
+        "timestamp": group.timestamp,
+        "count": group.count,
+        "rows": _recent_rows(group.rows, can_rollback=can_rollback),
+        "remaining_rows": _recent_rows(group.remaining, can_rollback=can_rollback),
+        "has_more": bool(group.remaining),
+    }
+
+
+def _json_recent_rows(rows, *, can_rollback: bool) -> list[dict]:
+    """Render recent-change rows as JSON-safe dictionaries for live updates."""
+    payloads = _recent_rows(rows, can_rollback=can_rollback)
+    for payload in payloads:
+        payload["timestamp"] = payload["timestamp"].isoformat()
+        payload["tags"] = list(payload["tags"])
+    return payloads
+
+
+def recent_changes_view(request) -> HttpResponse:
+    """Render recent changes with MediaWiki-style filters and mixed rows.
+
+    ``group=page`` paginates over page groups instead of rows and renders each
+    group's newest rows behind a no-JavaScript ``details`` disclosure.
+    ``live=1`` only marks the client toggle so ``djanki.js`` can start polling;
+    it never changes the server-rendered stream.
+    """
+    filters, state = _recent_changes_filter_state(request)
+    group_by_page = request.GET.get("group") == "page"
+    live_enabled = _flag_param(request, "live", False)
+    can_rollback = can(request.user, "rollback")
+
+    page_obj: RecentChangesPage | RecentChangesGroupPage
+    groups: list[dict] = []
+    rows: list[dict] = []
+    if group_by_page:
+        group_page = group_recent_changes(
+            request.user,
+            filters,
+            state["limit"],
+            _page_number(request),
+        )
+        page_obj = group_page
+        groups = [_group_row_dict(group, can_rollback=can_rollback) for group in group_page.groups]
+        live_since = max(
+            (group.timestamp for group in group_page.groups),
+            default=timezone.now(),
+        )
+        total_rows = group_page.total_rows
+        truncated = group_page.truncated
+    else:
+        row_page = merge_recent_changes(
+            request.user,
+            filters,
+            state["limit"],
+            _page_number(request),
+        )
+        page_obj = row_page
+        groups = []
+        rows = _recent_rows(row_page.rows, can_rollback=can_rollback)
+        live_since = max((row.timestamp for row in row_page.rows), default=timezone.now())
+        total_rows = row_page.paginator.count
+        truncated = False
 
     if request.user.is_authenticated:
         touch_recent_changes_visit(request.user)
@@ -477,17 +572,17 @@ def recent_changes_view(request) -> HttpResponse:
 
     active_filter_count = sum(
         [
-            bool(hide_minor),
-            bool(hide_bots),
-            bool(hide_anons),
-            bool(hide_logged_in),
-            bool(hide_myself),
-            bool(hide_patrolled),
-            bool(hide_log),
-            bool(log_type),
-            bool(user_filter),
-            bool(tag_filter),
-            bool(namespace_ids),
+            bool(state["hide_minor"]),
+            bool(state["hide_bots"]),
+            bool(state["hide_anons"]),
+            bool(state["hide_logged_in"]),
+            bool(state["hide_myself"]),
+            bool(state["hide_patrolled"]),
+            bool(state["hide_log"]),
+            bool(state["log_type"]),
+            bool(state["user_filter"]),
+            bool(state["tag_filter"]),
+            bool(state["namespace_ids"]),
         ]
     )
     namespace_choices = [
@@ -497,6 +592,7 @@ def recent_changes_view(request) -> HttpResponse:
     log_type_choices = [
         {"value": value, "label": gettext(LOG_TYPES[value].title)} for value in LOG_TYPE_ORDER
     ]
+    namespace_ids = state["namespace_ids"]
 
     return render(
         request,
@@ -504,32 +600,93 @@ def recent_changes_view(request) -> HttpResponse:
         {
             "page_query": f"&{page_params.urlencode()}" if page_params else "",
             "rows": rows,
+            "groups": groups,
+            "has_results": bool(rows or groups),
+            "total_rows": total_rows,
+            "truncated": truncated,
+            "group_by_page": group_by_page,
+            "live_enabled": live_enabled,
+            "live_since": live_since.isoformat(),
             "page_obj": page_obj,
             "filters": {
-                "days": days,
-                "limit": limit,
+                "days": state["days"],
+                "limit": state["limit"],
                 "namespace": ",".join(str(value) for value in namespace_ids),
-                "user": user_filter,
-                "tag": tag_filter,
-                "logtype": log_type,
-                "hide_minor": hide_minor,
-                "hide_bots": hide_bots,
-                "hide_anons": hide_anons,
-                "hide_logged_in": hide_logged_in,
-                "hide_myself": hide_myself,
-                "hide_patrolled": hide_patrolled,
-                "hide_log": hide_log,
+                "user": state["user_filter"],
+                "tag": state["tag_filter"],
+                "logtype": state["log_type"],
+                "hide_minor": state["hide_minor"],
+                "hide_bots": state["hide_bots"],
+                "hide_anons": state["hide_anons"],
+                "hide_logged_in": state["hide_logged_in"],
+                "hide_myself": state["hide_myself"],
+                "hide_patrolled": state["hide_patrolled"],
+                "hide_log": state["hide_log"],
             },
-            "days_options": sorted({1, 3, 7, 14, 30, 90, 365, days}),
-            "limit_options": sorted({20, 50, 100, 250, 500, limit}),
+            "days_options": sorted({1, 3, 7, 14, 30, 90, 365, state["days"]}),
+            "limit_options": sorted({20, 50, 100, 250, 500, state["limit"]}),
             "selected_namespace": namespace_ids[0] if len(namespace_ids) == 1 else None,
             "active_filter_count": active_filter_count,
             "namespaces": namespace_choices,
             "log_types": log_type_choices,
             "can_patrol": can(request.user, "patrol"),
-            "since_last": since_last,
-            "last_visit": defaults["last_visit"],
+            "since_last": state["since_last"],
+            "last_visit": state["defaults"]["last_visit"],
         },
+    )
+
+
+def recent_changes_updates_view(request) -> JsonResponse:
+    """Return JSON rows newer than ``since`` for the live-update toggle.
+
+    The endpoint reuses the page's filter parser and merged visibility pipeline,
+    so it can only return rows the caller could see on ``/recent-changes/``. The
+    result is bounded and keeps the newest first; ``latest`` is the newest row
+    timestamp, or the supplied ``since`` when nothing changed.
+    """
+    if not can(request.user, "read"):
+        return JsonResponse(
+            {
+                "error": {
+                    "code": "permission_denied",
+                    "message": gettext("You do not have permission to read recent changes."),
+                }
+            },
+            status=403,
+        )
+
+    raw_since = (request.GET.get("since") or "").strip()
+    parsed_since = parse_datetime(raw_since)
+    if parsed_since is None:
+        return JsonResponse(
+            {
+                "error": {
+                    "code": "invalid_since",
+                    "message": gettext("Use an ISO-8601 timestamp."),
+                }
+            },
+            status=400,
+        )
+    if timezone.is_naive(parsed_since):
+        parsed_since = timezone.make_aware(parsed_since, timezone.get_current_timezone())
+
+    filters, _state = _recent_changes_filter_state(request)
+    effective_since = parsed_since
+    if filters.since is not None and filters.since > effective_since:
+        effective_since = filters.since
+    filters = replace(filters, since=effective_since)
+    limit = _int_param(request, "limit", 50, 1, 100)
+    page_obj = merge_recent_changes(request.user, filters, limit, 1)
+    fresh = [row for row in page_obj.rows if row.timestamp > parsed_since]
+    latest = max((row.timestamp for row in fresh), default=parsed_since)
+    return JsonResponse(
+        {
+            "rows": _json_recent_rows(
+                fresh,
+                can_rollback=can(request.user, "rollback"),
+            ),
+            "latest": latest.isoformat(),
+        }
     )
 
 
