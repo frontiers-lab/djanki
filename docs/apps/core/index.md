@@ -365,17 +365,21 @@ Built-in namespaces can be extended or overridden in settings with
 `DJANKI_NAMESPACES`, keyed by non-negative namespace ID. Each entry must define a
 unique `name` and a `case` rule (`first-letter` or `case-sensitive`); even namespace
 IDs are paired with the next odd ID as their talk namespace when both are registered.
-For example:
+An entry may also declare an optional `aliases` list of extra accepted prefixes; the
+canonical `name` is still what the UI displays. For example:
 
 ```python
 DJANKI_NAMESPACES = {
-    100: {"name": "Portal", "case": "first-letter"},
+    100: {"name": "Portal", "case": "first-letter", "aliases": ["Portals"]},
     101: {"name": "Portal talk", "case": "case-sensitive"},
 }
 ```
 
+Namespace 8 is canonically `Djanki` and namespace 9 `Djanki talk` (ADR 0055). The
+legacy `MediaWiki`/`MediaWiki talk` prefixes are built-in aliases: they parse to
+the same IDs and titles canonicalize to `Djanki:Foo`, but they are never displayed.
 The registry feeds title-prefix parsing, case normalization, namespace validation and
-`GET /api/v1/namespaces/`.
+`GET /api/v1/namespaces/`; registry entries include the `aliases` array.
 
 ## Title, username and spam blacklists
 

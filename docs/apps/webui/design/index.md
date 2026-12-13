@@ -30,11 +30,12 @@ has taken attention away from the three.
 The interface ships in English and Simplified Chinese. The footer carries a small
 language switch because a reader should not have to sign in to read the chrome in
 their language; signed-in readers also have the same choice in Preferences, which
-wins for their account. `MediaWiki:` messages resolve in the active language, with
-per-language subpages kept as an advanced capability.
+wins for their account. `Djanki:` messages resolve in the active language, with
+per-language subpages kept as an advanced capability. (`MediaWiki:` remains an
+accepted alias for imported titles.)
 
 The site root is not a separate homepage. `/` redirects to the wiki's main page; the
-title comes from `MediaWiki:Mainpage` (default "Main Page"), so the home is an
+title comes from `Djanki:Mainpage` (default "Main Page"), so the home is an
 ordinary document with a title, history and edit actions.
 
 ## The thesis: a document with a living margin
@@ -313,12 +314,12 @@ rhythm, and language-sensitive numerals use `tabular-nums`.
 Two things a MediaWiki site customises on its own are designed into the shell rather
 than bolted on later:
 
-- **Interface text and site assets** (`MediaWiki:*`): `apps.interface` resolves
+- **Interface text and site assets** (`Djanki:*`): `apps.interface` resolves
   message overrides from namespace 8, and `base.html` injects
-  `MediaWiki:Common.css` and `MediaWiki:Common.js` into the `site_styles` and
+  `Djanki:Common.css` and `Djanki:Common.js` into the `site_styles` and
   `site_scripts` blocks. `{% block head_extra %}` stays available for a future
   gadget registry. Editing the pages requires `core.edit_interface`.
-- **Sidebar** (`MediaWiki:Sidebar`): navigation lives in `webui/_site_nav.html`, one
+- **Sidebar** (`Djanki:Sidebar`): navigation lives in `webui/_site_nav.html`, one
   partial rendered into both the desktop sidebar and the header menu. A site-editable
   sidebar can replace that partial's contents; the containers, breakpoints and the
   `aria-current` logic stay as they are. This parser is not implemented yet.

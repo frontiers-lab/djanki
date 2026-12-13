@@ -189,8 +189,21 @@ def test_home_redirects_to_a_missing_main_page(user):
     assert client.get("/", follow=True).status_code == 404
 
 
-def test_home_uses_mediawiki_mainpage(user):
-    """``MediaWiki:Mainpage`` chooses which page is the site home."""
+def test_home_uses_djanki_mainpage(user):
+    """``Djanki:Mainpage`` chooses which page is the site home."""
+    create_page(title="Djanki:Mainpage", main_content="Home", author=user)
+    create_page(title="Home", main_content="Configured home", author=user)
+    client = Client()
+    client.force_login(user)
+
+    response = client.get("/")
+
+    assert response.status_code == 302
+    assert response["Location"] == "/wiki/Home"
+
+
+def test_home_uses_legacy_mediawiki_mainpage(user):
+    """A legacy ``MediaWiki:Mainpage`` page still chooses the site home."""
     create_page(title="MediaWiki:Mainpage", main_content="Home", author=user)
     create_page(title="Home", main_content="Configured home", author=user)
     client = Client()

@@ -120,6 +120,10 @@ def test_namespaces_endpoint(api_client):
     assert entries[14]["talk_namespace_id"] == 15
     assert entries[2]["name"] == "User"
     assert entries[2]["case"] == "case-sensitive"
+    assert entries[8]["name"] == "Djanki"
+    assert entries[8]["aliases"] == ["MediaWiki"]
+    assert entries[9]["name"] == "Djanki talk"
+    assert entries[9]["aliases"] == ["MediaWiki talk"]
 
 
 @override_settings(
@@ -138,5 +142,6 @@ def test_namespaces_endpoint_includes_configured_namespaces(api_client):
         "id": 100,
         "name": "Portal",
         "case": "first-letter",
+        "aliases": [],
         "talk_namespace_id": 101,
     }

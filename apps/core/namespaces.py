@@ -3,9 +3,19 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import TypedDict
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+
+
+class NamespaceDefinition(TypedDict):
+    """One namespace registry entry: canonical name, case rule and aliases."""
+
+    name: str
+    case: str
+    aliases: tuple[str, ...]
+
 
 MAIN = 0
 TALK = 1
@@ -35,8 +45,8 @@ NAMESPACE_NAMES = {
     PROJECT_TALK: "Project talk",
     FILE: "File",
     FILE_TALK: "File talk",
-    MEDIAWIKI: "MediaWiki",
-    MEDIAWIKI_TALK: "MediaWiki talk",
+    MEDIAWIKI: "Djanki",
+    MEDIAWIKI_TALK: "Djanki talk",
     TEMPLATE: "Template",
     TEMPLATE_TALK: "Template talk",
     HELP: "Help",
@@ -50,24 +60,52 @@ NAMESPACE_NAMES = {
 # Namespaces whose first letter is case-insensitive by default.
 FIRST_LETTER_CASE_NAMESPACES = {MAIN, PROJECT, TEMPLATE, HELP, CATEGORY, MODULE}
 
+NAMESPACE_ALIASES: dict[int, tuple[str, ...]] = {
+    MEDIAWIKI: ("MediaWiki",),
+    MEDIAWIKI_TALK: ("MediaWiki talk",),
+}
+"""Compatibility aliases accepted while parsing titles but never displayed.
 
-def namespace_registry() -> dict[int, dict[str, str]]:
+Namespace 8 and 9 used to be called ``MediaWiki``/``MediaWiki talk``. Titles and
+imports using those prefixes must keep resolving, but canonical display is
+``Djanki``/``Djanki talk`` (ADR 0055), so the aliases are intentionally separate
+from :data:`NAMESPACE_NAMES`.
+"""
+
+
+def _validate_label(label: object, field: str) -> str:
+    """Validate one namespace name or alias and return it unchanged.
+
+    Raises:
+        ImproperlyConfigured: If the label is not a trimmed, non-empty string or
+            contains a colon or control character.
+    """
+    if not isinstance(label, str) or not label.strip() or label != label.strip():
+        raise ImproperlyConfigured(f"{field} must be a non-empty, trimmed string")
+    if ":" in label or any(ord(char) < 32 for char in label):
+        raise ImproperlyConfigured(f"{field} contains an invalid character")
+    return label
+
+
+def namespace_registry() -> dict[int, NamespaceDefinition]:
     """Return built-in namespace definitions merged with settings overrides.
 
     ``DJANKI_NAMESPACES`` maps namespace IDs to ``{"name": ..., "case": ...}``
-    entries. It can add namespaces or override built-in definitions without changing
-    application code.
+    entries. An optional ``aliases`` list accepts extra prefixes for the same
+    namespace without changing its canonical display name. Existing configs that
+    define exactly ``name`` and ``case`` keep working unchanged.
 
     Raises:
         ImproperlyConfigured: If a configured namespace entry is malformed or
-            conflicts with another namespace name.
+            conflicts with another namespace name or alias.
     """
-    registry = {
+    registry: dict[int, NamespaceDefinition] = {
         namespace: {
             "name": name,
             "case": (
                 "first-letter" if namespace in FIRST_LETTER_CASE_NAMESPACES else "case-sensitive"
             ),
+            "aliases": NAMESPACE_ALIASES.get(namespace, ()),
         }
         for namespace, name in NAMESPACE_NAMES.items()
     }
@@ -80,13 +118,16 @@ def namespace_registry() -> dict[int, dict[str, str]]:
             raise ImproperlyConfigured("DJANKI_NAMESPACES keys must be non-negative integers")
         if not isinstance(definition, Mapping):
             raise ImproperlyConfigured(f"DJANKI_NAMESPACES[{namespace}] must be a mapping")
-        if set(definition) != {"name", "case"}:
+        if set(definition) not in ({"name", "case"}, {"name", "case", "aliases"}):
             raise ImproperlyConfigured(
-                f"DJANKI_NAMESPACES[{namespace}] must define exactly 'name' and 'case'"
+                f"DJANKI_NAMESPACES[{namespace}] must define 'name' and 'case', "
+                "optionally with 'aliases'"
             )
 
         name = definition["name"]
         case = definition["case"]
+        if namespace == MAIN and name:
+            raise ImproperlyConfigured("The main namespace name must be empty")
         if (
             not isinstance(name, str)
             or (namespace != MAIN and not name.strip())
@@ -103,30 +144,49 @@ def namespace_registry() -> dict[int, dict[str, str]]:
             raise ImproperlyConfigured(
                 f"DJANKI_NAMESPACES[{namespace}].case must be 'first-letter' " "or 'case-sensitive'"
             )
-        if namespace == MAIN and name:
-            raise ImproperlyConfigured("The main namespace name must be empty")
-        registry[namespace] = {"name": name, "case": case}
 
-    names: set[str] = set()
-    for definition in registry.values():
-        name = definition["name"].casefold()
-        if name and name in names:
+        default_aliases = registry[namespace]["aliases"] if namespace in registry else ()
+        raw_aliases = definition.get("aliases", default_aliases)
+        if isinstance(raw_aliases, str) or not isinstance(raw_aliases, (list, tuple)):
             raise ImproperlyConfigured(
-                f"Namespace name {definition['name']!r} is configured more than once"
+                f"DJANKI_NAMESPACES[{namespace}].aliases must be a list of strings"
             )
-        if name:
-            names.add(name)
+        aliases = tuple(
+            _validate_label(alias, f"DJANKI_NAMESPACES[{namespace}].aliases")
+            for alias in raw_aliases
+        )
+        registry[namespace] = {"name": name, "case": case, "aliases": aliases}
+
+    labels: dict[str, str] = {}
+    for definition in registry.values():
+        for label in (definition["name"], *definition["aliases"]):
+            folded = label.casefold().replace("_", " ")
+            if not folded:
+                continue
+            if folded in labels:
+                raise ImproperlyConfigured(
+                    f"Namespace name or alias {label!r} is configured more than once"
+                )
+            labels[folded] = label
     return registry
 
 
 def namespace_name(namespace: int) -> str:
-    """Return the display name for a namespace, or an empty string for main."""
-    return namespace_registry().get(namespace, {}).get("name", "")
+    """Return the canonical display name for a namespace, or empty for main."""
+    definition = namespace_registry().get(namespace)
+    return definition["name"] if definition is not None else ""
+
+
+def namespace_aliases(namespace: int) -> tuple[str, ...]:
+    """Return the accepted alias labels for a namespace, excluding its name."""
+    definition = namespace_registry().get(namespace)
+    return definition["aliases"] if definition is not None else ()
 
 
 def namespace_case(namespace: int) -> str:
     """Return the case rule for a namespace: ``first-letter`` or ``case-sensitive``."""
-    return namespace_registry().get(namespace, {}).get("case", "case-sensitive")
+    definition = namespace_registry().get(namespace)
+    return definition["case"] if definition is not None else "case-sensitive"
 
 
 def is_known_namespace(namespace: int) -> bool:
@@ -135,10 +195,11 @@ def is_known_namespace(namespace: int) -> bool:
 
 
 def namespaces_info() -> list[dict]:
-    """Return registry entries for the API, including paired talk namespace IDs.
+    """Return registry entries for the API, including talk IDs and aliases.
 
     Even namespace IDs are paired with the next odd ID when both entries are
-    registered.
+    registered. ``aliases`` lists compatibility prefixes that parse to the same
+    namespace; the canonical ``name`` is what the UI displays.
     """
     entries: list[dict] = []
     registry = namespace_registry()
@@ -149,6 +210,7 @@ def namespaces_info() -> list[dict]:
                 "id": namespace,
                 "name": registry[namespace]["name"],
                 "case": registry[namespace]["case"],
+                "aliases": list(registry[namespace]["aliases"]),
                 "talk_namespace_id": talk,
             }
         )

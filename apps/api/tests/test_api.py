@@ -180,6 +180,27 @@ def test_mediawiki_title_prefix_resolves_registered_namespace(api_client):
     assert page["title"] == "User:Compat User Page"
 
 
+def test_mediawiki_alias_title_canonicalizes_to_djanki(api_client):
+    """The legacy MediaWiki prefix resolves to namespace 8 and displays as Djanki."""
+    created = api_client.post(
+        "/api/v1/pages/",
+        {"title": "Djanki:Compat Alias", "namespace": 8, "main": "Text"},
+        format="json",
+    )
+    assert created.status_code == 201
+    page_id = created.data["id"]
+
+    response = api_client.get(
+        "/api.php",
+        {"action": "query", "title": "MediaWiki:Compat_Alias"},
+    )
+
+    assert response.status_code == 200
+    page = response.data["query"]["pages"][str(page_id)]
+    assert page["ns"] == 8
+    assert page["title"] == "Djanki:Compat Alias"
+
+
 def test_mediawiki_query_revisions_returns_history(api_client):
     """``prop=revisions`` returns the requested revision properties, newest first."""
     created = api_client.post(
@@ -1426,6 +1447,8 @@ def test_mediawiki_meta_siteinfo_and_userinfo(api_client):
     query = response.data["query"]
     assert query["general"]["sitename"]
     assert query["namespaces"]["14"]["*"] == "Category"
+    assert query["namespaces"]["8"]["*"] == "Djanki"
+    assert query["namespaces"]["8"]["aliases"] == ["MediaWiki"]
     assert query["statistics"]["pages"] >= 0
     assert query["userinfo"]["name"] == "alice"
     assert "anon" in anonymous.data["query"]["userinfo"]

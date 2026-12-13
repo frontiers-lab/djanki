@@ -187,11 +187,31 @@ def test_all_messages_page_lists_override_and_edits(client):
     client.force_login(admin)
     make_page(title="Edit", namespace=MEDIAWIKI, main="Bearbeiten", author=admin)
 
-    response = client.get(reverse("wiki-special-all-messages"))
+    response = client.get(reverse("wiki-special-all-messages"), {"q": "Edit"})
 
     assert response.status_code == 200
     assert b"Bearbeiten" in response.content
-    assert b"MediaWiki:Edit" in response.content
+    # The source chip names the canonical namespace, not the legacy alias.
+    assert b'<span class="chip">Djanki:Edit</span>' in response.content
+
+
+def test_djanki_prefix_creates_an_interface_override():
+    """A ``Djanki:<key>`` page parses to namespace 8 and resolves the key."""
+    admin = _interface_admin("djanki-prefix-admin")
+    page = make_page(title="Djanki:Djanki label", main="Start", author=admin)
+
+    assert page.namespace == MEDIAWIKI
+    assert resolve_interface_text("Djanki label") == "Start"
+
+
+def test_legacy_mediawiki_prefix_still_overrides_without_migration():
+    """A page stored under the legacy prefix keeps projecting to the same key."""
+    admin = _interface_admin("legacy-prefix-admin")
+    page = make_page(title="MediaWiki:Legacy label", main="Alt", author=admin)
+
+    assert page.namespace == MEDIAWIKI
+    assert page.primary_title == "Legacy label"
+    assert resolve_interface_text("Legacy label") == "Alt"
 
 
 def test_site_assets_are_injected_into_the_page_shell(client, user):
@@ -206,6 +226,20 @@ def test_site_assets_are_injected_into_the_page_shell(client, user):
     assert b"<style>body{color:red}</style>" in response.content
     assert b"<script>window.siteReady=true;</script>" in response.content
     assert site_asset("Common.css") == "body{color:red}"
+
+
+def test_site_assets_resolve_through_djanki_titles(client, user):
+    """``Djanki:Common.css``/``Common.js`` pages drive the injected assets."""
+    make_page(title="Djanki:Common.css", main="body{background:blue}", author=user)
+    make_page(title="Djanki:Common.js", main="window.djanki=true;", author=user)
+    make_page(title="Home", main="Welcome", author=user)
+
+    response = client.get(reverse("wiki-page", kwargs={"title": "Home"}))
+
+    assert response.status_code == 200
+    assert b"<style>body{background:blue}</style>" in response.content
+    assert b"<script>window.djanki=true;</script>" in response.content
+    assert site_asset("Common.css") == "body{background:blue}"
 
 
 def test_form_labels_use_the_same_overrides():

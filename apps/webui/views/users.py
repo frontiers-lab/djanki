@@ -32,7 +32,7 @@ from zoneinfo import ZoneInfo
 
 from apps.core.exceptions import ContentValidationError
 from apps.core.models.revision import Revision
-from apps.core.namespaces import is_known_namespace, namespace_registry, namespaces_info
+from apps.core.namespaces import is_known_namespace, namespace_name, namespaces_info
 from apps.core.permissions import can, can_review_suppressed
 from apps.core.selectors import active_primary_bindings_prefetch, visible_pages
 from apps.user.exceptions import (
@@ -765,7 +765,7 @@ def _page_url(page) -> str | None:
     title = page.primary_title
     if not title:
         return None
-    name = namespace_registry().get(page.namespace, {}).get("name", "")
+    name = namespace_name(page.namespace)
     full = f"{name}:{title}" if name else title
     return reverse("wiki-page", kwargs={"title": full})
 
@@ -858,7 +858,7 @@ def contributions_view(request: HttpRequest, username: str) -> HttpResponse:
 def _title_for_diff(page) -> str:
     """Return the URL title used to link a page's diff."""
     title = page.primary_title or f"Page {page.pk}"
-    name = namespace_registry().get(page.namespace, {}).get("name", "")
+    name = namespace_name(page.namespace)
     return f"{name}:{title}" if name else title
 
 

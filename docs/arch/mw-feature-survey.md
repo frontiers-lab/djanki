@@ -85,7 +85,7 @@ priority order:
 | Search | Full-text, suggestions, namespace filters, prefix search | **Partial**; see §6 |
 | Interlanguage links | Language links and language selector | **Gap** (interface-language switching exists) |
 | Interwiki links | Interwiki prefixes and maps | **Gap** |
-| Interface messages | `MediaWiki:` namespace, `editinterface`, language subpages, Common CSS/JS | **Implemented** (ADR 0019); `MediaWiki:Sidebar`, gadgets and plural override syntax are **Gaps** |
+| Interface messages | `Djanki:` namespace with `MediaWiki:` alias, `editinterface`, language subpages, Common CSS/JS | **Implemented** (ADR 0019, ADR 0055); `Djanki:Sidebar`, gadgets and plural override syntax are **Gaps** |
 | Magic words / behaviour switches | Full magic-word and `__TOC__`/`__NOEDITSECTION__` set | A 14-word subset is **implemented**; the rest is a **Gap** (see §4) |
 | Extensions and hooks | `$wgHooks`/HookContainer, extension registration | In-process typed action/filter contracts and a plugin host are **Implemented** (ADR 0020); out-of-process extensions are **out of scope** |
 | Page assessment / flagged revisions | Pending changes, stable versions | **Out of scope** (needs a review queue) |
@@ -382,8 +382,8 @@ MassMessage, Wikidata, Translate, and similar extension-provided pages.
 | Dark mode | System-following plus per-browser light/dark toggle — **Implemented** |
 | Responsive layout | Sidebar drawer, card tables — **Implemented**; no separate mobile skin/domain — **Gap** |
 | Printable view | Print CSS only; no printable route — **Partial** |
-| Sidebar | Static partial; `MediaWiki:Sidebar` parsing — **Gap** |
-| Common CSS/JS | `MediaWiki:Common.css`/`Common.js` injected — **Implemented** |
+| Sidebar | Static partial; `Djanki:Sidebar` parsing — **Gap** |
+| Common CSS/JS | `Djanki:Common.css`/`Common.js` injected (legacy `MediaWiki:` alias accepted) — **Implemented** |
 | Gadgets | **Gap** |
 | User CSS/JS | **Gap** |
 | RTL layout | No `dir` handling or RTL styles — **Gap** |

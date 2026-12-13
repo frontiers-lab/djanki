@@ -6,9 +6,12 @@ from django.test import override_settings
 from apps.core.exceptions import InvalidTitle
 from apps.core.namespaces import (
     CATEGORY,
+    MEDIAWIKI,
+    MEDIAWIKI_TALK,
     USER,
     USER_TALK,
     is_known_namespace,
+    namespace_name,
     namespaces_info,
 )
 from apps.core.titles import normalize_title
@@ -48,6 +51,38 @@ def test_leading_colon_forces_main_namespace():
     """A leading colon escapes the default namespace."""
     normalized = normalize_title(":Category:Not a category", 14)
     assert normalized.namespace == 0
+
+
+def test_djanki_namespace_is_canonical():
+    """Namespace 8 and 9 display as Djanki while keeping their numeric IDs."""
+    assert namespace_name(MEDIAWIKI) == "Djanki"
+    assert namespace_name(MEDIAWIKI_TALK) == "Djanki talk"
+
+    main = normalize_title("Djanki:Foo")
+    talk = normalize_title("Djanki_talk:Foo")
+
+    assert (main.namespace, main.display, main.full_title) == (MEDIAWIKI, "Foo", "Djanki:Foo")
+    assert (talk.namespace, talk.full_title) == (MEDIAWIKI_TALK, "Djanki talk:Foo")
+
+
+def test_legacy_mediawiki_prefix_is_an_alias():
+    """``MediaWiki:``/``MediaWiki talk:`` still parse but display as Djanki."""
+    main = normalize_title("MediaWiki:Foo")
+    talk = normalize_title("MEDIAWIKI_TALK:Foo")
+
+    assert (main.namespace, main.display) == (MEDIAWIKI, "Foo")
+    assert main.full_title == "Djanki:Foo"
+    assert (talk.namespace, talk.full_title) == (MEDIAWIKI_TALK, "Djanki talk:Foo")
+
+
+def test_namespaces_info_exposes_aliases():
+    """The registry reports Djanki as the name and MediaWiki as an alias."""
+    entries = {entry["id"]: entry for entry in namespaces_info()}
+
+    assert entries[MEDIAWIKI]["name"] == "Djanki"
+    assert entries[MEDIAWIKI]["aliases"] == ["MediaWiki"]
+    assert entries[MEDIAWIKI_TALK]["name"] == "Djanki talk"
+    assert entries[MEDIAWIKI_TALK]["aliases"] == ["MediaWiki talk"]
 
 
 def test_unknown_prefix_stays_in_default_namespace():
@@ -98,8 +133,22 @@ def test_configured_namespace_is_used_for_titles_and_registry():
         "id": 100,
         "name": "Portal",
         "case": "first-letter",
+        "aliases": [],
         "talk_namespace_id": 101,
     }
+
+
+@override_settings(
+    DJANKI_NAMESPACES={
+        100: {"name": "Portal", "case": "first-letter", "aliases": ["Portals"]},
+    }
+)
+def test_configured_aliases_parse_to_the_namespace():
+    """An optional aliases list accepts extra prefixes for a configured namespace."""
+    normalized = normalize_title("Portals:Example")
+
+    assert normalized.namespace == 100
+    assert normalized.full_title == "Portal:Example"
 
 
 @override_settings(DJANKI_NAMESPACES={100: {"name": "Portal", "case": "first-letter"}})

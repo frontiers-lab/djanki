@@ -46,10 +46,12 @@ def _main_text(revision) -> str:
 
 
 def sync_interface_messages(*, page, revision, properties: dict) -> None:
-    """Project a ``MediaWiki:`` page revision into the override table.
+    """Project a ``Djanki:`` page revision into the override table.
 
-    Runs inside the revision transaction. Pages in other namespaces are ignored, so
-    this synchronizer is safe to register for every revision.
+    Runs inside the revision transaction and keys on the namespace ID, not the
+    displayed prefix, so pages imported or stored under the legacy ``MediaWiki:``
+    alias keep projecting without a data migration. Pages in other namespaces are
+    ignored, so this synchronizer is safe to register for every revision.
     """
     if page.namespace != MEDIAWIKI:
         return

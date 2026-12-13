@@ -110,7 +110,8 @@ from common.zh_variant import convert_html, convert_markup, variant_for_request
 def home_view(request) -> HttpResponse:
     """Redirect the site root to the wiki's configured main page.
 
-    The title comes from ``MediaWiki:Mainpage`` (falling back to "Main Page"),
+    The title comes from ``Djanki:Mainpage`` (or a legacy ``MediaWiki:Mainpage``
+    page, falling back to "Main Page"),
     so a site changes its home by editing an interface page rather than by
     editing code. The page itself owns the content, history and edit actions.
     """
