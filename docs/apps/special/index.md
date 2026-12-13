@@ -32,10 +32,10 @@ paginates at 50, requires `core.read`, and honours a listing's `required_action`
 (the block list needs `user.block_user`).
 
 The catalogue covers new pages, broken/double redirects, lonely pages, redirects,
-all pages, protected pages/titles, short/long pages, most revisions/categories,
-uncategorized pages, categories, files (all/new/unused/uncategorized/duplicates/
-media/MIME), most linked files, unused/most transcluded templates, unused
-categories, active
+all pages, protected pages/titles, the protection log, short/long pages, most
+revisions/categories, uncategorized pages, categories, files
+(all/new/unused/uncategorized/duplicates/media/MIME), most linked files,
+unused/most transcluded templates, unused categories, active
 user/IP/range blocks (ADR 0012), active users, user contributions, users, groups and
 the operation log. Link reports cover wanted pages/templates/categories/files,
 what-links-here, most-linked pages, related changes, external-link search and lonely
@@ -43,6 +43,18 @@ talk pages. `/special/page-info/`, `/special/category-tree/`,
 `/special/statistics/`, `/special/version/` and `/special/namespaces/` are bespoke
 views built from the same projections; `/special/random/` redirects to a random
 visible page.
+
+### Protection log
+
+`/special/protection-log/` renders `core.ProtectionLog` newest first with page,
+action, old → new level, cascade, expiry, performer, reason and time. Filters are
+`page` (normalized partial title), `action`, `level` (the new level), `expiry`
+(`indefinite`, `expired`, `active` or `soon`) and `performer`. `soon` uses
+`DJANKI_PROTECTION_EXPIRY_WARNING_DAYS`; `active` means any unexpired row, so it
+includes rows that `soon` selects. The source applies `apply_visibility(...,
+lookup="page")` and excludes soft-deleted pages, so suppressed and deleted history
+does not leak to readers without the review rights. No bespoke view exists: the
+generic listing renderer supplies pagination and the filter form.
 
 ## User and rights pages
 
@@ -69,5 +81,7 @@ additionally requires `confirm=yes` for a run.
 ## Non-goals
 
 - No new write paths — special pages orchestrate existing services.
-- No user preferences or account self-service (belongs to the user app and
-  `/preferences/`).
+- Account self-service belongs to the user app and `/preferences/`. The one
+  exception is `Special:BotPasswords`, which is a dedicated owner-scoped view of the
+  same bot-credential service and the same shared card as preferences; broader
+  profile, password, email and session management stays in preferences.

@@ -1,8 +1,11 @@
 """Tests for unified operation history."""
 
+from datetime import timedelta
+
 import pytest
 from django.contrib.auth.models import Group
 from django.test import Client
+from django.utils import timezone
 from django.utils.translation import gettext, override
 
 from apps.core.services.content import default_properties
@@ -805,6 +808,126 @@ def test_uncategorized_files_lists_uncategorized_and_legacy(user, settings, tmp_
     assert "Plain.txt" in body
     assert "Legacy.txt" in body
     assert "Categorized.txt" not in body
+
+
+def _protect(
+    page,
+    *,
+    author,
+    action: str = "edit",
+    level: str = "sysop",
+    expires_at=None,
+    reason: str = "",
+):
+    """Apply one protection through the core service."""
+    from apps.core.services.protection import protect_page
+
+    return protect_page(
+        page_id=page.pk,
+        author=author,
+        protection={action: level},
+        base_revid=_base(page),
+        expires_at=expires_at,
+        reason=reason,
+    )
+
+
+def test_protection_log_lists_changes_and_filters(user):
+    """Protection changes render with page, level change, performer and reason."""
+    page = make_page(title="Guarded Log Page", author=user)
+    _protect(
+        page,
+        author=user,
+        reason="vandalism",
+        expires_at=timezone.now() + timedelta(days=30),
+    )
+    client = Client()
+    client.force_login(user)
+
+    assert "Protection log" in client.get("/special/").content.decode()
+    body = client.get("/special/protection-log/").content.decode()
+    assert "Guarded Log Page" in body
+    assert "open → sysop" in body
+    assert "vandalism" in body
+    assert "alice" in body
+
+    def listing_body(**params) -> str:
+        return client.get("/special/protection-log/", params).content.decode()
+
+    assert "Guarded Log Page" in listing_body(page="Guarded")
+    assert "Guarded Log Page" not in listing_body(page="Other")
+    assert "Guarded Log Page" in listing_body(action="edit")
+    assert "Guarded Log Page" not in listing_body(action="move")
+    assert "Guarded Log Page" in listing_body(level="sysop")
+    assert "Guarded Log Page" not in listing_body(level="autoconfirmed")
+    assert "Guarded Log Page" in listing_body(performer="alice")
+    assert "Guarded Log Page" not in listing_body(performer="nobody")
+
+
+def test_protection_log_hides_suppressed_and_deleted_pages(user):
+    """Suppressed pages stay hidden from readers and deleted pages from everyone."""
+    from apps.core.services.pages import delete_page
+
+    page = make_page(title="Hidden Log Page", author=user)
+    _protect(page, author=user)
+    page.is_suppressed = True
+    page.save(update_fields=["is_suppressed"])
+
+    reader = _reader()
+    reader_client = Client()
+    reader_client.force_login(reader)
+    assert "Hidden Log Page" not in reader_client.get("/special/protection-log/").content.decode()
+
+    admin_client = Client()
+    admin_client.force_login(user)
+    assert "Hidden Log Page" in admin_client.get("/special/protection-log/").content.decode()
+
+    delete_page(page_id=page.pk, author=user, base_revid=_base(page))
+    assert "Hidden Log Page" not in admin_client.get("/special/protection-log/").content.decode()
+
+
+def test_protection_log_expiry_state_filters(user):
+    """Expiry filters separate indefinite, expired, active and soon rows."""
+    now = timezone.now()
+    indefinite = make_page(title="Indefinite Protection", author=user)
+    _protect(indefinite, author=user, expires_at=None)
+    active = make_page(title="Active Protection", author=user)
+    _protect(active, author=user, expires_at=now + timedelta(days=30))
+    soon = make_page(title="Soon Protection", author=user)
+    _protect(soon, author=user, expires_at=now + timedelta(days=2))
+    expired = make_page(title="Expired Protection", author=user)
+    _protect(expired, author=user, expires_at=now + timedelta(days=1))
+    expired.protection_logs.update(expires_at=now - timedelta(days=1))
+
+    client = Client()
+    client.force_login(user)
+
+    def listing_body(expiry: str) -> str:
+        return client.get("/special/protection-log/", {"expiry": expiry}).content.decode()
+
+    indefinite_body = listing_body("indefinite")
+    assert "Indefinite Protection" in indefinite_body
+    assert "Active Protection" not in indefinite_body
+    assert "Soon Protection" not in indefinite_body
+    assert "Expired Protection" not in indefinite_body
+
+    expired_body = listing_body("expired")
+    assert "Expired Protection" in expired_body
+    assert "Active Protection" not in expired_body
+    assert "Soon Protection" not in expired_body
+    assert "Indefinite Protection" not in expired_body
+
+    active_body = listing_body("active")
+    assert "Active Protection" in active_body
+    assert "Soon Protection" in active_body
+    assert "Expired Protection" not in active_body
+    assert "Indefinite Protection" not in active_body
+
+    soon_body = listing_body("soon")
+    assert "Soon Protection" in soon_body
+    assert "Active Protection" not in soon_body
+    assert "Expired Protection" not in soon_body
+    assert "Indefinite Protection" not in soon_body
 
 
 def test_category_page_lists_file_pages(user, settings, tmp_path):

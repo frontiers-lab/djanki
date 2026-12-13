@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 from urllib.parse import quote
 
+from django.conf import settings
 from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet, Subquery
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.core.constants import ProtectionLevel, SlotRole
+from apps.core.constants import ProtectionAction, ProtectionLevel, SlotRole
 from apps.core.models.link_binding import LinkBinding
 from apps.core.models.page import Page
-from apps.core.models.protection import PageProtection
+from apps.core.models.protection import PageProtection, ProtectionLog
 from apps.core.models.slot import RevisionSlot
 from apps.core.models.title_binding import TitleBinding
 from apps.core.namespaces import CATEGORY
@@ -568,6 +570,99 @@ def category_tree_nodes(user, max_depth: int = 5) -> list[dict]:
     return nodes
 
 
+def _protection_warning_days() -> int:
+    """Return the configured protection-expiry warning window in days."""
+    raw = getattr(settings, "DJANKI_PROTECTION_EXPIRY_WARNING_DAYS", 7)
+    try:
+        return max(0, int(raw))
+    except (TypeError, ValueError):
+        return 7
+
+
+def _protection_log(request, params):
+    """Return protection changes with page visibility and the listing filters."""
+    queryset = (
+        ProtectionLog.objects.filter(page__is_deleted=False)
+        .select_related("page", "changed_by")
+        .prefetch_related(active_primary_bindings_prefetch("page__title_bindings"))
+        .order_by("-changed_at", "-id")
+    )
+    queryset = apply_visibility(request.user, queryset, lookup="page")
+
+    page_filter = params.get("page", "")
+    if page_filter:
+        queryset = queryset.filter(
+            page__title_bindings__is_primary=True,
+            page__title_bindings__released_at__isnull=True,
+            page__title_bindings__normalized_title__contains=_normalized_prefix(page_filter),
+        ).distinct()
+
+    action = params.get("action", "")
+    if action in ProtectionAction.values:
+        queryset = queryset.filter(action=action)
+    level = params.get("level", "")
+    if level in ProtectionLevel.values:
+        queryset = queryset.filter(new_level=level)
+
+    expiry = params.get("expiry", "")
+    now = timezone.now()
+    if expiry == "indefinite":
+        queryset = queryset.filter(expires_at__isnull=True)
+    elif expiry == "expired":
+        queryset = queryset.filter(expires_at__lte=now)
+    elif expiry == "active":
+        queryset = queryset.filter(expires_at__gt=now)
+    elif expiry == "soon":
+        queryset = queryset.filter(
+            expires_at__gt=now,
+            expires_at__lte=now + timedelta(days=_protection_warning_days()),
+        )
+
+    performer = params.get("performer", "")
+    if performer:
+        queryset = queryset.filter(
+            Q(changed_by_name__icontains=performer) | Q(changed_by__username__icontains=performer)
+        ).distinct()
+    return queryset
+
+
+PROTECTION_LOG = Listing(
+    slug="protection-log",
+    title="Protection log",
+    description="Page protection changes, newest first.",
+    section="pages",
+    columns=(
+        Column("page", "Page", "page"),
+        Column("action", "Action", "text"),
+        Column("levels", "Level change", "text"),
+        Column("cascade", "Cascade", "text"),
+        Column("expiry", "Expiry", "datetime"),
+        Column("performer", "Performed by", "text"),
+        Column("reason", "Reason", "text"),
+        Column("when", "When", "datetime"),
+    ),
+    source=_protection_log,
+    row=lambda log: [
+        page_cell(log.page),
+        text_cell(log.action),
+        text_cell(f"{log.old_level} → {log.new_level}"),
+        text_cell("yes" if log.new_cascade else "no"),
+        datetime_cell(log.expires_at) if log.expires_at else text_cell("indefinite"),
+        text_cell(log.changed_by_name or "—"),
+        text_cell(log.reason or "—"),
+        datetime_cell(log.changed_at),
+    ],
+    params=(
+        Param("page", "Page title"),
+        Param("action", "Action", max_length=16),
+        Param("level", "Level", max_length=16),
+        Param("expiry", "Expiry state", max_length=16),
+        Param("performer", "Performer", max_length=150),
+    ),
+    empty_message="No protection changes match these filters.",
+)
+
+
 CATALOG: dict[str, Listing] = {
     NEW_PAGES.slug: NEW_PAGES,
     BROKEN_REDIRECTS.slug: BROKEN_REDIRECTS,
@@ -578,6 +673,7 @@ CATALOG: dict[str, Listing] = {
     DOUBLE_REDIRECTS.slug: DOUBLE_REDIRECTS,
     PROTECTED_PAGES.slug: PROTECTED_PAGES,
     PROTECTED_TITLES.slug: PROTECTED_TITLES,
+    PROTECTION_LOG.slug: PROTECTION_LOG,
     SHORT_PAGES.slug: SHORT_PAGES,
     LONG_PAGES.slug: LONG_PAGES,
     MOST_REVISIONS.slug: MOST_REVISIONS,

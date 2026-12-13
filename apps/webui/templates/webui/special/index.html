@@ -63,6 +63,12 @@
         <a class="special-item__link" href="{% url 'wiki-special-group-rights' %}">{% ui "Group rights" %}</a>
         <span class="special-item__description">{% ui "Which permissions each group carries." %}</span>
       </li>
+      {% if request.user.is_authenticated %}
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-bot-passwords' %}">{% ui "Bot passwords" %}</a>
+          <span class="special-item__description">{% ui "Create and revoke separate credentials for automation." %}</span>
+        </li>
+      {% endif %}
       {% if perms.user.change_user_rights %}
         <li class="special-item">
           <a class="special-item__link" href="{% url 'wiki-special-user-rights' %}">{% ui "User rights" %}</a>

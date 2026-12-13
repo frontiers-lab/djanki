@@ -5,6 +5,7 @@ from __future__ import annotations
 import secrets
 
 from django.db import IntegrityError, transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from apps.core.exceptions import ContentValidationError
@@ -12,6 +13,11 @@ from apps.core.permissions import require
 from apps.user.models import BotCredential, WikiUser
 from apps.user.exceptions import BotCredentialNotFound
 from apps.user.services import audit
+
+
+def list_bot_credentials(user: WikiUser) -> QuerySet[BotCredential]:
+    """Return one owner's credentials newest first, without touching their hashes."""
+    return BotCredential.objects.filter(user=user).order_by("-created_at", "-pk")
 
 
 def create_bot_credential(

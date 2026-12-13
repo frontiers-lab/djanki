@@ -3156,3 +3156,67 @@ msgstr "此分类已隐藏：不会显示在成员页面底部。"
 #: apps/interface/contracts/messages.json
 msgid "One category per row. A blank row joins a new category; remove a row to leave one. The optional sort key controls where the page appears in the category listing."
 msgstr "每行一个分类。填写空行可加入新分类；移除行则退出该分类。可选排序键控制页面在分类列表中的位置。"
+
+#: apps/special/services/catalog/pages.py
+msgid "Level change"
+msgstr "级别变更"
+
+#: apps/special/services/catalog/pages.py
+msgid "Cascade"
+msgstr "级联"
+
+#: apps/special/services/catalog/pages.py
+msgid "Performed by"
+msgstr "执行者"
+
+#: apps/special/services/catalog/pages.py
+msgid "Expiry state"
+msgstr "到期状态"
+
+#: apps/special/services/catalog/pages.py
+msgid "Performer"
+msgstr "执行者"
+
+#: apps/special/services/catalog/pages.py
+msgid "Protection log"
+msgstr "保护日志"
+
+#: apps/special/services/catalog/pages.py
+msgid "Page protection changes, newest first."
+msgstr "页面保护更改，最新在前。"
+
+#: apps/special/services/catalog/pages.py
+msgid "No protection changes match these filters."
+msgstr "没有符合这些筛选条件的保护更改。"
+
+#: apps/webui/templates/webui/_bot_credentials.html
+msgid "Manage bot passwords"
+msgstr "管理机器人密码"
+
+#: apps/webui/templates/webui/_bot_credentials.html
+msgid "Creating bot passwords requires the bot right."
+msgstr "创建机器人密码需要 bot 权限。"
+
+#: apps/webui/templates/webui/_bot_credentials.html
+msgid "Existing bot passwords stay listed and can still be revoked."
+msgstr "现有机器人密码仍会列出，并且仍可撤销。"
+
+#: apps/webui/templates/webui/special/bot_passwords.html
+msgid "Create separate credentials for automation without sharing your account password."
+msgstr "为自动化创建独立凭据，无需分享你的账户密码。"
+
+#: apps/webui/templates/webui/special/bot_passwords.html
+msgid "Manage API tokens in preferences"
+msgstr "在偏好设置中管理 API 令牌"
+
+#: apps/webui/templates/webui/special/index.html
+msgid "Create and revoke separate credentials for automation."
+msgstr "创建和撤销用于自动化的独立凭据。"
+
+#: apps/webui/views/users.py
+msgid "You may not create bot passwords."
+msgstr "你不能创建机器人密码。"
+
+#: apps/webui/views/users.py
+msgid "Unknown action."
+msgstr "未知操作。"

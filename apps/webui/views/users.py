@@ -16,6 +16,7 @@ from django.http import (
     Http404,
     HttpRequest,
     HttpResponse,
+    HttpResponseBadRequest,
     HttpResponseForbidden,
     HttpResponseNotAllowed,
     HttpResponseRedirect,
@@ -72,7 +73,11 @@ from apps.user.services.audit import (
     is_password_reset_throttled,
     record_auth_event,
 )
-from apps.user.services.credentials import create_bot_credential, revoke_bot_credential
+from apps.user.services.credentials import (
+    create_bot_credential,
+    list_bot_credentials,
+    revoke_bot_credential,
+)
 from apps.user.services.tokens import (
     create_api_token,
     revoke_all_api_tokens,
@@ -227,6 +232,12 @@ def _tokens_context(user: WikiUser) -> dict[str, object]:
         "bot_credential_form": BotCredentialCreateForm(),
         "issued_token": None,
         "issued_bot_secret": None,
+        "can_create_bot": user.has_perm("user.bot"),
+        "bot_create_action": "",
+        "bot_revoke_action": "",
+        "bot_create_hidden": {"section": "tokens", "action": "create_bot"},
+        "bot_revoke_hidden": {"section": "tokens", "action": "revoke_bot"},
+        "bot_manage_url": reverse("wiki-special-bot-passwords"),
     }
 
 
@@ -368,6 +379,71 @@ def _handle_tokens_post(request: HttpRequest, user: WikiUser, context: dict) -> 
         return redirect(f"{reverse('wiki-preferences')}?section=tokens")
 
     return redirect(f"{reverse('wiki-preferences')}?section=tokens")
+
+
+def bot_passwords_view(request: HttpRequest) -> HttpResponse:
+    """Create, list and revoke the signed-in user's bot passwords.
+
+    The page is owner-scoped: there is no target parameter. Creating a credential
+    needs ``user.bot``; listing and revocation stay available after that right is
+    removed, so the owner can always clean up old automation credentials. The
+    generated secret is rendered on the direct POST response with
+    ``Cache-Control: no-store`` and is never stored in the session or a message.
+    """
+    if not request.user.is_authenticated:
+        return _login_redirect(request)
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    user = request.user
+    can_create = user.has_perm("user.bot")
+    form = BotCredentialCreateForm()
+    issued_secret: str | None = None
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "create":
+            if not can_create:
+                return HttpResponseForbidden(_("You may not create bot passwords."))
+            form = BotCredentialCreateForm(request.POST)
+            if form.is_valid():
+                try:
+                    _credential, issued_secret = create_bot_credential(
+                        user=user,
+                        actor=user,
+                        name=form.cleaned_data["name"],
+                        expires_at=timezone.now() + timedelta(days=int(form.cleaned_data["days"])),
+                    )
+                except ContentValidationError as exc:
+                    form.add_error(None, exc.message)
+        elif action == "revoke":
+            raw_id = request.POST.get("credential_id") or ""
+            try:
+                credential_id = uuid.UUID(raw_id)
+            except ValueError:
+                raise Http404 from None
+            get_object_or_404(BotCredential, credential_id=credential_id, user=user)
+            revoke_bot_credential(credential_id=credential_id, actor=user)
+            messages.success(request, _("That bot password was revoked."))
+            return redirect(reverse("wiki-special-bot-passwords"))
+        else:
+            return HttpResponseBadRequest(_("Unknown action."))
+
+    context: dict[str, Any] = {
+        "bot_credentials": list(list_bot_credentials(user)),
+        "bot_credential_form": form,
+        "issued_bot_secret": issued_secret,
+        "can_create_bot": can_create,
+        "bot_create_action": "",
+        "bot_revoke_action": "",
+        "bot_create_hidden": {"action": "create"},
+        "bot_revoke_hidden": {"action": "revoke"},
+        "bot_manage_url": "",
+    }
+    response = render(request, "webui/special/bot_passwords.html", context)
+    if issued_secret is not None:
+        response["Cache-Control"] = "no-store"
+    return response
 
 
 def _handle_preferences_post(request, section, user, preferences) -> Any:
