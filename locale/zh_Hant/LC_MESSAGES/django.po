@@ -3338,3 +3338,183 @@ msgstr "字節"
 #: apps/webui/templates/webui/special/index.html
 msgid "Logs"
 msgstr "日誌"
+
+#: apps/core/services/rollback.py
+msgid "Reverted edits by %(user)s to last revision by %(author)s"
+msgstr "回退 %(user)s 的編輯至 %(author)s 的最後修訂"
+
+#: apps/interface/contracts/messages.json
+msgid "rollback"
+msgstr "回退"
+
+#: apps/webui/views/navigation.py
+msgid "Rolled back edits by %(user)s."
+msgstr "已回退 %(user)s 的編輯。"
+
+#: apps/webui/views/navigation.py
+msgid "A valid base revision is required."
+msgstr "需要一個有效的基礎修訂版本。"
+
+#: apps/webui/views/navigation.py
+msgid "The editor whose edits should be reverted could not be found."
+msgstr "找不到要回退其編輯的用戶。"
+
+#: apps/webui/views/navigation.py
+msgid "You may not roll back edits on this page."
+msgstr "你不能回退此頁面上的編輯。"
+
+#: apps/webui/forms.py
+msgid "Prevent email"
+msgstr "禁止電子郵件"
+
+#: apps/webui/forms.py
+msgid "The blocked account cannot use wiki-mediated email."
+msgstr "被封禁的賬號不能使用 wiki 代發郵件。"
+
+#: apps/webui/forms.py
+msgid "Allow editing their own talk page"
+msgstr "允許編輯自己的討論頁"
+
+#: apps/webui/forms.py
+msgid "Only the target's own User talk: page is exempted."
+msgstr "僅豁免目標用戶自己的 User talk: 頁面。"
+
+#: apps/webui/forms.py
+msgid "Hide username from block logs and listings"
+msgstr "在封禁日誌和列表中隱藏用戶名"
+
+#: apps/webui/forms.py
+msgid "Requires the hide-user right. The block itself remains visible."
+msgstr "需要隱藏用戶權限。封禁本身仍然可見。"
+
+#: apps/webui/forms.py
+msgid "User, IP address, range or #block ID"
+msgstr "用戶、IP 地址、段或 #封禁 ID"
+
+#: apps/webui/forms.py
+msgid "Use #123 to lift exactly one block from the list."
+msgstr "使用 #123 僅解除列表中的某一條封禁。"
+
+#: apps/webui/views/special_users.py
+msgid "Hiding a user and talk-page exceptions only apply to user targets."
+msgstr "隱藏用戶和討論頁例外僅適用於用戶目標。"
+
+#: apps/webui/templates/webui/special/block.html
+msgid "Restrictions"
+msgstr "限制"
+
+#: apps/webui/templates/webui/special/block.html
+msgid "hidden"
+msgstr "已隱藏"
+
+#: apps/webui/templates/webui/special/block.html
+msgid "no email"
+msgstr "禁止郵件"
+
+#: apps/webui/templates/webui/special/block.html
+msgid "talk allowed"
+msgstr "允許討論頁"
+
+#: apps/webui/templates/webui/special/unblock.html
+msgid "Lift every active block for a user, IP address or range, or one block by its ID."
+msgstr "解除用戶、IP 地址或段的全部生效封禁，或按 ID 解除單條封禁。"
+
+#: apps/webui/templates/webui/special/unblock.html
+msgid "Unblock this block"
+msgstr "解除此封禁"
+
+#: apps/interface/contracts/messages.json
+msgid "Email me when a watched page changes"
+msgstr "監視的頁面發生變化時給我發郵件"
+
+#: apps/interface/contracts/messages.json
+#: apps/webui/forms_tags.py
+msgid "Sent only when your address is confirmed and email is enabled on this wiki."
+msgstr "僅當你的地址已確認且本站啓用了郵件時才會發送。"
+msgid "A stable slug of 1–64 ASCII letters, digits, dots, underscores or hyphens."
+msgstr "穩定的標籤標識：1–64 個 ASCII 字母、數字、點、下劃線或連字符。"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Activate"
+msgstr "啓用"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Deactivate"
+msgstr "停用"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Define or update a tag"
+msgstr "定義或更新標籤"
+
+#: apps/webui/templates/webui/special/index.html
+msgid "Define, activate and deactivate revision change tags."
+msgstr "定義、啓用和停用修訂更改標籤。"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Defined at"
+msgstr "定義時間"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Defined by"
+msgstr "定義者"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Display name"
+msgstr "顯示名稱"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Inactive"
+msgstr "未啓用"
+
+#: apps/webui/views/tags.py
+msgid "No change tag has that name."
+msgstr "沒有該名稱的更改標籤。"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "No change tags are defined."
+msgstr "尚未定義更改標籤。"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Save tag"
+msgstr "保存標籤"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Search tags"
+msgstr "搜索標籤"
+
+#: apps/webui/forms_tags.py
+msgid "Shown instead of the slug when set."
+msgstr "設置後用以代替標識顯示。"
+
+#: apps/webui/forms_tags.py
+msgid "Tag name"
+msgstr "標籤名稱"
+
+#: apps/webui/forms_tags.py
+msgid "Use 1–64 ASCII letters, digits, dots, underscores or hyphens."
+msgstr "請使用 1–64 個 ASCII 字母、數字、點、下劃線或連字符。"
+
+#: apps/webui/templates/webui/special/index.html
+#: apps/webui/templates/webui/special/tags.html
+msgid "Tags"
+msgstr "標籤"
+
+#: apps/webui/templates/webui/special/tags.html
+msgid "Tags are site-managed labels attached to revisions. Deactivating one stops new applications without deleting its history."
+msgstr "標籤是站點管理的、附加在修訂上的標記。停用某個標籤只會阻止新的使用，不會刪除其歷史。"
+
+#: apps/webui/views/tags.py
+msgid "The tag was activated."
+msgstr "標籤已啓用。"
+
+#: apps/webui/views/tags.py
+msgid "The tag was deactivated."
+msgstr "標籤已停用。"
+
+#: apps/webui/views/tags.py
+msgid "The tag was saved."
+msgstr "標籤已保存。"
+
+#: apps/webui/views/tags.py
+msgid "You may not manage change tags."
+msgstr "您無權管理更改標籤。"
