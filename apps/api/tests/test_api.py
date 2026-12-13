@@ -1277,7 +1277,8 @@ def test_mediawiki_watch_action_expiry(api_client, user):
         {"action": "watch", "title": "Compat Expiry", "expiry": "not-a-date"},
         format="json",
     )
-    assert invalid.status_code == 400
+    assert invalid.status_code == 200
+    assert invalid.data["error"]["code"] == "badvalue"
 
 
 def test_mediawiki_meta_siteinfo_and_userinfo(api_client):
