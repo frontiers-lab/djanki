@@ -24,6 +24,8 @@ uv run python manage.py relay_outbox           # 投递待发 outbox 事件
 uv run python manage.py notify_protection_expiry [--days N]  # 保护到期提醒邮件
 uv run python manage.py notify_watchlist [--limit N]         # 监视页面变更邮件
 uv run python manage.py push_search_index      # 重置并推送 Rust 搜索索引
+uv run python manage.py run_jobs [--limit N] [--once]   # 消费后台作业队列
+uv run python manage.py purge_checkuser [--days N]      # 清理 CheckUser 审计记录
 
 cargo test --manifest-path services/parser/Cargo.toml   # Rust parse-v1/render-v1
 cargo test --manifest-path services/search/Cargo.toml   # Rust search-v1
@@ -65,6 +67,8 @@ DJANGO_DB_PATH=/tmp/djanki-fresh.sqlite3 uv run python manage.py shell -c \
 - 保护到期提醒：`DJANKI_PROTECTION_EXPIRY_WARNING_DAYS`（默认 7）。
 - 防滥用：`DJANKI_CAPTCHA`（`off` 默认 / `simple` 算术验证）；`DJANKI_TITLE_BLACKLIST`、`DJANKI_USERNAME_BLACKLIST`、`DJANKI_SPAM_BLACKLIST` 为换行分隔、大小写不敏感的正则，空默认不生效。
 - 跨 wiki 与监视过期：`InterwikiPrefix`（`$1` URL 模板，渲染期解析）；`Watch.expires_at` 为空表示永不过期，所有读路径过滤已过期监视。
+- 资源与限流：`DJANKI_RATE_LIMITS`（JSON/分号规则）；`DJANKI_AUTOBLOCK_LOOKBACK_HOURS`、`DJANKI_AUTOBLOCK_MAX_IPS`；`DJANKI_RC_MAX_AGE_DAYS`；`DJANKI_SEARCH_SUGGEST_SCAN_LIMIT`；`DJANKI_CHECKUSER_RETENTION_DAYS`。
+- 内容模型：主槽支持 markdown/wikitext/text/json/css/js；创建 css/js/json 需 `core.edit_content_model`（interface-admin）。后台作业、通知（Echo）、CheckUser、AbuseFilter、Gadgets、可编辑 Sidebar 分别见 ADR 0060/0065/0063/0062/0075/0076。
 
 ## 必须遵守的约定
 
