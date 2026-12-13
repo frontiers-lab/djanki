@@ -1102,9 +1102,11 @@ def test_mediawiki_opensearch_limit_bound_and_validation(api_client):
 
     assert len(default.data[1]) == 10
     assert len(maximum.data[1]) == 20
-    assert too_many.status_code == 400
+    assert too_many.status_code == 200
+    assert too_many.data["error"]["code"] == "badvalue"
     assert "limit" in too_many.data["error"]["details"]
-    assert missing.status_code == 400
+    assert missing.status_code == 200
+    assert missing.data["error"]["code"] == "badvalue"
     assert "search" in missing.data["error"]["details"]
 
 
@@ -1135,7 +1137,8 @@ def test_mediawiki_opensearch_filters_namespace(api_client):
 
     assert filtered.status_code == 200
     assert filtered.data[1] == ["Template:OpenSearch Namespace template"]
-    assert unknown.status_code == 400
+    assert unknown.status_code == 200
+    assert unknown.data["error"]["code"] == "badvalue"
     assert "namespace" in unknown.data["error"]["details"]
 
 
@@ -1168,7 +1171,8 @@ def test_mediawiki_opensearch_hides_hidden_content_and_enforces_read(user, api_c
     config.anonymous_read = False
     config.save(update_fields=["anonymous_read"])
     anonymous = APIClient().get("/api.php", {"action": "opensearch", "search": "OpenSearch"})
-    assert anonymous.status_code == 403
+    assert anonymous.status_code == 200
+    assert anonymous.data["error"]["code"] == "permissiondenied"
 
 
 def test_mediawiki_opensearch_is_get_only(api_client):
@@ -1177,7 +1181,8 @@ def test_mediawiki_opensearch_is_get_only(api_client):
         "/api.php", {"action": "opensearch", "search": "anything"}, format="json"
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.data["error"]["code"] == "badvalue"
 
 
 def test_mediawiki_query_list_validation_is_explicit(api_client):
