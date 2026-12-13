@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 from typing import Any
 
 from django.conf import settings
-from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet, Subquery
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet, Subquery
 from django.urls import reverse
 from django.utils import timezone
 
@@ -14,6 +15,7 @@ from apps.core.constants import ProtectionAction, ProtectionLevel, SlotRole
 from apps.core.models.link_binding import LinkBinding
 from apps.core.models.page import Page
 from apps.core.models.protection import PageProtection, ProtectionLog
+from apps.core.models.revision import Revision
 from apps.core.models.slot import RevisionSlot
 from apps.core.models.title_binding import TitleBinding
 from apps.core.namespaces import CATEGORY, namespace_name
@@ -25,6 +27,7 @@ from apps.special.services.cells import (
     number_cell,
     page_cell,
     page_url,
+    revision_cell,
     text_cell,
     title_cell,
     url_cell,
@@ -499,6 +502,250 @@ UNCATEGORIZED_PAGES = Listing(
     row=lambda page, user: [page_cell(page)],
 )
 
+
+def _namespace_filter(queryset, params: dict[str, str]):
+    """Restrict a page queryset to ``params['namespace']`` when it is numeric."""
+    namespace = params.get("namespace", "")
+    if namespace.isdigit():
+        return queryset.filter(namespace=int(namespace))
+    return queryset
+
+
+def _prefix_index(request, params):
+    """Return active primary titles matching the prefix and namespace filters."""
+    queryset = TitleBinding.objects.filter(
+        is_primary=True,
+        released_at__isnull=True,
+        page__is_deleted=False,
+    )
+    prefix = params.get("prefix", "")
+    if prefix:
+        queryset = queryset.filter(normalized_title__startswith=_normalized_prefix(prefix))
+    namespace = params.get("namespace", "")
+    if namespace.isdigit():
+        queryset = queryset.filter(namespace=int(namespace))
+    return (
+        apply_visibility(request.user, queryset, lookup="page")
+        .select_related("page")
+        .order_by("namespace", "normalized_title")
+    )
+
+
+PREFIX_INDEX = Listing(
+    slug="prefix-index",
+    title="Prefix index",
+    description="Active titles whose normalized key starts with the prefix.",
+    section="pages",
+    columns=(Column("title", "Title", "title"),),
+    source=_prefix_index,
+    row=lambda binding, user: [title_cell(binding.namespace, binding.display_title)],
+    params=(Param("prefix", "Prefix"), Param("namespace", "Namespace", max_length=3)),
+    empty_message="No titles match this prefix.",
+)
+
+
+def _ancient_pages(request, params):
+    """Return visible live pages ordered by creation time, oldest first."""
+    queryset = apply_visibility(request.user, Page.objects.filter(is_deleted=False))
+    return (
+        _namespace_filter(queryset, params)
+        .prefetch_related(active_primary_bindings_prefetch())
+        .order_by("created_at", "pk")
+    )
+
+
+ANCIENT_PAGES = Listing(
+    slug="ancient-pages",
+    title="Ancient pages",
+    description="Pages that were created longest ago.",
+    section="pages",
+    columns=(Column("title", "Title", "page"), Column("created", "Created", "datetime")),
+    source=_ancient_pages,
+    row=lambda page, user: [page_cell(page), datetime_cell(page.created_at)],
+    params=(Param("namespace", "Namespace", max_length=3),),
+)
+
+
+def _fewest_revisions(request, params):
+    """Return visible live pages ordered by their revision count, lowest first."""
+    queryset = apply_visibility(request.user, Page.objects.filter(is_deleted=False))
+    return (
+        _namespace_filter(queryset, params)
+        .prefetch_related(active_primary_bindings_prefetch())
+        .order_by("revision_count", "pk")
+    )
+
+
+FEWEST_REVISIONS = Listing(
+    slug="fewest-revisions",
+    title="Fewest revisions",
+    description="Pages with the smallest edit history.",
+    section="pages",
+    columns=(Column("title", "Title", "page"), Column("revisions", "Revisions", "number")),
+    source=_fewest_revisions,
+    row=lambda page, user: [page_cell(page), number_cell(page.revision_count)],
+    params=(Param("namespace", "Namespace", max_length=3),),
+)
+
+
+def _deadend_pages(request, params):
+    """Return visible live non-redirect pages with no active outbound link."""
+    outbound = Exists(
+        LinkBinding.objects.filter(
+            source_page=OuterRef("pk"),
+            kind=LinkBinding.KIND_LINK,
+            released_at__isnull=True,
+        )
+    )
+    queryset = apply_visibility(
+        request.user,
+        Page.objects.filter(is_deleted=False, redirect_target__isnull=True),
+    )
+    return (
+        _namespace_filter(queryset, params)
+        .annotate(has_outbound=outbound)
+        .filter(has_outbound=False)
+        .prefetch_related(active_primary_bindings_prefetch())
+        .order_by("pk")
+    )
+
+
+DEADEND_PAGES = Listing(
+    slug="deadend-pages",
+    title="Dead-end pages",
+    description="Pages that do not link to any other page.",
+    section="maintenance",
+    columns=(Column("title", "Title", "page"), Column("created", "Created", "datetime")),
+    source=_deadend_pages,
+    row=lambda page, user: [page_cell(page), datetime_cell(page.created_at)],
+    params=(Param("namespace", "Namespace", max_length=3),),
+)
+
+PAGE_PROP_KEYS = {
+    "defaultsort": "default_sort_key",
+    "displaytitle": "display_title",
+}
+"""Narrow page-property projection supported without a dedicated props table."""
+
+
+def _pages_with_prop(request, params):
+    """Return visible pages whose current properties slot sets the requested prop.
+
+    Djanki stores page properties in the JSON properties slot rather than a
+    MediaWiki-style ``page_props`` table. This listing therefore supports the two
+    persisted keys that matter for navigation: ``defaultsort``
+    (``default_sort_key``) and the optional ``displaytitle`` key when a renderer
+    has written it. Unknown property names return no rows.
+    """
+    prop = (params.get("prop") or "defaultsort").strip().casefold()
+    key = PAGE_PROP_KEYS.get(prop)
+    if key is None:
+        return []
+
+    queryset = apply_visibility(
+        request.user,
+        Page.objects.filter(is_deleted=False),
+    ).filter(
+        current_revision__slots__role=SlotRole.PROPERTIES,
+        current_revision__slots__content__data__contains=f'"{key}":',
+    )
+    if key == "default_sort_key":
+        queryset = queryset.exclude(current_revision__slots__content__data__contains=f'"{key}":""')
+    queryset = (
+        queryset.select_related("current_revision")
+        .prefetch_related(
+            Prefetch(
+                "current_revision__slots",
+                queryset=RevisionSlot.objects.select_related("content").filter(
+                    role=SlotRole.PROPERTIES
+                ),
+                to_attr="property_slots",
+            ),
+            active_primary_bindings_prefetch(),
+        )
+        .distinct()
+        .order_by("namespace", "pk")
+    )
+
+    rows: list[dict[str, Any]] = []
+    for page in queryset:
+        revision = page.current_revision
+        slots = getattr(revision, "property_slots", []) if revision is not None else []
+        if not slots:
+            continue
+        try:
+            data = json.loads(slots[0].content.data)
+        except (TypeError, ValueError):
+            continue
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            rows.append({"page": page, "prop": prop, "value": value})
+    return rows
+
+
+PAGES_WITH_PROP = Listing(
+    slug="pages-with-prop",
+    title="Pages with property",
+    description="Pages whose properties slot sets displaytitle or defaultsort.",
+    section="pages",
+    columns=(
+        Column("title", "Title", "page"),
+        Column("prop", "Property", "text"),
+        Column("value", "Value", "text"),
+    ),
+    source=_pages_with_prop,
+    row=lambda row, user: [
+        page_cell(row["page"]),
+        text_cell(row["prop"]),
+        text_cell(row["value"]),
+    ],
+    params=(Param("prop", "Property"),),
+    empty_message="No pages carry that property.",
+)
+
+
+def _unpatrolled_pages(request, params):
+    """Return unpatrolled current revisions that the caller may review."""
+    queryset = Revision.objects.filter(
+        patrolled=False,
+        deleted=False,
+        page__is_deleted=False,
+        page__current_revision=F("pk"),
+    )
+    queryset = apply_visibility(request.user, queryset, lookup="page")
+    namespace = params.get("namespace", "")
+    if namespace.isdigit():
+        queryset = queryset.filter(page__namespace=int(namespace))
+    return (
+        queryset.select_related("page", "author")
+        .prefetch_related(active_primary_bindings_prefetch("page__title_bindings"))
+        .order_by("created_at", "pk")
+    )
+
+
+UNPATROLLED_PAGES = Listing(
+    slug="unpatrolled-pages",
+    title="Unpatrolled pages",
+    description="Current revisions waiting for patrol review.",
+    section="maintenance",
+    columns=(
+        Column("revision", "Revision", "revision"),
+        Column("page", "Page", "page"),
+        Column("author", "Author", "text"),
+        Column("when", "When", "datetime"),
+    ),
+    source=_unpatrolled_pages,
+    row=lambda revision, user: [
+        revision_cell(revision.pk),
+        page_cell(revision.page),
+        text_cell(revision.author_name or "—"),
+        datetime_cell(revision.created_at),
+    ],
+    params=(Param("namespace", "Namespace", max_length=3),),
+    required_action="patrol",
+)
+
+
 CATEGORIES = Listing(
     slug="categories",
     title="Categories",
@@ -749,6 +996,12 @@ CATALOG: dict[str, Listing] = {
     MOST_REVISIONS.slug: MOST_REVISIONS,
     MOST_CATEGORIES.slug: MOST_CATEGORIES,
     UNCATEGORIZED_PAGES.slug: UNCATEGORIZED_PAGES,
+    PREFIX_INDEX.slug: PREFIX_INDEX,
+    ANCIENT_PAGES.slug: ANCIENT_PAGES,
+    FEWEST_REVISIONS.slug: FEWEST_REVISIONS,
+    DEADEND_PAGES.slug: DEADEND_PAGES,
+    PAGES_WITH_PROP.slug: PAGES_WITH_PROP,
+    UNPATROLLED_PAGES.slug: UNPATROLLED_PAGES,
     CATEGORIES.slug: CATEGORIES,
 }
 """Listings owned by this module, keyed by route slug."""

@@ -60,6 +60,18 @@
         <span class="special-item__description">{% ui "Somewhere to start when you have no title in mind." %}</span>
       </li>
       <li class="special-item">
+        <a class="special-item__link" href="{% url 'wiki-special-random-in-category' %}">{% ui "Random page in category" %}</a>
+        <span class="special-item__description">{% ui "A random page from one category." %}</span>
+      </li>
+      <li class="special-item">
+        <a class="special-item__link" href="{% url 'wiki-special-random-in-namespace' %}">{% ui "Random page in namespace" %}</a>
+        <span class="special-item__description">{% ui "A random page from one namespace." %}</span>
+      </li>
+      <li class="special-item">
+        <a class="special-item__link" href="{% url 'wiki-special-random-redirect' %}">{% ui "Random redirect" %}</a>
+        <span class="special-item__description">{% ui "A random redirect, optionally in one namespace." %}</span>
+      </li>
+      <li class="special-item">
         <a class="special-item__link" href="{% url 'wiki-special-statistics' %}">{% ui "Statistics" %}</a>
         <span class="special-item__description">{% ui "How much there is: pages, revisions, files, users." %}</span>
       </li>
