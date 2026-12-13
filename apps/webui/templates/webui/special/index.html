@@ -129,6 +129,12 @@
           <span class="special-item__description">{% ui "Lift active blocks for a target." %}</span>
         </li>
       {% endif %}
+      {% if request.user.is_superuser %}
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-checkuser' %}">{% trans "CheckUser" %}</a>
+          <span class="special-item__description">{% trans "Correlate accounts, IP addresses and user agents for abuse investigations." %}</span>
+        </li>
+      {% endif %}
       {% if perms.core.delete_page %}
         <li class="special-item">
           <a class="special-item__link" href="{% url 'wiki-special-nuke' %}">{% ui "Nuke" %}</a>

@@ -12,6 +12,7 @@ WARNING: If you write a code, you MUST write arch in the specific doc file in th
 The project has the apps following:
 - [api](../../apps/api) \([doc](../apps/api/index.md)\): For API related functions. (REST API, MediaWiki API compatibility layer)
 - [core](../../apps/core) \([doc](../apps/core/index.md)\): Page storage, revisions, slots, titles, redirects, structured protection, permissions and routing services.
+- [checkuser](../../apps/checkuser) \([doc](../apps/checkuser/index.md)\): Private append-only CheckUser event trail, bounded user/IP/user-agent lookups, superuser-only investigation UI and retention (ADR 0063).
 - [extension](../../apps/extension) \([doc](../apps/extension/index.md)\): Typed hook contracts, plugin manifests, entry-point discovery and introspection.
 - [file](../../apps/file) \([doc](../apps/file/index.md)\): File metadata, uploads/downloads, permissions, move events, description pages (license/description/categories/aliases), the title-sync projection and the file-usage projection.
 - [interface](../../apps/interface) \([doc](../apps/interface/index.md)\): MediaWiki-namespace interface messages, site CSS/JS and the AllMessages catalogue.

@@ -5,6 +5,7 @@ from django.views.generic import RedirectView
 
 from apps.webui.feeds import RecentChangesFeed
 from apps.webui.views.accounts import login_view, logout_view, register_view
+from apps.webui.views.checkuser import special_checkuser_view
 from apps.webui.views.navigation import (
     history_view,
     home_view,
@@ -154,6 +155,7 @@ urlpatterns = [
         name="wiki-special-category-tree",
     ),
     path("special/statistics/", special_statistics_view, name="wiki-special-statistics"),
+    path("special/checkuser/", special_checkuser_view, name="wiki-special-checkuser"),
     path("special/nuke/", special_nuke_view, name="wiki-special-nuke"),
     path("special/export/", special_export_view, name="wiki-special-export"),
     path("special/import/", special_import_view, name="wiki-special-import"),

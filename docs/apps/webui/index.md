@@ -84,6 +84,7 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/special/cite-this-page/` | `special.special_cite_this_page_view` | Citation snippets (plain text, wiki markup, permalink) for a page or oldid; read right required (ADR 0053) |
 | `/special/export/` | `special.special_export_view` | GET form (titles, prefix, namespace, all-revisions) that streams a MediaWiki XML export of readable pages (ADR 0054) |
 | `/special/import/` | `special.special_import_view` | Upload a restricted MediaWiki XML file, choose conflict policy and dry-run, and review per-page outcomes; `core.import_data` required (ADR 0054) |
+| `/special/checkuser/` | `checkuser.special_checkuser_view` | Superuser-only CheckUser lookups by account, IP or user agent with bounded event and aggregate tables and a retention note; every lookup writes `checkuser.lookup` (ADR 0063) |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
 | `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, bounded version history with per-version downloads, license/description metadata, rendered body, categories and download link; moderators can inspect a deleted file and restore it |
 | `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks and change-tag chips |
@@ -244,6 +245,14 @@ in one transaction. See [ADR 0046](../../arch/decisions/0046-watchlist-raw-edit-
   message, and the template escapes every value. The special index links it from
   the Tools section; see [ADR 0053](../../arch/decisions/0053-pageimages-and-citethispage.md).
 
+- `Special:CheckUser` at `/special/checkuser/` is a superuser-only investigation
+  tool from the special-index Tools section. Separate forms look up a username,
+  an IP address or a user agent; results show the newest events (bounded), IP and
+  user-agent counts, and related accounts sharing those values. Invalid IPs and
+  unknown accounts re-render the page with a message. Every recognized non-empty
+  lookup is written to the operation log as `checkuser.lookup`, and the page
+  states the retention window. See [ADR 0063](../../arch/decisions/0063-checkuser.md)
+  and [the checkuser app](../checkuser/index.md).
 - `Special:Export` at `/special/export/` is a read-only GET form. The caller
   supplies one title per line and/or a title prefix, a namespace and a page
   limit; the all-revisions checkbox switches from the current revision to every
