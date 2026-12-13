@@ -12,6 +12,7 @@ uv run python manage.py runserver   # 默认 config.settings.dev
 uv run python manage.py migrate
 uv run python manage.py makemigrations
 uv run python manage.py seed_groups            # 幂等组/权限播种
+uv run python manage.py seed_change_tags       # 幂等内置变更标签播种
 uv run python manage.py rebuild_title_bindings --check
 uv run python manage.py rebuild_category_bindings --check
 uv run python manage.py rebuild_link_bindings --check
@@ -20,7 +21,7 @@ uv run python manage.py rebuild_interface_messages --check
 uv run python manage.py extract_interface_messages --check   # {% ui %} key 注册表
 uv run python manage.py plugins [--hooks] [--json] [--check]
 uv run python manage.py relay_outbox           # 投递待发 outbox 事件
-uv run python manage.py push_search_index      # 重置并推送 Rust 搜索索引
+uv run python manage.py notify_protection_expiry [--days N]  # 保护到期提醒邮件uv run python manage.py push_search_index      # 重置并推送 Rust 搜索索引
 
 cargo test --manifest-path services/parser/Cargo.toml   # Rust parse-v1/render-v1
 cargo test --manifest-path services/search/Cargo.toml   # Rust search-v1
@@ -48,7 +49,7 @@ DJANGO_DB_PATH=/tmp/djanki-fresh.sqlite3 uv run python manage.py shell -c \
   "from django.contrib.auth.models import Group; print({g.name: g.permissions.count() for g in Group.objects.all()})"
 ```
 
-期望组权限数：`user: 3`、`autoconfirmed: 5`、`sysop: 12`、`interface-admin: 5`、`bot: 4`、`suppress: 2`、`bureaucrat: 2`。
+期望组权限数：`user: 4`、`autoconfirmed: 6`、`sysop: 14`、`interface-admin: 5`、`bot: 5`、`suppress: 2`、`bureaucrat: 2`。
 
 ## 设置
 
