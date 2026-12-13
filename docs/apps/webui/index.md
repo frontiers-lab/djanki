@@ -80,6 +80,8 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/special/bot-passwords/` | `users.bot_passwords_view` | Owner-scoped bot-password list/create/revoke; the generated secret is shown once with `no-store`; `/wiki/Special:BotPasswords` redirects here |
 | `/special/log/{type}/` | `special.special_log_view` | One dedicated MediaWiki log (`delete`, `block`, `rights`, `upload`, `move`, `patrol`); unknown types 404 |
 | `/special/nuke/` | `special.special_nuke_view` | Preview and mass-delete pages by case-insensitive title prefix; `core.delete_page` required (ADR 0043) |
+| `/special/export/` | `special.special_export_view` | GET form (titles, prefix, namespace, all-revisions) that streams a MediaWiki XML export of readable pages (ADR 0054) |
+| `/special/import/` | `special.special_import_view` | Upload a restricted MediaWiki XML file, choose conflict policy and dry-run, and review per-page outcomes; `core.import_data` required (ADR 0054) |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
 | `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, license/description metadata, rendered body, categories and download link; a file with no page keeps the facts view |
 | `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks and change-tag chips |
@@ -189,6 +191,24 @@ suppressed pages follow the same read-permission rules as the REST API.
   deletable match (`scope=all`) and renders a per-page success/failure table.
   The service re-checks the permission, protection, suppression and `base_revid`
   for every page; see [ADR 0043](../../arch/decisions/0043-nuke-mass-deletion.md).
+- `Special:Export` at `/special/export/` is a read-only GET form. The caller
+  supplies one title per line and/or a title prefix, a namespace and a page
+  limit; the all-revisions checkbox switches from the current revision to every
+  visible revision. A selection streams `application/xml` as an attachment from
+  `stream_export()`; only pages and revisions the caller may read are included,
+  and an anonymous caller needs `SiteConfig.anonymous_read`. A prefix of `Foo`
+  matches `Foobar` (prefix, not word match). See
+  [ADR 0054](../../arch/decisions/0054-xml-import-export.md).
+- `Special:Import` at `/special/import/` is a CSRF-protected multipart form gated
+  by `core.import_data`. It uploads one restricted MediaWiki XML file (10 MiB
+  ceiling), lets the operator choose `no_overwrite`/`createonly` or `overwrite`,
+  optionally assign free titles for taken names, and preview with a dry run. The
+  result table reports one row per `<page>` with `created`, `updated`, `skipped`,
+  `would_create`, `would_update` or `error` plus a message. Dry runs write
+  nothing and log nothing; a real run records one `import.completed` operation
+  event with counts only. Per-page edit permission, protection, blocks and hooks
+  still apply because the service calls the ordinary page service. See
+  [ADR 0054](../../arch/decisions/0054-xml-import-export.md).
 - `Special:Tags` lists the tag registry with name, display name, description,
   active state, usage count, definer and definition time, filtered by `q` and
   `active`. The listing is readable with `core.read`. For callers holding

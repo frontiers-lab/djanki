@@ -1,0 +1,93 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Import pages" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "Import pages" %}</h1>
+    <p class="doc-subtitle">{% ui "Upload a MediaWiki XML file and import the latest revision of each page." %}</p>
+  </header>
+
+  <form class="toolbar" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <div class="field">
+      <label class="field__label" for="{{ form.file.id_for_label }}">{{ form.file.label }}</label>
+      {{ form.file }}
+      {{ form.file.errors }}
+      <p class="field__help">{{ form.file.help_text }}</p>
+    </div>
+    <div class="toolbar__row">
+      <div class="field">
+        <label class="field__label" for="{{ form.conflict.id_for_label }}">{{ form.conflict.label }}</label>
+        {{ form.conflict }}
+        {{ form.conflict.errors }}
+      </div>
+      <div class="field">
+        <label class="checkbox">
+          {{ form.assign_free_titles }}
+          {{ form.assign_free_titles.label }}
+        </label>
+        <p class="field__help">{{ form.assign_free_titles.help_text }}</p>
+      </div>
+      <div class="field">
+        <label class="checkbox">
+          {{ form.dry_run }}
+          {{ form.dry_run.label }}
+        </label>
+        <p class="field__help">{{ form.dry_run.help_text }}</p>
+      </div>
+    </div>
+    {% if form.non_field_errors %}
+      <div class="notice notice--danger" role="alert">
+        <span class="notice__icon" aria-hidden="true">{% icon "x-circle" %}</span>
+        <span class="notice__text">{{ form.non_field_errors }}</span>
+      </div>
+    {% endif %}
+    <button class="button button--primary" type="submit">{% icon "upload" %}{% ui "Import" %}</button>
+  </form>
+
+  {% if result %}
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">
+          {% if result.dry_run %}{% ui "Dry-run preview" %}{% else %}{% ui "Import result" %}{% endif %}
+        </h2>
+      </div>
+      <div class="card__body">
+        <dl class="facts">
+          <dt>{% ui "Pages" %}</dt><dd>{{ result.pages|length }}</dd>
+          <dt>{% ui "Created" %}</dt><dd>{{ result.created_count }}</dd>
+          <dt>{% ui "Updated" %}</dt><dd>{{ result.updated_count }}</dd>
+          <dt>{% ui "Skipped" %}</dt><dd>{{ result.skipped_count }}</dd>
+          <dt>{% ui "Errors" %}</dt><dd>{{ result.error_count }}</dd>
+        </dl>
+      </div>
+    </section>
+
+    <div class="table-card">
+      <div class="table-wrap">
+        <table class="table table--responsive">
+          <thead>
+            <tr>
+              <th scope="col">{% ui "Title" %}</th>
+              <th scope="col">{% ui "Namespace" %}</th>
+              <th scope="col">{% ui "Status" %}</th>
+              <th scope="col">{% ui "Message" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for page in result.pages %}
+              <tr>
+                <td data-label="{% ui 'Title' %}">{{ page.title }}</td>
+                <td data-label="{% ui 'Namespace' %}">{{ page.namespace }}</td>
+                <td data-label="{% ui 'Status' %}">{{ page.status }}</td>
+                <td data-label="{% ui 'Message' %}">{{ page.message }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

@@ -13,9 +13,11 @@ from django.http import (
     HttpResponseForbidden,
     HttpResponseNotAllowed,
     HttpResponseRedirect,
+    StreamingHttpResponse,
 )
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.interface.services.messages import ui
 from apps.core.constants import SlotRole
@@ -33,6 +35,8 @@ from apps.core.selectors import visible_pages
 from apps.core.services.nuke import nuke_delete, nuke_preview
 from apps.core.services.revisions import get_revision_state
 from apps.core.services.titles import resolve_title
+from apps.core.services.xml_export import select_export_pages, stream_export
+from apps.core.services.xml_import import import_xml
 from apps.file.models.usage import FileUsageBinding
 from apps.property.models.category import CategoryBinding
 from apps.special.services.catalog.logs import (
@@ -54,7 +58,7 @@ from apps.special.services.maintenance import MAINTENANCE_ACTIONS
 from apps.special.services.operations import record_operation
 from apps.special.services.visibility import apply_visibility
 from apps.template.models.binding import TemplateBinding
-from apps.webui.forms import NukeForm
+from apps.webui.forms import ExportForm, ImportForm, NukeForm
 
 PAGE_SIZE = 50
 """Rows per page in the generic listing view."""
@@ -322,6 +326,110 @@ def special_nuke_view(request) -> HttpResponse:
         request,
         "webui/special/nuke.html",
         {"form": form, "preview": preview, "result": result},
+    )
+
+
+def special_export_view(request) -> HttpResponse | StreamingHttpResponse:
+    """Render the export form or stream a MediaWiki XML document.
+
+    The form is a GET form so an export is idempotent and needs no CSRF token.
+    Selecting ``titles`` or ``prefix`` returns a streaming response containing only
+    pages and revisions the caller may read; without a selection the form is
+    rendered instead.
+    """
+    if not can(request.user, "read"):
+        return HttpResponseForbidden(ui("You may not read this wiki."))
+
+    form = ExportForm(request.GET or None)
+    if request.GET and form.is_valid():
+        try:
+            selection = select_export_pages(
+                user=request.user,
+                titles=form.cleaned_data["titles"],
+                prefix=form.cleaned_data.get("title_prefix") or None,
+                namespace=int(form.cleaned_data["namespace"]),
+                limit=form.cleaned_data.get("limit"),
+            )
+        except ContentValidationError as exc:
+            form.add_error(None, exc.message)
+            return render(request, "webui/special/export.html", {"form": form}, status=400)
+        except PermissionDenied:
+            return HttpResponseForbidden(ui("You may not read this wiki."))
+        stream = stream_export(
+            selection=selection,
+            user=request.user,
+            history=bool(form.cleaned_data.get("history")),
+            base_url=request.build_absolute_uri("/"),
+        )
+        response = StreamingHttpResponse(
+            stream,
+            content_type="application/xml; charset=utf-8",
+        )
+        filename = f"djanki-export-{timezone.now():%Y%m%d%H%M%S}.xml"
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        if selection.truncated:
+            response["X-Djanki-Export-Truncated"] = "1"
+        return response
+
+    return render(request, "webui/special/export.html", {"form": form})
+
+
+def special_import_view(request) -> HttpResponse:
+    """Render the import form and import the latest revision of each uploaded page.
+
+    A dry run reports ``would_create``/``would_update`` rows without writing. A
+    real run writes each page through the ordinary page service, so per-page edit
+    permission, protection, blocks and hooks still apply, and records one
+    ``import.completed`` operation event with counts only.
+    """
+    if not can(request.user, "import"):
+        return HttpResponseForbidden(ui("You may not import pages."))
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    form = ImportForm(request.POST or None, request.FILES or None)
+    result = None
+    if request.method == "POST" and form.is_valid():
+        uploaded = form.cleaned_data["file"]
+        try:
+            result = import_xml(
+                data=uploaded.read(),
+                performer=request.user,
+                conflict=form.cleaned_data["conflict"],
+                assign_free_titles=bool(form.cleaned_data.get("assign_free_titles")),
+                dry_run=bool(form.cleaned_data.get("dry_run")),
+            )
+        except ContentValidationError as exc:
+            form.add_error("file", exc.message)
+        except PermissionDenied:
+            return HttpResponseForbidden(ui("You may not import pages."))
+        else:
+            if not result.dry_run:
+                record_operation(
+                    event="import.completed",
+                    target_type="import",
+                    target_id=None,
+                    actor=request.user,
+                    target_title=uploaded.name or "",
+                    details={
+                        "pages": len(result.pages),
+                        "created": result.created_count,
+                        "updated": result.updated_count,
+                        "skipped": result.skipped_count,
+                        "errors": result.error_count,
+                        "conflict": result.conflict,
+                        "assign_free_titles": result.assign_free_titles,
+                    },
+                )
+
+    status = 400 if request.method == "POST" and not form.is_valid() else 200
+    if request.method == "POST" and form.is_valid() and result is None:
+        status = 400
+    return render(
+        request,
+        "webui/special/import.html",
+        {"form": form, "result": result},
+        status=status,
     )
 
 

@@ -42,6 +42,8 @@ from apps.webui.views.paragraphs import (
 from apps.webui.views.special import (
     special_action_view,
     special_category_tree_view,
+    special_export_view,
+    special_import_view,
     special_index_view,
     special_listing_view,
     special_log_view,
@@ -137,6 +139,8 @@ urlpatterns = [
     ),
     path("special/statistics/", special_statistics_view, name="wiki-special-statistics"),
     path("special/nuke/", special_nuke_view, name="wiki-special-nuke"),
+    path("special/export/", special_export_view, name="wiki-special-export"),
+    path("special/import/", special_import_view, name="wiki-special-import"),
     path("special/version/", special_version_view, name="wiki-special-version"),
     path(
         "special/namespaces/",

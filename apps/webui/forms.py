@@ -9,6 +9,12 @@ from django.conf import settings
 from django.utils import timezone
 from apps.interface.services.messages import ui_lazy as _
 from apps.core.namespaces import namespace_registry
+from apps.core.services.xml_export import DEFAULT_EXPORT_LIMIT, MAX_EXPORT_LIMIT
+from apps.core.services.xml_import import (
+    CONFLICT_NO_OVERWRITE,
+    CONFLICT_OVERWRITE,
+    MAX_IMPORT_BYTES,
+)
 from apps.user.services.accounts import MIN_PASSWORD_LENGTH
 from apps.user.services.rights import assignable_group_options
 
@@ -868,6 +874,92 @@ class BlockForm(forms.Form):
                 _("Hiding a username cannot be combined with partial restrictions."),
             )
         return cleaned
+
+
+class ExportForm(forms.Form):
+    """Collect pages, prefix and revision scope for a MediaWiki XML export."""
+
+    titles = forms.CharField(
+        label=_("Titles"),
+        required=False,
+        strip=False,
+        widget=forms.Textarea(attrs={"class": "textarea", "rows": 8}),
+        help_text=_("One page title per line. Missing or unreadable titles are skipped."),
+    )
+    title_prefix = forms.CharField(
+        label=_("Title prefix"),
+        required=False,
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+        help_text=_("Adds every page in the namespace whose title starts with this prefix."),
+    )
+    namespace = forms.ChoiceField(
+        label=_("Namespace"),
+        choices=_namespace_choices,
+        required=False,
+        initial="0",
+        widget=forms.Select(attrs={"class": "input"}),
+    )
+    history = forms.BooleanField(
+        label=_("Include all revisions"),
+        required=False,
+        help_text=_("Exports every revision the caller may read, oldest first."),
+    )
+    limit = forms.IntegerField(
+        label=_("Limit"),
+        min_value=1,
+        max_value=MAX_EXPORT_LIMIT,
+        required=False,
+        initial=DEFAULT_EXPORT_LIMIT,
+        help_text=_("Maximum number of pages (1–1000)."),
+        widget=forms.NumberInput(attrs={"class": "input", "min": 1, "max": MAX_EXPORT_LIMIT}),
+    )
+
+    def clean_titles(self) -> list[str]:
+        """Split the textarea into one stripped title per line."""
+        raw = self.cleaned_data.get("titles", "")
+        return [line.strip() for line in raw.splitlines() if line.strip()]
+
+    def clean_namespace(self) -> str:
+        """Default an omitted namespace to the main namespace."""
+        return self.cleaned_data.get("namespace") or "0"
+
+
+class ImportForm(forms.Form):
+    """Collect an XML upload, conflict policy and dry-run choice for import."""
+
+    file = forms.FileField(
+        label=_("XML file"),
+        widget=forms.ClearableFileInput(attrs={"class": "input", "accept": ".xml,text/xml"}),
+        help_text=_("A MediaWiki XML export, up to 10 MiB."),
+    )
+    conflict = forms.ChoiceField(
+        label=_("When the title already exists"),
+        choices=[
+            (CONFLICT_NO_OVERWRITE, _("Skip the imported page")),
+            (CONFLICT_OVERWRITE, _("Add the imported revision to the existing page")),
+        ],
+        initial=CONFLICT_NO_OVERWRITE,
+        widget=forms.Select(attrs={"class": "input"}),
+    )
+    assign_free_titles = forms.BooleanField(
+        label=_("Assign a free title when the imported title is taken"),
+        required=False,
+        help_text=_("Creates 'Title (imported)' instead of skipping the page."),
+    )
+    dry_run = forms.BooleanField(
+        label=_("Preview only (dry run)"),
+        required=False,
+        initial=True,
+        help_text=_("Report what would happen without writing any page or revision."),
+    )
+
+    def clean_file(self):
+        """Reject a file larger than the service's import ceiling."""
+        uploaded = self.cleaned_data["file"]
+        if uploaded.size is not None and uploaded.size > MAX_IMPORT_BYTES:
+            raise forms.ValidationError(_("The XML file exceeds the 10 MiB import limit."))
+        return uploaded
 
 
 class UnblockForm(forms.Form):

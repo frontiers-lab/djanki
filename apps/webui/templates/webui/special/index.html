@@ -72,6 +72,16 @@
         <span class="special-item__description">{% ui "Customize interface text and site CSS or JavaScript through MediaWiki-namespace pages." %}</span>
       </li>
       <li class="special-item">
+        <a class="special-item__link" href="{% url 'wiki-special-export' %}">{% ui "Export pages" %}</a>
+        <span class="special-item__description">{% ui "Download a MediaWiki-compatible XML file for pages you may read." %}</span>
+      </li>
+      {% if perms.core.import_data %}
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-import' %}">{% ui "Import pages" %}</a>
+          <span class="special-item__description">{% ui "Upload a MediaWiki XML file and import the latest revision of each page." %}</span>
+        </li>
+      {% endif %}
+      <li class="special-item">
         <a class="special-item__link" href="{% url 'wiki-special-group-rights' %}">{% ui "Group rights" %}</a>
         <span class="special-item__description">{% ui "Which permissions each group carries." %}</span>
       </li>
