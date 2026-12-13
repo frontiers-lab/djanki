@@ -30,6 +30,7 @@ DOMAIN_CODE_MAP = {
     "invalid_block": "badvalue",
     "block_not_found": "badvalue",
     "ip_blocked": "blocked",
+    "ratelimited": "ratelimited",
     "redirect_loop": "redirectloop",
     "invalid_revision_slug": "badvalue",
     "paragraph_locked": "editconflict",

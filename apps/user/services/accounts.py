@@ -8,6 +8,7 @@ from django.db import transaction
 from apps.core.models import SiteConfig
 from apps.core.permissions import require
 from apps.core.services.blacklists import is_username_blacklisted
+from apps.core.services.rate_limits import check_rate_limit
 from apps.user.exceptions import InvalidRegistration, InvalidUserRights, UsernameBlacklisted
 from apps.user.models import Block, BotCredential, WikiUser
 from apps.user.services import audit
@@ -65,9 +66,12 @@ def register_user(
     this service never starts a session. Raises ``InvalidRegistration`` when
     registration is closed, the username is taken, the address carries a
     ``no-create`` block, or the password is shorter than ``MIN_PASSWORD_LENGTH``.
+    A configured ``register`` rate limit is keyed by ``ip`` and raises
+    :class:`apps.core.exceptions.RateLimited` before any account is created.
     """
     if not SiteConfig.get_solo().open_registration:
         raise InvalidRegistration("Registration is closed on this wiki.")
+    check_rate_limit("register", None, request_ip=ip)
     if ip and Block.blocks_account_creation_for_ip(ip):
         raise InvalidRegistration("Account creation is blocked for this address.")
     clean_username = validate_username(username)

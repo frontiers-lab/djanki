@@ -32,6 +32,7 @@ from apps.core.selectors import find_deleted_page
 from apps.core.services.content import default_properties
 from apps.core.services.moves import move_page
 from apps.core.services.pages import create_page, delete_page, restore_page
+from apps.core.services.rate_limits import check_rate_limit, rate_limits_exempt
 from apps.core.services.results import WriteResult
 from apps.core.services.tags import validated_tag_names
 from apps.core.titles import normalize_title
@@ -75,6 +76,7 @@ def upload_file(
     source: str = "",
     categories: list[str] | None = None,
     tags: Sequence[str] | None = None,
+    request_ip: str | None = None,
 ) -> WriteResult[File]:
     """Create or version a file, optionally creating its description page.
 
@@ -83,9 +85,12 @@ def upload_file(
     file gets an empty description page when the uploader may edit, and a version
     upload creates one only when metadata is supplied. An existing description
     page is never overwritten. Uploads write no revision, so ``tags`` are validated
-    and recorded on the operation-log details.
+    and recorded on the operation-log details. Each create or version upload
+    consumes one ``upload`` rate-limit token; the description page it creates does
+    not consume a separate ``edit`` token.
     """
     require(author, "upload")
+    check_rate_limit("upload", author, request_ip=request_ip)
     tag_names = validated_tag_names(tags, actor=author)
     sha1, original_name, size = _file_metadata(uploaded_file)
     normalized = normalize_title(title or original_name, FILE_NAMESPACE)
@@ -192,15 +197,16 @@ def upload_file(
                         author=author_text,
                         source=source,
                     )
-                    create_page(
-                        title=normalized.display,
-                        namespace=FILE_NAMESPACE,
-                        main_content=main,
-                        author=author,
-                        properties=properties,
-                        content_model=ContentModel.MARKDOWN,
-                        comment=f"Description for {normalized.full_title}",
-                    )
+                    with rate_limits_exempt():
+                        create_page(
+                            title=normalized.display,
+                            namespace=FILE_NAMESPACE,
+                            main_content=main,
+                            author=author,
+                            properties=properties,
+                            content_model=ContentModel.MARKDOWN,
+                            comment=f"Description for {normalized.full_title}",
+                        )
 
             emit_operation(
                 "file.uploaded",
@@ -228,15 +234,20 @@ def upload_file(
         raise
 
 
-def move_file(*, file_id: int, new_title: str, author) -> WriteResult[File]:
+def move_file(
+    *, file_id: int, new_title: str, author, request_ip: str | None = None
+) -> WriteResult[File]:
     """Move a file record, moving its description page when one exists.
 
     Renaming follows page-move semantics, so it requires ``core.move_page`` and
     ``core.edit_page``. A description page is moved with a redirect left behind;
     the title-change projection renames the ``File`` row inside that transaction.
+    A move consumes one ``move`` rate-limit token whether or not the file has a
+    description page.
     """
     require(author, "move")
     require(author, "edit")
+    check_rate_limit("move", author, request_ip=request_ip)
     normalized = normalize_title(new_title, FILE_NAMESPACE)
     if normalized.namespace != FILE_NAMESPACE:
         raise InvalidTitle("Files must remain in the File namespace")
@@ -253,14 +264,15 @@ def move_file(*, file_id: int, new_title: str, author) -> WriteResult[File]:
                     raise RevisionStateError("The description page has no current revision")
                 # Lock order is Page -> File: the title-change projection locks the
                 # File row inside move_page. Never take the File lock first here.
-                move_page(
-                    page_id=page.pk,
-                    new_title=normalized.display,
-                    author=author,
-                    base_revid=page.current_revision_id,
-                    reason=f"Moved file to {normalized.display}",
-                    create_redirect=True,
-                )
+                with rate_limits_exempt():
+                    move_page(
+                        page_id=page.pk,
+                        new_title=normalized.display,
+                        author=author,
+                        base_revid=page.current_revision_id,
+                        reason=f"Moved file to {normalized.display}",
+                        create_redirect=True,
+                    )
                 file_record.refresh_from_db()
             else:
                 file_record = File.objects.select_for_update().get(pk=file_id, is_deleted=False)

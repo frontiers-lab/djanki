@@ -31,6 +31,7 @@ from apps.core.exceptions import (
     InvalidTitle,
     PageNotFound,
     PermissionDenied,
+    RateLimited,
     RedirectLoop,
     RevisionNotFound,
     TitleConflict,
@@ -75,6 +76,7 @@ from apps.property.selectors import (
     category_members,
     hidden_category_keys,
 )
+from apps.user.network import client_ip
 from apps.user.services.watchlist import is_watching, unwatch_page, watch_page
 from apps.template.services.templatedata import (
     InvalidTemplateData,
@@ -461,6 +463,7 @@ def edit_view(request, title: str) -> HttpResponse:
             comment=form.cleaned_data["comment"],
             minor=form.cleaned_data["minor"],
             tags=parse_tag_names(form.cleaned_data.get("tags", "")),
+            request_ip=client_ip(request),
         )
     except EditConflict:
         form.add_error(
@@ -472,6 +475,16 @@ def edit_view(request, title: str) -> HttpResponse:
             canonical_title,
             form,
             status=409,
+            captcha_question=captcha_question(request, required=captcha_required),
+            content_model=content_model,
+        )
+    except RateLimited as exc:
+        form.add_error(None, exc.message)
+        return _render_edit_form(
+            request,
+            canonical_title,
+            form,
+            status=429,
             captcha_question=captcha_question(request, required=captcha_required),
             content_model=content_model,
         )
@@ -615,6 +628,7 @@ def properties_view(request, title: str) -> HttpResponse:
             ),
             comment=form.cleaned_data["comment"],
             minor=form.cleaned_data["minor"],
+            request_ip=client_ip(request),
         )
     except EditConflict:
         form.add_error(
@@ -629,6 +643,17 @@ def properties_view(request, title: str) -> HttpResponse:
             file_page=is_file_page,
             posted=request.POST,
             status=409,
+        )
+    except RateLimited as exc:
+        form.add_error(None, exc.message)
+        return _render_properties_form(
+            request,
+            canonical_title,
+            form,
+            properties=properties,
+            file_page=is_file_page,
+            posted=request.POST,
+            status=429,
         )
     except (ContentValidationError, InvalidTitle, TitleConflict) as exc:
         form.add_error(None, getattr(exc, "message", str(exc)))
@@ -733,6 +758,16 @@ def templatedata_view(request, title: str) -> HttpResponse:
             rows=_posted_templatedata_rows(request.POST),
             parse_error=parse_error,
             status=409,
+        )
+    except RateLimited as exc:
+        form.add_error(None, exc.message)
+        return _render_templatedata_form(
+            request,
+            canonical_title,
+            form,
+            rows=_posted_templatedata_rows(request.POST),
+            parse_error=parse_error,
+            status=429,
         )
     except (ContentValidationError, InvalidTitle, TitleConflict) as exc:
         form.add_error(None, getattr(exc, "message", str(exc)))
@@ -1491,6 +1526,7 @@ def move_view(request, title: str) -> HttpResponse:
                 file_id=file_record.pk,
                 new_title=form.cleaned_data["new_title"],
                 author=request.user,
+                request_ip=client_ip(request),
             ).value
             new_title = _full_title(FILE, moved.title)
         else:
@@ -1501,6 +1537,7 @@ def move_view(request, title: str) -> HttpResponse:
                 base_revid=page.current_revision_id,
                 reason=form.cleaned_data["reason"],
                 create_redirect=form.cleaned_data["create_redirect"],
+                request_ip=client_ip(request),
             ).value
             new_title = _full_title(result.page.namespace, result.new_primary)
     except (FileConflict, EditConflict):
@@ -1513,6 +1550,14 @@ def move_view(request, title: str) -> HttpResponse:
             "webui/move.html",
             {"title": canonical_title, "form": form, "is_file": is_file},
             status=409,
+        )
+    except RateLimited as exc:
+        form.add_error(None, exc.message)
+        return render(
+            request,
+            "webui/move.html",
+            {"title": canonical_title, "form": form, "is_file": is_file},
+            status=429,
         )
     except (ContentValidationError, InvalidTitle, TitleConflict) as exc:
         form.add_error(None, getattr(exc, "message", str(exc)))
@@ -1902,6 +1947,17 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
             comment=form.cleaned_data["comment"],
             content_model=ContentModel.MARKDOWN,
             tags=parse_tag_names(form.cleaned_data.get("tags", "")),
+            request_ip=client_ip(request),
+        )
+    except RateLimited as exc:
+        form.add_error(None, exc.message)
+        return _render_edit_form(
+            request,
+            normalized.full_title,
+            form,
+            status=429,
+            page_exists=False,
+            captcha_question=captcha_question(request, required=captcha_required),
         )
     except (ContentValidationError, InvalidTitle, TitleConflict, UnknownTag, InactiveTag) as exc:
         form.add_error(None, exc.message if hasattr(exc, "message") else str(exc))
@@ -1997,6 +2053,7 @@ def upload_view(request) -> HttpResponse:
             source=form.cleaned_data["source"],
             categories=categories,
             tags=parse_tag_names(form.cleaned_data.get("tags", "")),
+            request_ip=client_ip(request),
         ).value
     except FileConflict as exc:
         form.add_error(None, exc.message if hasattr(exc, "message") else str(exc))
@@ -2006,6 +2063,15 @@ def upload_view(request) -> HttpResponse:
             existing_file=existing,
             posted=True,
             status=409,
+        )
+    except RateLimited as exc:
+        form.add_error(None, exc.message)
+        return _render_upload_form(
+            request,
+            form,
+            existing_file=existing,
+            posted=True,
+            status=429,
         )
     except (
         ContentValidationError,

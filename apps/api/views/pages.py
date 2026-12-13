@@ -44,6 +44,7 @@ from apps.core.services.pages import (
 from apps.core.services.protection import protect_page
 from apps.core.services.rollback import rollback_page
 from apps.user.models import Watch, WikiUser
+from apps.user.network import client_ip
 from apps.user.services.watchlist import (
     unwatch_page,
     watch_page,
@@ -121,6 +122,7 @@ class PageListCreateView(APIView):
             properties=data.get("properties"),
             namespace=data.get("namespace", 0),
             comment=data.get("comment", ""),
+            request_ip=client_ip(request._request),
             additional_slots={
                 role: (slot["content_model"], slot["content"])
                 for role, slot in data.get("additional_slots", {}).items()
@@ -252,6 +254,7 @@ class PageEditView(APIView):
             comment=data.get("comment", ""),
             minor=data.get("minor", False),
             bot=data.get("bot", False),
+            request_ip=client_ip(request._request),
             additional_slots={
                 role: (slot["content_model"], slot["content"])
                 for role, slot in data.get("additional_slots", {}).items()
@@ -318,6 +321,7 @@ class PageMoveView(APIView):
             create_redirect=data.get("create_redirect", True),
             conflict_policy=data.get("conflict_policy", "fail"),
             tags=data.get("tags"),
+            request_ip=client_ip(request._request),
         ).value
         payload = {
             "page": PageSerializer(result.page).data,

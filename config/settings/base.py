@@ -242,6 +242,22 @@ after ten minutes and is consumed once; no table, migration or dependency is
 involved. Signed-in edits are always exempt. See ADR 0040.
 """
 
+# Per-action write rate limits in the style of MediaWiki's ``$wgRateLimits``
+# (ADR 0061). The value is a JSON object, or a compact ``;``-separated list, that
+# maps an action to actor classes. Each rule is ``[count, window_seconds]``; a
+# fixed window of that many seconds allows ``count`` matching requests before
+# raising ``ratelimited``. Actions used by the write services are ``edit``,
+# ``move``, ``upload`` and ``register``. Actor classes are ``user`` (signed in and
+# not new), ``newbie`` (signed in but below the site's autoconfirm thresholds),
+# ``anon`` (anonymous page writes, keyed by IP) and ``ip`` (registration, keyed
+# by IP). ``newbie`` falls back to a ``user`` rule when none is configured. An
+# empty value disables every limit. Examples::
+#
+#   DJANKI_RATE_LIMITS='{"edit": {"user": [10, 60], "newbie": [5, 60]}, "register": {"ip": [5, 3600]}}'
+#   DJANKI_RATE_LIMITS='edit:user=10/60;edit:newbie=5/60;register:ip=5/3600'
+DJANKI_RATE_LIMITS = os.environ.get("DJANKI_RATE_LIMITS", "")
+"""Per-action rate limits keyed by actor class; empty disables limiting."""
+
 # Keep Django's default ``sessionid`` cookie name so a deploy does not invalidate
 # existing browser cookies; the legacy-adoption path relies on them surviving.
 SESSION_COOKIE_HTTPONLY = True

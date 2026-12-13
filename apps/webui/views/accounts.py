@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from apps.interface.services.messages import ui as _
 
+from apps.core.exceptions import RateLimited
 from apps.core.models import SiteConfig
 from apps.user.exceptions import InvalidRegistration
 from apps.user.middleware import client_ip
@@ -138,6 +139,8 @@ def register_view(request: HttpRequest) -> HttpResponse:
                 ip=client_ip(request),
             )
         except InvalidRegistration as exc:
+            form.add_error(None, exc.message)
+        except RateLimited as exc:
             form.add_error(None, exc.message)
         else:
             authenticated = authenticate(
