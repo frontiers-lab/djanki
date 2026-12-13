@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.constants import ContentModel, SlotRole
@@ -17,7 +18,8 @@ from apps.core.exceptions import InvalidTitle
 from apps.core.models.link_binding import ExternalLinkBinding, LinkBinding
 from apps.core.models.page import Page
 from apps.core.models.revision import Revision
-from apps.core.namespaces import FILE, MAIN, TEMPLATE, namespace_name
+from apps.core.models.title_binding import TitleBinding
+from apps.core.namespaces import CATEGORY, FILE, MAIN, TEMPLATE, namespace_name
 from apps.core.services.parser import (
     ParsedMarkdown,
     ParsedWikitext,
@@ -25,7 +27,7 @@ from apps.core.services.parser import (
     parse_wikitext,
 )
 from apps.core.services.revisions import get_revision_state
-from apps.core.titles import NormalizedTitle, normalize_title
+from apps.core.titles import NormalizedTitle, normalize_title, render_title_key
 
 MAX_EXTERNAL_URL_CHARS = 2048
 """Character budget for an external URL (matches the column)."""
@@ -62,6 +64,45 @@ def _canonical_target(raw: str, *, default_namespace: int) -> NormalizedTitle | 
         return normalize_title(value, MAIN if leading_colon else default_namespace)
     except InvalidTitle:
         return None
+
+
+def existing_render_titles(text: str) -> set[str]:
+    """Return renderer title keys for internal links whose page already exists.
+
+    The renderer itself never queries the database. Callers pass this set as
+    ``existing_titles`` so links to missing pages get ``class="new"``. Each source
+    link target is resolved with the site namespace registry and one bulk active
+    ``TitleBinding`` query; category and file targets are skipped because the
+    renderer hides or reformats them.
+    """
+    pending: list[tuple[str, int, str]] = []
+    seen: set[tuple[int, str]] = set()
+    for raw in parse_wikitext(text).link_targets:
+        normalized = _canonical_target(raw, default_namespace=MAIN)
+        if normalized is None or normalized.namespace in {CATEGORY, FILE}:
+            continue
+        key = (normalized.namespace, normalized.key)
+        if key in seen:
+            continue
+        seen.add(key)
+        pending.append((render_title_key(raw), normalized.namespace, normalized.key))
+    if not pending:
+        return set()
+    query = Q()
+    for _render_key, namespace, normalized_key in pending:
+        query |= Q(namespace=namespace, normalized_title=normalized_key)
+    existing = set(
+        TitleBinding.objects.filter(
+            query,
+            released_at__isnull=True,
+            page__is_deleted=False,
+        ).values_list("namespace", "normalized_title")
+    )
+    return {
+        render_key
+        for render_key, namespace, normalized_key in pending
+        if (namespace, normalized_key) in existing
+    }
 
 
 def _desired_references(revision: Revision) -> tuple[dict[tuple[str, int, str], str], set[str]]:

@@ -3,6 +3,7 @@
 import json
 import threading
 import urllib.request
+from collections.abc import Mapping, Set
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -171,6 +172,7 @@ class ContractFixtureParser:
         link_prefix: str = "/wiki/",
         image_map=None,
         interwiki_map=None,
+        existing_titles=None,
     ) -> str:
         """Return no HTML; this stub only proves the parse contract."""
         return ""
@@ -277,11 +279,37 @@ class FixtureRenderer:
     """A stub renderer that replays the checked-in rendering responses."""
 
     def __init__(self) -> None:
-        self._responses = {case.wikitext: case.html for case in load_render_cases()}
+        self._responses = {
+            self._key(case.wikitext, case.images, case.existing_titles): case.html
+            for case in load_render_cases()
+        }
 
-    def __call__(self, wikitext: str) -> str:
+    @staticmethod
+    def _key(
+        wikitext: str,
+        images: Mapping[str, str] | None,
+        existing_titles: tuple[str, ...] | None,
+    ) -> tuple[str, tuple[tuple[str, str], ...], tuple[str, ...] | None]:
+        return (
+            wikitext,
+            tuple(sorted((images or {}).items())),
+            None if existing_titles is None else tuple(sorted(existing_titles)),
+        )
+
+    def __call__(
+        self,
+        wikitext: str,
+        *,
+        image_map: Mapping[str, str] | None = None,
+        existing_titles: Set[str] | None = None,
+    ) -> str:
         """Return the fixture HTML, or an empty document for unknown input."""
-        return self._responses.get(wikitext, "")
+        key = self._key(
+            wikitext,
+            image_map,
+            None if existing_titles is None else tuple(existing_titles),
+        )
+        return self._responses.get(key, "")
 
 
 def test_render_cases_are_versioned_and_named_uniquely():
@@ -296,8 +324,8 @@ def test_regex_engine_passes_the_v1_render_contract():
     """The in-process renderer is the reference implementation of render v1."""
     engine = RegexWikitextParser()
 
-    def renderer(text: str) -> str:
-        return engine.render_html(text)
+    def renderer(text: str, **options) -> str:
+        return engine.render_html(text, **options)
 
     assert check_renderer_conformance(renderer) == []
     assert_renderer_conformance(renderer)
@@ -320,9 +348,126 @@ def test_render_contract_escapes_raw_html():
     """The renderer never emits source HTML: it always escapes it."""
     engine = RegexWikitextParser()
     rendered = engine.render_html("== <script> ==")
-    assert rendered == "<h2>&lt;script&gt;</h2>"
+    assert rendered == '<h2 id="section">&lt;script&gt;</h2>'
     assert engine.render_html("[[Foo|<img src=x onerror=alert(1)>]]") == (
         '<p><a href="/wiki/Foo">&lt;img src=x onerror=alert(1)&gt;</a></p>'
+    )
+
+
+def test_render_verbatim_elements_and_rules():
+    """nowiki/pre/code/br/hr and sup/sub render escaped, unparsed content."""
+    engine = RegexWikitextParser()
+    assert engine.render_html("<nowiki>[[Foo]] & <b>x</b></nowiki>") == (
+        "<p>[[Foo]] &amp; &lt;b&gt;x&lt;/b&gt;</p>"
+    )
+    assert engine.render_html("<pre>a & b\n  keep</pre>") == "<pre>a &amp; b\n  keep</pre>"
+    assert engine.render_html("Use <code>[[Foo]] < y</code> here") == (
+        "<p>Use <code>[[Foo]] &lt; y</code> here</p>"
+    )
+    assert engine.render_html("a<br>b") == "<p>a<br>b</p>"
+    assert engine.render_html("before\n----\nafter") == "<p>before</p>\n<hr>\n<p>after</p>"
+    assert engine.render_html("H<sub>2</sub>O x<sup>'''2'''</sup>") == (
+        "<p>H<sub>2</sub>O x<sup><strong>2</strong></sup></p>"
+    )
+    assert "references" not in engine.render_html("<nowiki><ref>x</ref></nowiki>")
+
+
+def test_render_heading_ids_and_table_of_contents():
+    """Headings get unique slugged ids and __TOC__ lists every heading."""
+    engine = RegexWikitextParser()
+    assert engine.render_html("== [[Foo|Bar]] ==\n== A B ==") == (
+        '<h2 id="Bar"><a href="/wiki/Foo">Bar</a></h2>\n<h2 id="A_B">A B</h2>'
+    )
+    assert engine.render_html("== History ==\n== History ==") == (
+        '<h2 id="History">History</h2>\n<h2 id="History_2">History</h2>'
+    )
+    assert engine.render_html("__TOC__\n== A ==\n== A ==") == (
+        '<div class="toc"><ul><li><a href="#A">A</a></li>'
+        '<li><a href="#A_2">A</a></li></ul></div>\n'
+        '<h2 id="A">A</h2>\n<h2 id="A_2">A</h2>'
+    )
+    from apps.parser.render import table_of_contents
+
+    assert table_of_contents("== A ==\n=== B ===") == (
+        '<div class="toc"><ul><li><a href="#A">A</a></li>' '<li><a href="#B">B</a></li></ul></div>'
+    )
+
+
+def test_render_red_links_with_existing_titles():
+    """A supplied existing-title set marks missing internal links with class new."""
+    engine = RegexWikitextParser()
+    html = engine.render_html(
+        "[[Existing Page]] [[Missing Page]]",
+        existing_titles={"existing page"},
+    )
+    assert html == (
+        '<p><a href="/wiki/Existing_Page">Existing Page</a> '
+        '<a class="new" href="/wiki/Missing_Page">Missing Page</a></p>'
+    )
+    assert 'class="new"' not in engine.render_html("[[Missing Page]]")
+
+
+@pytest.mark.django_db
+def test_existing_render_titles_resolves_active_pages():
+    """The web helper returns renderer keys for links whose page exists."""
+    from tests.factories import make_page
+
+    make_page(title="Existing Page")
+
+    from apps.core.services.links import existing_render_titles
+
+    assert existing_render_titles("[[Existing Page]] [[Missing Page]] [[Category:Science]]") == {
+        "existing page"
+    }
+
+
+def test_render_table_extended_attributes():
+    """Tables and cells keep class, id, style, colspan, rowspan and scope."""
+    engine = RegexWikitextParser()
+    html = engine.render_html(
+        '{| class="wikitable" style="width:100%"\n|-\n'
+        '| class="a" id="b" style="color:red" colspan="2" rowspan="3" scope="col" | X\n|}'
+    )
+    assert html == (
+        '<table class="wikitable" style="width:100%"><tr>'
+        '<td class="a" id="b" style="color:red" colspan="2" rowspan="3" scope="col">X</td>'
+        "</tr></table>"
+    )
+    assert 'scope="bad"' not in engine.render_html('{|\n|-\n| scope="bad" | X\n|}')
+
+
+def test_render_image_options():
+    """frame/frameless/upright/alignment and NNxNNpx sizing are honored."""
+    engine = RegexWikitextParser()
+    images = {"Photo.jpg": "/api/v1/files/1/"}
+    assert engine.render_html(
+        "[[File:Photo.jpg|thumb|upright|left|200x150px|A caption]]", image_map=images
+    ) == (
+        '<p><figure><img src="/api/v1/files/1/" alt="A caption" '
+        'class="mw-align-left mw-upright" width="200" height="150">'
+        "<figcaption>A caption</figcaption></figure></p>"
+    )
+    assert engine.render_html("[[File:Photo.jpg|frame|300px|Framed]]", image_map=images) == (
+        '<p><figure><img src="/api/v1/files/1/" alt="Framed">'
+        "<figcaption>Framed</figcaption></figure></p>"
+    )
+    assert engine.render_html("[[File:Photo.jpg|frameless|right|Cap]]", image_map=images) == (
+        '<p><figure><img src="/api/v1/files/1/" alt="Cap" class="mw-align-right">'
+        "<figcaption>Cap</figcaption></figure></p>"
+    )
+
+
+def test_render_gallery_uses_image_map():
+    """A gallery lists mapped images with captions and keeps unmapped text."""
+    engine = RegexWikitextParser()
+    html = engine.render_html(
+        "<gallery>\nPhoto.jpg|A caption\nMissing.jpg|Nope\n</gallery>",
+        image_map={"Photo.jpg": "/api/v1/files/1/"},
+    )
+    assert html == (
+        '<ul class="gallery"><li><img src="/api/v1/files/1/" alt="A caption">'
+        '<span class="gallery-caption">A caption</span></li>'
+        "<li>Missing.jpg|Nope</li></ul>"
     )
 
 
@@ -424,7 +569,7 @@ def test_syntaxhighlight_code_is_not_scanned_for_references():
 
 def test_boundary_renders_through_registered_parser():
     """core's render_wikitext dispatches to the parser app implementation."""
-    assert render_wikitext("== Heading ==") == "<h2>Heading</h2>"
+    assert render_wikitext("== Heading ==") == '<h2 id="Heading">Heading</h2>'
     assert render_wikitext("[[Foo]]", link_prefix="/p/") == '<p><a href="/p/Foo">Foo</a></p>'
     assert (
         render_wikitext("[[File:Photo.jpg]]", image_map={"Photo.jpg": "/api/v1/files/1/"})

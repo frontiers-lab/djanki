@@ -9,7 +9,7 @@ implementation until the Rust renderer lands.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from urllib import error, request
 
 from apps.core.exceptions import ParserServiceError
@@ -84,8 +84,13 @@ class RemoteWikitextParser:
         link_prefix: str = "/wiki/",
         image_map: Mapping[str, str] | None = None,
         interwiki_map: Mapping[str, str] | None = None,
+        existing_titles: Set[str] | None = None,
     ) -> str:
         """Render through the service's render-v1 endpoint.
+
+        ``existing_titles`` is sent only when the caller supplies it, so the
+        service can distinguish "no red links" (absent) from "no titles exist"
+        (an empty array).
 
         Raises:
             ParserServiceError: If the service is unreachable or drifts from the
@@ -99,6 +104,8 @@ class RemoteWikitextParser:
             payload["images"] = dict(image_map)
         if interwiki_map:
             payload["interwiki"] = dict(interwiki_map)
+        if existing_titles is not None:
+            payload["existing_titles"] = sorted(existing_titles)
         data = self._post(
             "/internal/v1/render",
             payload,

@@ -21,12 +21,12 @@
     {
       "name": "level-two-heading",
       "wikitext": "== History ==",
-      "html": "<h2>History</h2>"
+      "html": "<h2 id=\"History\">History</h2>"
     },
     {
       "name": "level-three-heading-trims-whitespace",
       "wikitext": "=== Deep === ",
-      "html": "<h3>Deep</h3>"
+      "html": "<h3 id=\"Deep\">Deep</h3>"
     },
     {
       "name": "internal-link",
@@ -91,7 +91,7 @@
     {
       "name": "heading-followed-by-paragraph",
       "wikitext": "== H ==\nBody",
-      "html": "<h2>H</h2>\n<p>Body</p>"
+      "html": "<h2 id=\"H\">H</h2>\n<p>Body</p>"
     },
     {
       "name": "emphasis-inside-link-caption",
@@ -247,6 +247,122 @@
       "name": "syntaxhighlight-code-is-not-scanned-for-references",
       "wikitext": "<syntaxhighlight><ref>x</ref></syntaxhighlight>",
       "html": "<pre class=\"mw-highlight\"><code>&lt;ref&gt;x&lt;/ref&gt;</code></pre>"
+    },
+    {
+      "name": "nowiki-is-escaped-and-not-parsed",
+      "wikitext": "<nowiki>[[Foo]] & <b>x</b></nowiki>",
+      "html": "<p>[[Foo]] &amp; &lt;b&gt;x&lt;/b&gt;</p>"
+    },
+    {
+      "name": "nowiki-hides-reference-tags",
+      "wikitext": "<nowiki><ref>x</ref></nowiki>",
+      "html": "<p>&lt;ref&gt;x&lt;/ref&gt;</p>"
+    },
+    {
+      "name": "pre-block-is-escaped",
+      "wikitext": "<pre>a & b\n  keep</pre>",
+      "html": "<pre>a &amp; b\n  keep</pre>"
+    },
+    {
+      "name": "inline-code-is-escaped-and-not-parsed",
+      "wikitext": "Use <code>[[Foo]] < y</code> here",
+      "html": "<p>Use <code>[[Foo]] &lt; y</code> here</p>"
+    },
+    {
+      "name": "line-break-tag",
+      "wikitext": "a<br>b",
+      "html": "<p>a<br>b</p>"
+    },
+    {
+      "name": "horizontal-rule",
+      "wikitext": "before\n----\nafter",
+      "html": "<p>before</p>\n<hr>\n<p>after</p>"
+    },
+    {
+      "name": "superscript-and-subscript",
+      "wikitext": "H<sub>2</sub>O and x<sup>2</sup>",
+      "html": "<p>H<sub>2</sub>O and x<sup>2</sup></p>"
+    },
+    {
+      "name": "superscript-renders-inline-markup",
+      "wikitext": "x<sup>'''2'''</sup>",
+      "html": "<p>x<sup><strong>2</strong></sup></p>"
+    },
+    {
+      "name": "heading-ids-are-unique",
+      "wikitext": "== History ==\n== History ==",
+      "html": "<h2 id=\"History\">History</h2>\n<h2 id=\"History_2\">History</h2>"
+    },
+    {
+      "name": "heading-id-strips-link-markup",
+      "wikitext": "== [[Foo|Bar]] ==\n== A B ==",
+      "html": "<h2 id=\"Bar\"><a href=\"/wiki/Foo\">Bar</a></h2>\n<h2 id=\"A_B\">A B</h2>"
+    },
+    {
+      "name": "table-of-contents-marker",
+      "wikitext": "__TOC__\n== A ==\n=== B ===\n== A ==",
+      "html": "<div class=\"toc\"><ul><li><a href=\"#A\">A</a></li><li><a href=\"#B\">B</a></li><li><a href=\"#A_2\">A</a></li></ul></div>\n<h2 id=\"A\">A</h2>\n<h3 id=\"B\">B</h3>\n<h2 id=\"A_2\">A</h2>"
+    },
+    {
+      "name": "red-link-when-title-is-missing",
+      "wikitext": "[[Existing Page]] and [[Missing Page]]",
+      "existing_titles": [
+        "existing page"
+      ],
+      "html": "<p><a href=\"/wiki/Existing_Page\">Existing Page</a> and <a class=\"new\" href=\"/wiki/Missing_Page\">Missing Page</a></p>"
+    },
+    {
+      "name": "red-link-with-empty-existing-set",
+      "wikitext": "[[Missing]]",
+      "existing_titles": [],
+      "html": "<p><a class=\"new\" href=\"/wiki/Missing\">Missing</a></p>"
+    },
+    {
+      "name": "table-cell-extended-attributes",
+      "wikitext": "{| class=\"wikitable\" style=\"width:100%\"\n|-\n| class=\"a\" id=\"b\" style=\"color:red\" colspan=\"2\" rowspan=\"3\" scope=\"col\" | X\n|}",
+      "html": "<table class=\"wikitable\" style=\"width:100%\"><tr><td class=\"a\" id=\"b\" style=\"color:red\" colspan=\"2\" rowspan=\"3\" scope=\"col\">X</td></tr></table>"
+    },
+    {
+      "name": "image-alignment-and-explicit-size",
+      "wikitext": "[[File:Photo.jpg|thumb|upright|left|200x150px|A caption]]",
+      "images": {
+        "Photo.jpg": "/api/v1/files/1/"
+      },
+      "html": "<p><figure><img src=\"/api/v1/files/1/\" alt=\"A caption\" class=\"mw-align-left mw-upright\" width=\"200\" height=\"150\"><figcaption>A caption</figcaption></figure></p>"
+    },
+    {
+      "name": "image-frame-ignores-size",
+      "wikitext": "[[File:Photo.jpg|frame|300px|Framed]]",
+      "images": {
+        "Photo.jpg": "/api/v1/files/1/"
+      },
+      "html": "<p><figure><img src=\"/api/v1/files/1/\" alt=\"Framed\"><figcaption>Framed</figcaption></figure></p>"
+    },
+    {
+      "name": "image-frameless-with-alignment",
+      "wikitext": "[[File:Photo.jpg|frameless|right|Cap]]",
+      "images": {
+        "Photo.jpg": "/api/v1/files/1/"
+      },
+      "html": "<p><figure><img src=\"/api/v1/files/1/\" alt=\"Cap\" class=\"mw-align-right\"><figcaption>Cap</figcaption></figure></p>"
+    },
+    {
+      "name": "gallery-renders-mapped-images-and-plain-text",
+      "wikitext": "<gallery>\nPhoto.jpg|A caption\nMissing.jpg|Nope\n</gallery>",
+      "images": {
+        "Photo.jpg": "/api/v1/files/1/"
+      },
+      "html": "<ul class=\"gallery\"><li><img src=\"/api/v1/files/1/\" alt=\"A caption\"><span class=\"gallery-caption\">A caption</span></li><li>Missing.jpg|Nope</li></ul>"
+    },
+    {
+      "name": "self-closing-gallery-is-empty",
+      "wikitext": "<gallery/>",
+      "html": "<ul class=\"gallery\"></ul>"
+    },
+    {
+      "name": "unclosed-gallery-stays-escaped-text",
+      "wikitext": "<gallery>\nPhoto.jpg",
+      "html": "<p>&lt;gallery&gt;\nPhoto.jpg</p>"
     }
   ]
 }

@@ -49,6 +49,7 @@ from apps.core.permissions import can, can_review_suppressed, can_view_deleted
 from apps.core.selectors import find_deleted_page
 from apps.core.services.content import copy_properties
 from apps.core.services.diff import diff_revisions
+from apps.core.services.links import existing_render_titles
 from apps.core.services.moves import move_page
 from apps.core.services.interwiki import interwiki_render_map
 from apps.core.services.pages import create_page, delete_page, edit_page, restore_page
@@ -260,7 +261,10 @@ def page_view(request, title: str) -> HttpResponse:
             content = render_markdown_text(main_text, image_map=images)
         else:
             content = render_wikitext(
-                main_text, image_map=images, interwiki_map=interwiki_render_map()
+                main_text,
+                image_map=images,
+                interwiki_map=interwiki_render_map(),
+                existing_titles=existing_render_titles(main_text),
             )
         content = str(
             apply_filters(
@@ -541,7 +545,12 @@ def edit_preview_view(request, title: str) -> JsonResponse:
     if content_model == ContentModel.MARKDOWN:
         html = render_markdown_text(text, image_map=images)
     else:
-        html = render_wikitext(text, image_map=images, interwiki_map=interwiki_render_map())
+        html = render_wikitext(
+            text,
+            image_map=images,
+            interwiki_map=interwiki_render_map(),
+            existing_titles=existing_render_titles(text),
+        )
     html = str(apply_filters("render.html", html, page=page, content_model=content_model))
     html = convert_html(html, variant)
     return JsonResponse({"html": html, "media": media_map})
@@ -1231,7 +1240,12 @@ def _file_page_response(
     if main_slot.content_model == ContentModel.MARKDOWN:
         content = render_markdown_text(main_text, image_map=images)
     else:
-        content = render_wikitext(main_text, image_map=images, interwiki_map=interwiki_render_map())
+        content = render_wikitext(
+            main_text,
+            image_map=images,
+            interwiki_map=interwiki_render_map(),
+            existing_titles=existing_render_titles(main_text),
+        )
     content = str(
         apply_filters(
             "render.html",

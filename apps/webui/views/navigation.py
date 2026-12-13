@@ -56,6 +56,7 @@ from apps.core.selectors import (
     revision_tags_prefetch,
 )
 from apps.core.services.interwiki import interwiki_render_map
+from apps.core.services.links import existing_render_titles
 from apps.core.services.pages import suppress_revision
 from apps.core.services.parser import render_markdown_text, render_wikitext
 from apps.core.services.patrol import patrol_revision
@@ -201,7 +202,12 @@ def revision_view(request, lookup: str) -> HttpResponse:
     content = (
         render_markdown_text(main_text, image_map=images)
         if main_slot.content_model == ContentModel.MARKDOWN
-        else render_wikitext(main_text, image_map=images, interwiki_map=interwiki_render_map())
+        else render_wikitext(
+            main_text,
+            image_map=images,
+            interwiki_map=interwiki_render_map(),
+            existing_titles=existing_render_titles(main_text),
+        )
     )
     content = str(
         apply_filters(

@@ -92,6 +92,7 @@ fn render_text(text: &str, link_prefix: &str, images: &BTreeMap<String, String>)
                         link_prefix,
                         images,
                         &interwiki,
+                        None,
                     ));
                     index = end + 2;
                     continue;

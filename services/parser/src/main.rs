@@ -8,7 +8,7 @@
 //! The service has no dependencies and speaks plain HTTP/1.1 with `Connection:
 //! close`, so it builds and runs anywhere a Rust toolchain exists.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -418,7 +418,25 @@ fn handle_render(
             }
         }
     }
-    let html = render_html(wikitext, link_prefix, &images, &interwiki);
+    let existing_titles = match value.get("existing_titles") {
+        Some(crate::json::Json::Array(entries)) => {
+            let mut titles = BTreeSet::new();
+            for entry in entries {
+                if let Some(title) = entry.as_str() {
+                    titles.insert(title.to_string());
+                }
+            }
+            Some(titles)
+        }
+        _ => None,
+    };
+    let html = render_html(
+        wikitext,
+        link_prefix,
+        &images,
+        &interwiki,
+        existing_titles.as_ref(),
+    );
     let response = format!("{{\"html\":\"{}\"}}", json::escape(&html));
     respond(
         writer,
