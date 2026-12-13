@@ -39,7 +39,7 @@ from apps.core.models.revision import Revision
 from apps.core.models.site import SiteConfig
 from apps.core.namespaces import CATEGORY, namespace_name, namespaces_info
 from apps.core.permissions import can, can_review_suppressed
-from apps.core.selectors import page_history, visible_pages
+from apps.core.selectors import page_history, visible_pages, watcher_count
 from apps.core.services.diff import diff_revisions
 from apps.core.titles import normalize_title
 from apps.core.services.interwiki import (
@@ -274,6 +274,7 @@ def special_page_info_view(request) -> HttpResponse:
             {
                 "page": page,
                 "size": main.size if main is not None else 0,
+                "watchers": watcher_count(page),
                 "protections": [row for row in page.protections.all() if row.is_active],
                 "categories": [
                     binding.display_title

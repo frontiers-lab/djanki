@@ -34,9 +34,10 @@ from zoneinfo import ZoneInfo
 
 from apps.core.exceptions import ContentValidationError
 from apps.core.models.revision import Revision
+from apps.core.models.title_binding import TitleBinding
 from apps.core.namespaces import is_known_namespace, namespace_name, namespaces_info
-from apps.core.permissions import can, can_review_suppressed
-from apps.core.selectors import active_primary_bindings_prefetch, visible_pages
+from apps.core.permissions import can, can_view_deleted
+from apps.core.selectors import active_primary_bindings_prefetch
 from apps.echo.services.notifications import (
     get_notification_preference,
     update_notification_preference,
@@ -91,6 +92,11 @@ from apps.user.services.audit import (
     EVENT_PASSWORD_RESET_THROTTLED,
     is_password_reset_throttled,
     record_auth_event,
+)
+from apps.user.services.contributions import (
+    ContributionFilters,
+    contributions_queryset,
+    resolve_contribution_bounds,
 )
 from apps.user.services.credentials import (
     create_bot_credential,
@@ -1013,8 +1019,21 @@ def _resolve_contributor(identifier: str):
     return None, None
 
 
+def _flag_param(request: HttpRequest, name: str) -> bool:
+    """Read a MediaWiki-style boolean flag (``0``/``false`` turns it off)."""
+    if name not in request.GET:
+        return False
+    return request.GET.get(name, "").strip().lower() not in {"0", "false", "no", "off", ""}
+
+
 def contributions_view(request: HttpRequest, username: str) -> HttpResponse:
-    """Render a user profile and their visible revisions."""
+    """Render a user profile and their visible revisions.
+
+    The listing accepts ``namespace``, ``tag``, ``hideminor``, ``top`` (current
+    revision of each page), ``deleted`` (deleted contributions for reviewers),
+    ``month``/``year`` and ``start``/``end``. Malformed date filters are
+    ignored so a bad bookmark still renders the profile.
+    """
     target_user, author_ip = _resolve_contributor(username)
     if target_user is None and author_ip is None:
         raise Http404
@@ -1024,26 +1043,62 @@ def contributions_view(request: HttpRequest, username: str) -> HttpResponse:
     if namespace_filter is not None and not is_known_namespace(namespace_filter):
         namespace_filter = None
 
-    revisions = Revision.objects.filter(
-        deleted=False,
-        page_id__in=visible_pages(request.user).values("pk"),
-    ).select_related("page", "author")
-    if target_user is not None:
-        revisions = revisions.filter(author=target_user)
-    else:
-        revisions = revisions.filter(author__isnull=True, author_ip=author_ip)
-    if namespace_filter is not None:
-        revisions = revisions.filter(page__namespace=namespace_filter)
-    if not can_review_suppressed(request.user):
-        revisions = revisions.filter(suppressed=False)
-    revisions = revisions.prefetch_related(
-        active_primary_bindings_prefetch("page__title_bindings")
-    ).order_by("-created_at", "-pk")
+    raw_start = request.GET.get("start", "")
+    raw_end = request.GET.get("end", "")
+    raw_year = request.GET.get("year", "")
+    raw_month = request.GET.get("month", "")
+    try:
+        start, end = resolve_contribution_bounds(
+            year=raw_year,
+            month=raw_month,
+            start=raw_start,
+            end=raw_end,
+        )
+    except ValueError:
+        start = end = None
+
+    deleted_allowed = can_view_deleted(request.user)
+    filters = ContributionFilters(
+        namespace=namespace_filter,
+        tag=(request.GET.get("tag") or "").strip(),
+        hide_minor=_flag_param(request, "hideminor"),
+        top_only=_flag_param(request, "top"),
+        deleted=_flag_param(request, "deleted") and deleted_allowed,
+        start=start,
+        end=end,
+    )
+    revisions = contributions_queryset(
+        viewer=request.user,
+        author=target_user,
+        author_ip=author_ip,
+        filters=filters,
+    ).prefetch_related(active_primary_bindings_prefetch("page__title_bindings"))
+    revisions = revisions.order_by("-created_at", "-pk")
 
     page_obj = Paginator(revisions, 50).get_page(request.GET.get("page"))
+    # Deleting a page releases its active binding, so a deleted-contribution row
+    # has no current title. Resolve the newest historical binding once for the
+    # whole page instead of issuing a title query per row.
+    missing_title_ids = {
+        revision.page_id for revision in page_obj if not revision.page.primary_title
+    }
+    historical_titles: dict[int, str] = {}
+    if missing_title_ids:
+        bindings = (
+            TitleBinding.objects.filter(page_id__in=missing_title_ids)
+            .order_by("page_id", "-id")
+            .values_list("page_id", "display_title")
+        )
+        for page_id, display_title in bindings:
+            historical_titles.setdefault(page_id, display_title)
     rows = [
         {
             "revision": revision,
+            "page_title": (
+                revision.page.primary_title
+                or historical_titles.get(revision.page_id)
+                or f"Page {revision.page_id}"
+            ),
             "page_url": _page_url(revision.page),
             "diff_url": reverse("wiki-page", kwargs={"title": _title_for_diff(revision.page)})
             + f"?diff=prev&oldid={revision.pk}",
@@ -1080,6 +1135,17 @@ def contributions_view(request: HttpRequest, username: str) -> HttpResponse:
             "namespace": namespace_filter,
             "namespaces": namespaces_info(),
             "can_block": can(request.user, "block"),
+            "can_view_deleted": deleted_allowed,
+            "filters": {
+                "month": raw_month,
+                "year": raw_year,
+                "start": raw_start,
+                "end": raw_end,
+                "tag": filters.tag,
+                "hide_minor": filters.hide_minor,
+                "top": filters.top_only,
+                "deleted": filters.deleted,
+            },
         },
     )
 

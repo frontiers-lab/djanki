@@ -35,6 +35,10 @@
         <dt>{% ui "Revision" %}</dt>
         <dd>{{ revision.pk }} <span class="faint">(#{{ revision.page_rev_number }})</span></dd>
       </div>
+      <div class="running-head__pair">
+        <dt>{% ui "Size" %}</dt>
+        <dd>{{ main_size|filesizeformat }} <span class="faint">{{ byte_change_label }}</span></dd>
+      </div>
     </dl>
   </header>
 

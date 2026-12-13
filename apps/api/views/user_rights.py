@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django.contrib.auth.models import Group
 from django.db.models import Count
+from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
 from rest_framework.exceptions import NotAuthenticated, ValidationError
@@ -20,17 +21,40 @@ from apps.api.serializers.user_rights import (
     UserRightsSerializer,
 )
 from apps.api.views.users import get_user_or_404
-from apps.core.models.revision import Revision
-from apps.core.permissions import can_review_suppressed, require
-from apps.core.selectors import revision_tags_prefetch, visible_pages
+from apps.core.permissions import require
+from apps.core.selectors import revision_tags_prefetch
 from apps.core.services.patrol import patrol_revision
 from apps.core.services.revisions import resolve_revision
+from apps.user.services.contributions import (
+    ContributionFilters,
+    contributions_queryset,
+    resolve_contribution_bounds,
+)
 from apps.user.services.preferences import get_preferences
 from apps.user.services.rights import (
     GROUP_METADATA,
     change_user_groups,
     user_rights_state,
 )
+
+
+def _flag(params, *names: str) -> bool:
+    """Return whether any of ``names`` is present with a truthy query value.
+
+    MediaWiki-style ``0``/``false``/``no``/``off`` values and an explicitly
+    empty value all count as false, so ``?top=0`` and ``?top=`` do not enable
+    the filter.
+    """
+    for name in names:
+        if name in params:
+            return params.get(name, "").strip().lower() not in {
+                "",
+                "0",
+                "false",
+                "no",
+                "off",
+            }
+    return False
 
 
 class UserDetailView(APIView):
@@ -107,35 +131,62 @@ class UserContributionsView(APIView):
     serializer_class = RevisionBriefSerializer
 
     def get(self, request, user_id: int):
-        """Return paginated contributions, optionally filtered by namespace."""
+        """Return paginated contributions with the shared contribution filters.
+
+        Supported query parameters are ``namespace``, ``tag``, ``hide_minor``
+        (or ``hideminor``), ``top`` (top revision of each page) and ``deleted``
+        (deleted contributions, reviewers only), plus ``year``/``month``,
+        ``start``/``end`` and the legacy ``before`` bound. ``limit`` caps the
+        page size at 500.
+        """
         require(request.user, "read")
         target = get_user_or_404(user_id)
-        queryset = (
-            Revision.objects.filter(
-                author=target,
-                deleted=False,
-                page_id__in=visible_pages(request.user).values("pk"),
+        params = request.query_params
+
+        namespace_raw = params.get("namespace", "")
+        namespace: int | None = None
+        if namespace_raw:
+            if not namespace_raw.isdigit():
+                raise ValidationError({"namespace": "This must be an integer."})
+            namespace = int(namespace_raw)
+
+        try:
+            start, end = resolve_contribution_bounds(
+                year=params.get("year", ""),
+                month=params.get("month", ""),
+                start=params.get("start", ""),
+                end=params.get("end", ""),
             )
-            .select_related("page", "author")
-            .prefetch_related(revision_tags_prefetch())
+        except ValueError as exc:
+            raise ValidationError({"start": str(exc)}) from exc
+
+        filters = ContributionFilters(
+            namespace=namespace,
+            tag=(params.get("tag") or "").strip(),
+            hide_minor=_flag(params, "hide_minor", "hideminor"),
+            top_only=_flag(params, "top", "top_only"),
+            deleted=_flag(params, "deleted", "deleted_only"),
+            start=start,
+            end=end,
         )
-        namespace = request.query_params.get("namespace", "")
-        if namespace.isdigit():
-            queryset = queryset.filter(page__namespace=int(namespace))
-        before = request.query_params.get("before", "")
+        queryset = contributions_queryset(viewer=request.user, author=target, filters=filters)
+
+        before = params.get("before", "")
         if before:
-            parsed = parse_datetime(before)
-            if parsed is None:
+            parsed_before = parse_datetime(before)
+            if parsed_before is None:
                 raise ValidationError({"before": "Enter an ISO 8601 timestamp."})
-            queryset = queryset.filter(created_at__lt=parsed)
-        if not can_review_suppressed(request.user):
-            queryset = queryset.filter(suppressed=False)
+            if timezone.is_naive(parsed_before):
+                parsed_before = timezone.make_aware(parsed_before, timezone.get_current_timezone())
+            queryset = queryset.filter(created_at__lt=parsed_before)
+
+        queryset = queryset.prefetch_related(revision_tags_prefetch()).order_by(
+            "-created_at", "-pk"
+        )
         paginator = PageNumberPagination()
         paginator.page_size_query_param = "limit"
         paginator.max_page_size = 500
-        page = paginator.paginate_queryset(
-            queryset.order_by("-created_at", "-pk"), request, view=self
-        )
+        page = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response(RevisionBriefSerializer(page, many=True).data)
 
 

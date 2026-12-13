@@ -50,7 +50,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | GET/POST | `/api/v1/tags/` | List the change-tag registry (`name`/`active` filters) or define/update a tag |
 | PATCH | `/api/v1/tags/{name}/` | Activate or deactivate a tag (`active`) |
 | GET | `/api/v1/tags/{name}/revisions/` | Paginated revision applications for auditors |
-| GET | `/api/v1/pages/{id}/` | Page metadata, including `page_image` |
+| GET | `/api/v1/pages/{id}/` | Page metadata, including `page_image` and `watchers` |
 | DELETE | `/api/v1/pages/{id}/` | Soft-delete |
 | POST | `/api/v1/pages/{id}/edit` | Create a revision |
 | GET | `/api/v1/pages/{id}/revisions/` | Paginated history |
@@ -74,7 +74,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | GET/POST | `/api/v1/users/{id}/rights/` | Read groups/grants/permissions; add/remove groups with `add`, `remove`, `reason`, `expires_at` |
 | POST | `/api/v1/users/{id}/rename` | Rename an account (`username`, optional `reason`/`move_pages`); requires `user.change_user_rights` (ADR 0042) |
 | GET/PATCH | `/api/v1/users/me/preferences/` | Read or patch the caller's preferences |
-| GET | `/api/v1/users/{id}/contributions/` | Paginated contributions (`namespace`, `before`, `limit`) |
+| GET | `/api/v1/users/{id}/contributions/` | Paginated contributions (`namespace`, `tag`, `hide_minor`, `top`, `deleted`, `year`/`month`, `start`/`end`, legacy `before`, `limit`) |
 | GET | `/api/v1/groups/` | Group metadata and permissions |
 | POST | `/api/v1/revisions/{lookup}/patrol` | Mark a revision patrolled/unpatrolled |
 | POST | `/api/v1/revisions/{lookup}/thanks` | Thank the revision author (`201`); self-thanks and duplicates return `400`/`409`, hidden revisions `404` |
@@ -113,7 +113,14 @@ permission_denied`. Preferences cover language, timezone, signature, email
 opt-ins, watchlist defaults and recent-changes defaults; `rc_last_visit` is read-only.
 The contributions endpoint hides suppressed revisions without `core.suppress_page`,
 limits rows to pages visible to the caller and prefetches each row's tag relation so
-the `tags` field does not issue a query per revision.
+the `tags` field does not issue a query per revision. It shares
+`apps.user.services.contributions` with the web page and MediaWiki adapter:
+`tag` filters by change tag, `hide_minor`/`hideminor` drops minor edits,
+`top`/`top_only` keeps only each page's current revision, and `deleted` lists
+deleted contributions only. `year` with `month` (or an HTML `month=YYYY-MM`) and
+inclusive `start`/`end` bounds narrow the timestamp; date-only ends cover the
+whole day. `deleted=1` returns nothing unless the caller holds `core.delete_page`
+or `core.suppress_page`.
 
 Read endpoints require the `read` right: `/api/v1/categories/members/`,
 `/api/v1/categories/bindings/`, `/api/v1/titles/bindings/`,
@@ -170,6 +177,10 @@ Page responses include:
 - `categories` — active, reader-visible category titles; server-managed
   `CategoryBinding.is_tracking` rows are omitted to match the web footer and
   MediaWiki's default `prop=categories` output
+- `watchers` — the page's unexpired watcher count on the detail endpoint, or
+  `null` on list responses. Counts only: watcher identities are never exposed.
+  Expired watches do not count, and the number is computed only after the page
+  read check (ADR 0070).
 
 Revision responses (`current_revision`, history rows and revision detail) include
 `tags`, the applied change tag names. Recent changes prefetch the tag relation and
@@ -486,7 +497,9 @@ accepts `augroup`,
 `auprefix` and `auprop=groups|editcount|registration`; `allcategories` enumerates
 category titles (`aclimit`/`acfrom`); `allimages` lists active file records with
 `ailimit`/`aifrom` and download URLs; `usercontribs` returns one account's or IP's
-edits (`ucuser`, `uclimit`, `ucnamespace`, `ucstart`, `ucend`); `blocks` lists active
+edits (`ucuser`, `uclimit`, `ucnamespace`, `ucstart`, `ucend`, `ucyear`,
+`ucmonth`, `uctag`, `ucshow=top|minor|!minor`), using the shared contribution
+filters; `blocks` lists active
 blocks by `bkusers` or `bkip` (`bklimit`); `logevents` maps operation-log entries to
 MediaWiki log type/action (`letype`/`lelimit`) and hides delete logs without the
 delete review right; `tags` lists the change-tag registry
@@ -515,8 +528,9 @@ email and preference options, or the anonymous marker. Unknown metas are a
 `badvalue` error.
 
 `action=query` supports `prop=info|revisions|categories|links|images|imageinfo|fileusage|pageimages`.
-`inprop=url|protection` adds `fullurl` and a MediaWiki-style
-`editurl` (`/wiki/{title}?action=edit`), plus active protection rows to `prop=info`; unknown inprops are a `badvalue` error. `categories` reads
+`inprop=url|protection|watchers` adds `fullurl` and a MediaWiki-style
+`editurl` (`/wiki/{title}?action=edit`), active protection rows, and the page's
+unexpired watcher count to `prop=info`; unknown inprops are a `badvalue` error. `categories` reads
 the properties slot and emits registered category-namespace titles with their effective
 `sortkey`; `links` uses the
 parser's link extraction, strips fragments, deduplicates and resolves namespace

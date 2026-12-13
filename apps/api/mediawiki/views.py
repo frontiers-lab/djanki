@@ -49,7 +49,7 @@ from apps.core.selectors import (
     public_tag_usage_count,
     revision_tags_prefetch,
     title_binding_history,
-    visible_pages,
+    watcher_count,
 )
 from apps.core.titles import normalize_title
 from apps.core.services.moves import move_page
@@ -106,6 +106,11 @@ from apps.user.services.blocks import (
     unblock_block,
     unblock_ip,
     unblock_user,
+)
+from apps.user.services.contributions import (
+    ContributionFilters,
+    contributions_queryset,
+    resolve_contribution_bounds,
 )
 from apps.user.services.email import send_user_email
 from apps.user.services.preferences import get_preferences, update_preferences
@@ -689,6 +694,8 @@ class MediaWikiActionView(APIView):
                 payload["editurl"] = f"{page_path}?action=edit"
             if "protection" in inprops:
                 payload["protection"] = self._protection_rows(page)
+            if "watchers" in inprops:
+                payload["watchers"] = watcher_count(page)
         return payload, continuation
 
     @staticmethod
@@ -818,6 +825,8 @@ class MediaWikiActionView(APIView):
                 payload["editurl"] = f"{page_path}?action=edit"
             if "protection" in inprops:
                 payload["protection"] = self._protection_rows(page)
+            if "watchers" in inprops:
+                payload["watchers"] = watcher_count(page)
         key = str(file_record.pk) if file_record is not None else None
         return key, payload, continuation
 
@@ -1588,6 +1597,10 @@ class MediaWikiActionView(APIView):
                 values["ucnamespace"],
                 values["ucstart"],
                 values["ucend"],
+                tag=values["uctag"],
+                show=values["ucshow"],
+                year=values["ucyear"],
+                month=values["ucmonth"],
             )
         if "blocks" in modules:
             payload["blocks"] = self._blocks(
@@ -1924,38 +1937,57 @@ class MediaWikiActionView(APIView):
         namespace: str,
         start: str,
         end: str,
+        *,
+        tag: str = "",
+        show: str = "",
+        year: str = "",
+        month: str = "",
     ) -> list[dict]:
-        """Return one account's (or IP's) visible revisions."""
-        from django.utils.dateparse import parse_datetime
+        """Return one account's (or IP's) visible revisions.
 
+        ``ucshow`` accepts the MediaWiki subset ``top`` (current revision of
+        each page), ``minor`` (minor edits only) and ``!minor`` (hide minor
+        edits). ``uctag`` filters by change tag, ``ucyear``/``ucmonth`` narrow
+        to a calendar month and ``ucstart``/``ucend`` to an inclusive range.
+        All rules come from the shared contribution service.
+        """
         target = WikiUser.objects.filter(username__iexact=username).first()
-        revisions = Revision.objects.filter(
-            deleted=False,
-            page_id__in=visible_pages(request.user).values("pk"),
-        ).select_related("page", "author")
-        if target is not None:
-            revisions = revisions.filter(author=target)
-        else:
+        author_ip: str | None = None
+        if target is None:
             try:
-                address = str(ipaddress.ip_address(username))
+                author_ip = str(ipaddress.ip_address(username))
             except ValueError as exc:
                 raise serializers.ValidationError({"ucuser": "No such user."}) from exc
-            revisions = revisions.filter(author__isnull=True, author_ip=address)
+
         namespaces = self._namespace_filter(namespace)
-        if namespaces:
+        shows = self._split_flags(show)
+        try:
+            bounds_start, bounds_end = resolve_contribution_bounds(
+                year=year,
+                month=month,
+                start=start,
+                end=end,
+            )
+        except ValueError as exc:
+            raise serializers.ValidationError({"ucstart": str(exc)}) from exc
+
+        filters = ContributionFilters(
+            namespace=namespaces[0] if len(namespaces) == 1 else None,
+            tag=tag.strip(),
+            hide_minor="!minor" in shows,
+            minor_only="minor" in shows,
+            top_only="top" in shows,
+            start=bounds_start,
+            end=bounds_end,
+        )
+        revisions = contributions_queryset(
+            viewer=request.user,
+            author=target,
+            author_ip=author_ip,
+            filters=filters,
+        )
+        if len(namespaces) > 1:
             revisions = revisions.filter(page__namespace__in=namespaces)
-        if start:
-            parsed_start = parse_datetime(start)
-            if parsed_start is None:
-                raise serializers.ValidationError({"ucstart": "Use an ISO-8601 timestamp."})
-            revisions = revisions.filter(created_at__gte=parsed_start)
-        if end:
-            parsed_end = parse_datetime(end)
-            if parsed_end is None:
-                raise serializers.ValidationError({"ucend": "Use an ISO-8601 timestamp."})
-            revisions = revisions.filter(created_at__lte=parsed_end)
-        if not can_review_suppressed(request.user):
-            revisions = revisions.filter(suppressed=False)
 
         rows = []
         for revision in revisions.order_by("-created_at", "-pk")[:limit]:

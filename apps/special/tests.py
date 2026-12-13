@@ -21,6 +21,8 @@ from apps.special.services.listings import (
     resolve_params,
 )
 from apps.user.services.blocks import block_user
+from apps.user.services.watchlist import watch_page
+from apps.user.models import Watch
 from tests.factories import make_page, make_revision, make_user
 
 pytestmark = pytest.mark.django_db
@@ -358,6 +360,31 @@ def test_page_info_shows_protection_and_categories(user):
     assert "Info Page" in body
     assert "sysop" in body
     assert "Info Category" in body
+
+
+def test_page_info_shows_watcher_count_only(user, plain_user):
+    """Page info counts unexpired watchers and is gated by the read right."""
+    page = make_page(title="Watched Info Page", author=user)
+    other = make_page(title="Unwatched Info Page", author=user)
+    # Creating a page auto-watches it for a user whose preference allows it.
+    Watch.objects.filter(user=user).delete()
+    watch_page(user=user, page=page)
+    watch_page(user=plain_user, page=page)
+    client = Client()
+    client.force_login(user)
+
+    watched = client.get("/special/page-info/", {"title": "Watched Info Page"})
+    unwatched = client.get("/special/page-info/", {"title": "Unwatched Info Page"})
+
+    assert watched.status_code == 200
+    assert watched.context["watchers"] == 2
+    assert unwatched.context["watchers"] == 0
+    assert other.pk != page.pk
+
+    reader_without_right = Client()
+    reader_without_right.force_login(plain_user)
+    denied = reader_without_right.get("/special/page-info/", {"title": "Watched Info Page"})
+    assert denied.status_code == 403
 
 
 def test_category_tree_nests_child_under_parent(user):

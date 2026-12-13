@@ -161,6 +161,10 @@ class MediaWikiActionSerializer(serializers.Serializer):
     ucnamespace = serializers.CharField(required=False, allow_blank=True, default="")
     ucstart = serializers.CharField(required=False, allow_blank=True, default="")
     ucend = serializers.CharField(required=False, allow_blank=True, default="")
+    uctag = serializers.CharField(required=False, allow_blank=True, default="")
+    ucshow = serializers.CharField(required=False, allow_blank=True, default="")
+    ucyear = serializers.CharField(required=False, allow_blank=True, default="")
+    ucmonth = serializers.CharField(required=False, allow_blank=True, default="")
     bkusers = serializers.CharField(required=False, allow_blank=True, default="")
     bkip = serializers.CharField(required=False, allow_blank=True, default="")
     bklimit = serializers.IntegerField(required=False, default=10, min_value=1, max_value=500)
@@ -265,7 +269,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
     SUPPORTED_RVPROPS = frozenset(
         {"ids", "timestamp", "user", "comment", "size", "flags", "content", "tags"}
     )
-    SUPPORTED_INPROPS = frozenset({"url", "protection"})
+    SUPPORTED_INPROPS = frozenset({"url", "protection", "watchers"})
     SUPPORTED_PIPROPS = frozenset({"name", "original", "thumbnail"})
     SUPPORTED_METAS = frozenset({"siteinfo", "userinfo", "tokens"})
     SUPPORTED_GENERATORS = frozenset({"allpages", "categorymembers"})

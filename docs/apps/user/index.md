@@ -492,6 +492,13 @@ with no existing page is reported as a per-line failure rather than aborting the
 batch. Watching requires an existing `Page` (unlike MediaWiki, which can watch a
 title before creation).
 
+`apps.core.selectors.watcher_count(page)` counts unexpired rows through the same
+`unexpired_watch_q()` predicate. It is used by `/special/page-info/`, the REST
+page detail `watchers` field and MediaWiki `prop=info&inprop=watchers`; only the
+count is exposed, never watcher identities, and the caller must already hold
+read access to the page. See
+[ADR 0070](../../arch/decisions/0070-watcher-counts-history-sizes-and-contribution-filters.md).
+
 - REST: `POST/DELETE /api/v1/pages/{id}/watch`, `GET /api/v1/watchlist/`
   (responses include `expires_at`).
 - MediaWiki: `action=watch` (with optional `expiry` and `unwatch=true`) and
@@ -524,6 +531,24 @@ reuses `watchlist_pages(user)` (owner read visibility), the owner's
 `watchlist_days`, `watchlist_limit`, `watchlist_hide_minor` and
 `watchlist_hide_bots`, and always excludes deleted and suppressed revisions.
 Comments become item descriptions and each item links to its revision permalink.
+
+## Contributions
+
+`apps.user.services.contributions` is the shared query path for the browser
+`/contributions/{username}`, REST `/api/v1/users/{id}/contributions/` and
+MediaWiki `list=usercontribs`. `ContributionFilters` carries namespace, change
+tag, hide-minor / minor-only, top-revision-only, deleted and inclusive
+`start`/`end` bounds; `resolve_contribution_bounds()` turns `year`, `month`
+(including the HTML `YYYY-MM` form), `start` and `end` into aware bounds.
+
+Rows always go through `visible_pages()` and the usual suppression rule. The
+`deleted` filter lists revision-deleted rows and revisions on soft-deleted
+pages, and returns an empty queryset unless the caller holds `core.delete_page`
+or `core.suppress_page`. A deleted page's web row falls back to its newest
+released title binding because title projection releases the active binding on
+delete. The tag filter joins `revision_tags__tag` and de-duplicates with
+`DISTINCT`; every other filter is a predicate on the same select, so the listing
+keeps its constant query budget.
 
 ## Watchlist change notifications
 

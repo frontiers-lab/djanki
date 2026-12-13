@@ -383,7 +383,58 @@ def test_history_view_lists_revisions_and_links_permalinks(user):
     assert b"#1" in response.content
 
 
-def test_revision_permalink_renders_main_slot(user):
+def test_history_rows_show_main_size_and_parent_delta(user):
+    """History rows carry the main-slot size and a signed parent delta."""
+    page = create_page(title="Size Page", main_content="abc", author=user).value
+    first_revid = page.current_revision_id
+    assert first_revid is not None
+    edit_page(page_id=page.pk, author=user, base_revid=first_revid, main="abcde")
+    client = Client()
+    client.force_login(user)
+
+    response = client.get("/history/Size_Page")
+
+    assert response.status_code == 200
+    rows = {row["revision"].page_rev_number: row for row in response.context["rows"]}
+    assert rows[1]["main_size"] == 3
+    assert rows[1]["byte_change"] == 3
+    assert rows[1]["is_new"] is True
+    assert rows[2]["main_size"] == 5
+    assert rows[2]["byte_change"] == 2
+    assert rows[2]["is_new"] is False
+    assert b"+2" in response.content
+    assert b"new" in response.content
+
+
+def test_revision_permalink_shows_size_and_delta(user):
+    """A revision permalink shows the main-slot size and its parent delta."""
+    page = create_page(title="Permalink Size", main_content="abc", author=user).value
+    first_revid = page.current_revision_id
+    assert first_revid is not None
+    edited = edit_page(page_id=page.pk, author=user, base_revid=first_revid, main="abcde").value
+    client = Client()
+    client.force_login(user)
+
+    response = client.get(f"/r/{edited.pk}")
+
+    assert response.status_code == 200
+    assert response.context["main_size"] == 5
+    assert response.context["byte_change"] == 2
+    assert response.context["byte_change_label"] == "+2"
+
+
+def test_revision_permalink_labels_first_revision_new(user):
+    """The first revision has no parent, so its delta label is ``new``."""
+    page = create_page(title="First Size", main_content="abc", author=user).value
+    client = Client()
+    client.force_login(user)
+
+    response = client.get(f"/r/{page.current_revision_id}")
+
+    assert response.status_code == 200
+    assert response.context["byte_change"] == 3
+    assert response.context["byte_change_label"] == "new"
+
     """A revision permalink renders its rendered main slot and metadata."""
     page = create_page(title="Permalink Page", main_content="# H\nBody", author=user).value
     client = Client()
