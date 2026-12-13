@@ -35,10 +35,11 @@ property 应用负责分类投影。标题存放在 core 的 `properties` 槽位
 重新计算它，仅 properties 编辑会保留它。`sync_category_bindings` 将这些标题与
 `properties.categories` 合并，并记录 `CategoryBinding.is_tracking`。
 
-`apps/property/constants.py` 中的内置规范化集合会从普通页面页脚和 MediaWiki
-`prop=categories` 输出中隐藏追踪分类，与是否存在 `Category:` 页面或其中是否包含
-`__HIDDENCAT__` 无关。隐藏内容审核者默认看到它们；其他调用者可通过
-`clshow=hidden` 请求它们，行携带 `"hidden": ""` 标记。
+服务端管理的追踪分类会标记 `is_tracking`，并从普通页面页脚、REST 页面载荷和
+MediaWiki `prop=categories` 输出中隐藏。`apps/property/constants.py` 中的内置规范
+化集合会隐藏这些标题，与是否存在 `Category:` 页面或其中是否包含 `__HIDDENCAT__`
+无关。隐藏内容审核者默认看到它们；其他调用者可通过 `clshow=hidden` 请求它们，行
+携带 `"hidden": ""` 标记。
 
 ## `CategoryBinding`
 

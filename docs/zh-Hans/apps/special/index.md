@@ -21,8 +21,9 @@
 `get_listing`、`listing_sections` 和 `resolve_params`。每个列表提供
 `source(request, params)`（返回 `QuerySet` 或一个序列）和 `row(obj)`（返回预格式化的
 单元格）。`services/cells.py` 为页面、标题、修订和普通值构建 `{"text", "url"}` 单元格。
-`services/visibility.py` 应用与 `visible_pages` 相同的已删除/已隐藏过滤器（调用方仍需
-过滤 `is_deleted`）。删除/恢复的日志行需要 `can_view_deleted`。迁移 0009 为现有 wiki
+`services/visibility.py` 应用与 `visible_pages` 相同的已隐藏过滤器。已删除页面仅对
+没有 `can_view_deleted` 的调用者由数据源过滤，因此具备删除能力的管理员仍可审计
+删除历史。删除/恢复的日志行需要 `can_view_deleted`。迁移 0009 为现有 wiki
 回填链接投影；`manage.py rebuild_link_bindings` 仍是修复命令。列表还可以提供可选的
 `decorate` 钩子；渲染器会用页面的对象调用它一次，以便批量解析关联值而不产生 N+1
 查询（专用日志用它解析页面命名空间）。通用 Web 视图每页 50 条，需要 `core.read`，
@@ -64,8 +65,9 @@
 `action`、`level`（新级别）、`expiry`（`indefinite`、`expired`、`active` 或
 `soon`）和 `performer`。`soon` 使用 `DJANKI_PROTECTION_EXPIRY_WARNING_DAYS`；
 `active` 表示任何未过期行，因此包含 `soon` 选中的行。数据源应用
-`apply_visibility(..., lookup="page")` 并排除软删除页面，因此已隐藏和已删除的
-历史不会泄露给没有审核权限的读者。没有专用视图：通用列表渲染器提供分页和筛选表单。
+`apply_visibility(..., lookup="page")`，并对没有 `can_view_deleted` 的调用者隐藏
+软删除页面；具备删除能力的管理员可以审计它们，而已隐藏历史绝不会泄露给没有审核
+权限的读者。没有专用视图：通用列表渲染器提供分页和筛选表单。
 
 ## 用户与权限页面
 
@@ -84,6 +86,16 @@
 以及基于 ID 的 `Unblock` 链接。其行渲染器接收请求用户并调用
 `Block.display_target_for(user)`，因此 `hide_user` 目标会对没有 `user.hide_user` 的
 调用者显示为 `(hidden)`（包括持有 `user.block_user` 但没有隐藏权限的调用者）。
+
+## 标签管理
+
+`GET/POST /special/tags/`（`wiki-special-tags`，别名 `/wiki/Special:Tags`）是
+ADR 0026 所述变更标签注册表的浏览器界面。它列出 `core.ChangeTag` 行，含名称、
+显示名、描述、活跃状态、使用次数、定义者和定义时间，按 `q` 和 `active` 筛选，
+每页 50 条。列表需要 `core.read`；定义表单和逐行激活/停用按钮需要
+`core.manage_change_tags`，并受 CSRF 保护。所有写入都调用 `define_change_tag` /
+`set_change_tag_active`，因此页面不新增领域路径，停用也绝不会移除历史
+`RevisionTag` 行。特殊页面索引在管理权限之后链接该页面。参见 ADR 0034。
 
 ## 维护操作
 

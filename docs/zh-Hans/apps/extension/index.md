@@ -49,6 +49,11 @@ v1.1 在功能需要转换、否决或观察特定操作的位置添加逐事件
 钩子和 after 钩子是追加式的：服务可以同时发出 `page.delete`（之前）和
 `page.deleted`（之后）。
 
+Phase E2 接好了每个核心服务边界。before-action 的否决会在服务边缘转换，因此调用方
+看到的是领域错误：`HookVetoed`（修订、页面和保护服务）、`InvalidBlock`（封禁服务）
+或 `EmailUnavailable`（邮件）。事后监听器仍会传播自己的异常，从而回滚外层事务。
+parser/render 过滤器留给拥有这些调用点的工作流。
+
 ## 审计：已声明与已触发
 
 每个已声明契约、它当前在哪里触发，以及其载荷是否特定于事件。
@@ -71,12 +76,12 @@ v1.1 在功能需要转换、否决或观察特定操作的位置添加逐事件
 | `file.uploaded` | `apps/file/services/files.py:upload_file` | 通用信封 |
 | `file.moved` | `apps/file/services/files.py:move_file` | 通用信封 |
 | `interface.message_saved` | `apps/interface/services/projection.py`（直接 `emit`） | 通用信封，无操作日志行 |
-| `revision.after_create` | 尚未触发 | 类型化载荷 |
-| `page.delete`、`page.restore` | 尚未触发 | 类型化载荷 |
-| `block.create`、`block.lift` | 尚未触发 | 类型化载荷 |
-| `protection.change` | 尚未触发 | 类型化载荷 |
-| `tag.apply`、`tag.remove` | 尚未触发 | 类型化载荷 |
-| `rollback.perform` | 尚未触发 | 类型化载荷 |
+| `revision.after_create` | `apps/core/services/revisions.py:create_revision` | 类型化载荷 |
+| `page.delete`、`page.restore` | `apps/core/services/pages.py:delete_page` / `restore_page` | 类型化载荷 |
+| `block.create`、`block.lift` | `apps/user/services/blocks.py`（封禁/解除路径） | 类型化载荷 |
+| `protection.change` | `apps/core/services/protection.py:protect_page`（每个操作一次） | 类型化载荷 |
+| `tag.apply`、`tag.remove` | `apps/core/services/tags.py:apply_revision_tags` / `remove_revision_tags` | 类型化载荷 |
+| `rollback.perform` | `apps/core/services/rollback.py:rollback_page` | 类型化载荷 |
 
 ### Filter 与 first 结果钩子
 
@@ -85,10 +90,10 @@ v1.1 在功能需要转换、否决或观察特定操作的位置添加逐事件
 | `interface.text` | `apps/interface/services/messages.py:resolve_interface_text` | `str` |
 | `render.html` | `apps/webui/views/{pages,navigation}.py`、`apps/api/mediawiki/views.py:parse` | `str` |
 | `search.query` | `apps/search/services/index.py:search_documents` | `str` |
-| `revision.before_create` | 尚未触发 | `dict` |
-| `email.send` | 尚未触发 | `dict` |
-| `parser.before_parse` | 尚未触发 | `str` |
-| `renderer.before_render` | 尚未触发 | `str` |
+| `revision.before_create` | `apps/core/services/revisions.py:create_revision` | `dict` |
+| `email.send` | `apps/user/services/email.py`（每条出站消息） | `dict` |
+| `parser.before_parse` | 尚未触发（parser/render 工作流） | `str` |
+| `renderer.before_render` | 尚未触发（parser/render 工作流） | `str` |
 | `extension.lookup`（`first`） | 尚未触发；仅参考插件和测试 | 任意非 `None` 值 |
 
 ### 未类型化或通用契约
@@ -118,9 +123,9 @@ v1.1 在功能需要转换、否决或观察特定操作的位置添加逐事件
 注册会以清晰的错误拒绝：
 
 - 未知钩子名（`UnknownHookError`）；
-- 无法接受 spec 参数的回调（`HookRegistrationError`）；
-- 第一个文档参数不是位置参数的 filter 或 first-result 回调
-  （`HookRegistrationError`）；
+- 无法接受 spec 参数的回调（`HookRegistrationError`）：filter 处理程序必须按位置
+  接受第一个参数，并按关键字接受其余每个文档参数；action 和 first-result 处理程序
+  必须按关键字接受每个文档参数；
 - 带有契约从不传递的必需参数的 action 回调；
 - 与 spec 不一致的已声明 `kind`（`HookRegistrationError`）；
 - 类型错误的非 `None` filter/first 结果（`HookResultError`，或在 `isolate` 下

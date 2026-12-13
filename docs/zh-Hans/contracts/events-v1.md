@@ -82,6 +82,16 @@
   下一轮中继会重试。一次失败不会中断整轮。
 - **原子性。** 事件与领域变更一起提交或回滚；被拒绝的编辑不会留下事件。
 
+## 不标记投递的消费者
+
+监视列表邮件清扫（`manage.py notify_watchlist`）直接读取 `revision.created` 事件，
+并有意不触碰 `delivered_at`，以便 relay 和其他每个消费者仍能收到它们。它使用
+`user.WatchlistNotice` 在 `(user, revision)` 粒度上去重；因此重复轮次、relay 重试
+或第二次 cron 调用都不会发送两次。事件载荷的 `title`、`actor`、`comment`、
+`minor` 和 `bot` 字段是消息来源；已删除/已隐藏页面和已隐藏修订会在任何消息组合
+之前被丢弃。消息仍会以 `kind="watchlist_change"` 经过 `email.send` 过滤器。参见
+ADR 0036。
+
 ## 中继
 
 ```bash

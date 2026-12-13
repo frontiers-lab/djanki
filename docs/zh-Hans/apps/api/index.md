@@ -38,6 +38,9 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 | GET | `/api/v1/files/{id}/revisions/` | 文件上传历史 |
 | POST | `/api/v1/files/{id}/move` | 移动文件标题 |
 | GET | `/api/v1/recent-changes/?tag=NAME` | 可见页面修订的按时间倒序分页摘要，可选按变更标签过滤 |
+| GET/POST | `/api/v1/tags/` | 列出变更标签注册表（`name`/`active` 筛选）或定义/更新标签 |
+| PATCH | `/api/v1/tags/{name}/` | 激活或停用标签（`active`） |
+| GET | `/api/v1/tags/{name}/revisions/` | 供审核者使用的分页修订应用记录 |
 | GET | `/api/v1/pages/{id}/` | 页面元数据 |
 | DELETE | `/api/v1/pages/{id}/` | 软删除 |
 | POST | `/api/v1/pages/{id}/edit` | 创建修订 |
@@ -82,16 +85,37 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 
 `/api/v1/operations/` 接受可选的 `event`、`target_type`、`target_id`、`target_title`、`since` 和 `until` 过滤器；`since` 与 `until` 是包含端点的 ISO-8601 时间戳。除非调用者拥有已删除内容审核权限（`core.delete_page` 或 `core.suppress_page`），否则删除/恢复事件会被隐藏；没有 `user.block_user` 时，`ip` 和 `ip_range` 目标会被隐藏。
 
+贡献端点在没有 `core.suppress_page` 时隐藏已隐藏修订，把行限制为调用者可见的页面，并预取每一行的标签关系，因此 `tags` 字段不会为每个修订发出一次查询。
+
 读取端点需要 `read` 权限：`/api/v1/categories/members/`、`/api/v1/categories/bindings/`、`/api/v1/titles/bindings/`、`/api/v1/users/{id}/blocks/`、`/api/v1/blocks/ip/` 以及 MediaWiki `meta=siteinfo`。页面级隐藏由 `core.suppress_page` 门控，删除由 `core.delete_page`（或 `core.suppress_page`）门控；没有这些权限的调用者，标题与分类绑定历史会隐藏已隐藏/已删除的页面标题。
 
 页面响应包含：
 
 - `protection` — 活跃的 `action → level` 映射
 - `protections` — 完整的结构化保护行（级别、过期时间、设置者、原因）
-- `categories` — 活跃的分类标题
+- `categories` — 活跃且读者可见的分类标题；服务端管理的
+  `CategoryBinding.is_tracking` 行会被省略，以匹配 Web 页脚和 MediaWiki 默认的
+  `prop=categories` 输出
 
 修订响应（`current_revision`、历史行和修订详情）包含 `tags`，即已应用的变更标签名。
 最近更改会预取标签关系并接受 `?tag=NAME`；未知标签只会返回空 feed。
+
+### 标签管理
+
+`GET /api/v1/tags/` 返回分页注册表行（`name`、`display_name`、`description`、
+`active`、`usage_count`、`defined_by`、`defined_by_name`、`defined_at`）。它接受
+`name`（不区分大小写的子串）和 `active`（类布尔值）筛选。`POST /api/v1/tags/`
+接受 `name`、可选的 `display_name` 和 `description`，并通过 `define_change_tag`
+创建或更新定义；只有非空展示字段会更新，活跃状态不受影响。
+`PATCH /api/v1/tags/{name}/` 接受 `active` 并调用 `set_change_tag_active`。读取
+需要 `core.read`，写入需要 `core.manage_change_tags`，未知名称返回
+`400 unknown_tag`。无效 slug 为 `400 validation_error`，且注册表保持不变。
+
+`GET /api/v1/tags/{name}/revisions/` 为审核者列出应用行：`tag`、`revid`、`slug`、
+`page_id`、`page_rev_number`、`revision_created_at`、`revision_deleted`、
+`revision_suppressed`、`applied_by`、`applied_by_name` 和 `applied_at`。已删除
+页面上的修订和已删除修订会被排除；已隐藏修订需要 `core.suppress_page`。参见
+[ADR 0034](../../arch/decisions/0034-tag-administration.md)。
 
 ## 写入契约
 
@@ -236,7 +260,9 @@ REST API 使用 Django REST Framework，OpenAPI 由 `drf-spectacular` 生成。�
 
 `action=parse`（GET 或 POST）接受 `page`（或 `title`）以及命名空间，返回 `parse: {title, pageid, revid, text: {"*": html}}`，其中 HTML 由 `expand_templates` + `render_wikitext` 在调用者的读取权限下生成。
 
-`action=query` 支持 `list=allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist|usercontribs|blocks` 作为 `title` 的替代。`allpages` 返回按命名空间和标题排序的活跃主标题（使用 `aplimit`）；`search` 使用搜索服务，接受 `srsearch`/`srlimit`，返回页面 ID、标题和摘要；`recentchanges` 返回按时间倒序的编辑行（`rclimit`），含 revid、old_revid、用户、时间戳、注释、标志、巡查状态和 `tags`；它接受 `rchide`/`rcshow`（`minor`、`bot`、`anons`、`liu`、`patrolled`、`myself`，以及变更标签名）、`rctag` / `tagfilter`、`rcnamespace` 和 `rcuser`；`prefixsearch` 按规范化前缀匹配活跃标题（`pssearch`/`pslimit`）；`watchlist` 列出已登录调用者监视的页面（`wllimit`）；`allusers` 接受 `augroup`、`auprefix` 和 `auprop=groups|editcount|registration`；`allcategories` 枚举分类标题（`aclimit`/`acfrom`）；`allimages` 列出活跃文件记录，含 `ailimit`/`aifrom` 和下载 URL；`usercontribs` 返回一个账户或 IP 的编辑（`ucuser`、`uclimit`、`ucnamespace`、`ucstart`、`ucend`）；`blocks` 按 `bkusers` 或 `bkip` 列出活跃封禁（`bklimit`）；`logevents` 将操作日志条目映射为 MediaWiki 日志类型/操作（`letype`/`lelimit`），并在没有删除审核权限时隐藏删除日志，同时对没有 `hideuser` 的调用者遮蔽隐藏封禁目标。没有审核权限时，已删除和已隐藏页面会被隐藏；未知的 list 模块或日志类型会返回 `400`。
+`action=query` 支持 `list=allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist|usercontribs|blocks|tags` 作为 `title` 的替代。`allpages` 返回按命名空间和标题排序的活跃主标题（使用 `aplimit`）；`search` 使用搜索服务，接受 `srsearch`/`srlimit`，返回页面 ID、标题和摘要；`recentchanges` 返回按时间倒序的编辑行（`rclimit`），含 revid、old_revid、用户、时间戳、注释、标志、巡查状态和 `tags`；它接受 `rchide`/`rcshow`（`minor`、`bot`、`anons`、`liu`、`patrolled`、`myself`，以及变更标签名）、`rctag` / `tagfilter`、`rcnamespace` 和 `rcuser`；`prefixsearch` 按规范化前缀匹配活跃标题（`pssearch`/`pslimit`）；`watchlist` 列出已登录调用者监视的页面（`wllimit`）；`allusers` 接受 `augroup`、`auprefix` 和 `auprop=groups|editcount|registration`；`allcategories` 枚举分类标题（`aclimit`/`acfrom`）；`allimages` 列出活跃文件记录，含 `ailimit`/`aifrom` 和下载 URL；`usercontribs` 返回一个账户或 IP 的编辑（`ucuser`、`uclimit`、`ucnamespace`、`ucstart`、`ucend`）；`blocks` 按 `bkusers` 或 `bkip` 列出活跃封禁（`bklimit`）；`logevents` 将操作日志条目映射为 MediaWiki 日志类型/操作（`letype`/`lelimit`），并在没有删除审核权限时隐藏删除日志，同时对没有 `hideuser` 的调用者遮蔽隐藏封禁目标；`tags` 列出变更标签注册表（`tgtag`/`tglimit`/`tgcontinue`/`tgprop`）。没有审核权限时，已删除和已隐藏页面会被隐藏；未知的 list 模块或日志类型会返回 `400`。
+
+`list=tags` 接受 `tgtag`（可重复或用竖线/逗号分隔的名称）、`tglimit`（1–500，默认 10）、`tgcontinue`（偏移量）和 `tgprop`（`name`、`displayname`、`description`、`active`、`defined`、`count`；默认 `name`）。`defined` 发出 ISO-8601 定义时间戳，`definedby` 发出定义操作者快照；`count` 是修订应用次数。未知 `tgprop` 值为 `400`，扫描耗尽时省略 `continue`。该模块要求 `core.read`。
 
 列表模块支持 MediaWiki 续页：还有更多行时，响应会包含 `continue: {"continue": "||", "<module>continue": token}`；把每个续页键都回传（包括 `continue`）以获取下一页。`allpages`/`prefixsearch` 的令牌是标题键，而 `search`/`recentchanges`/`logevents` 的令牌是偏移量。模块耗尽时会省略 `continue`。
 
