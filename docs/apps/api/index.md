@@ -56,8 +56,8 @@ only edits wikitext pages and creates new pages as wikitext.
 | POST | `/api/v1/pages/{id}/move` | Rename, redirect or swap |
 | POST | `/api/v1/pages/{id}/protect` |
 | POST | `/api/v1/pages/{id}/rollback` | Revert one user's newest consecutive edits (`base_revid`, one of `user_id`/`user`, optional `summary`) |
-| POST/DELETE | `/api/v1/pages/{id}/watch` |
-| GET | `/api/v1/watchlist/` | Set protection |
+| POST/DELETE | `/api/v1/pages/{id}/watch` | Add a watch (optional ISO-8601 `expires_at`, null = permanent) or remove it |
+| GET | `/api/v1/watchlist/` | Paginated watched pages, each with its `expires_at` |
 | GET | `/api/v1/revisions/{lookup}/` | Revision by revid or `p42-r7`, including main-slot size and SHA-1 |
 | GET | `/api/v1/revisions/{lookup}/slots/` | Slot map only |
 | GET | `/api/v1/titles/?title=...&namespace=0` | Resolve title/alias/redirect |
@@ -393,7 +393,10 @@ right).
 `reason`, then calls `protect_page` with the parsed mapping.
 
 `action=watch` (POST) adds or removes a page from the caller's watchlist; pass
-`unwatch=true` to remove it.
+`unwatch=true` to remove it. An optional `expiry` accepts ISO-8601 or
+`infinite`/`never`; the response echoes it, and `list=watchlist` rows report
+`expiry` as an ISO timestamp or `"infinite"`. Expired watches are omitted from
+both the REST and MediaWiki listings.
 
 `action=options` (POST) changes the caller's preferences with MediaWiki-style names
 (`language`, `timezone`, `signature`, `rc_days`, `rc_limit`, `hideminor`, `hidebots`,
@@ -437,7 +440,8 @@ applications and omits log rows. Continuation remains offset based:
 [ADR 0037](../../arch/decisions/0037-recent-changes-log-rows.md).
 `prefixsearch`
 matches active titles by normalized prefix (`pssearch`/`pslimit`); `watchlist` lists
-the signed-in caller's watched pages (`wllimit`); `allusers` accepts `augroup`,
+the signed-in caller's watched pages (`wllimit`) with their expiry; `allusers`
+accepts `augroup`,
 `auprefix` and `auprop=groups|editcount|registration`; `allcategories` enumerates
 category titles (`aclimit`/`acfrom`); `allimages` lists active file records with
 `ailimit`/`aifrom` and download URLs; `usercontribs` returns one account's or IP's

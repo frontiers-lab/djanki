@@ -13,6 +13,7 @@
   <nav class="page-tabs" aria-label="{% ui 'Watchlist views' %}">
     <a class="page-tabs__link" href="{% url 'wiki-watchlist' %}">{% icon "clock" %}{% ui "Changes" %}</a>
     <span class="page-tabs__link" aria-current="page">{% icon "list" %}{% ui "Watched pages" %}</span>
+    <a class="page-tabs__link" href="{% url 'wiki-watchlist-raw' %}">{% icon "edit" %}{% ui "Edit raw list" %}</a>
   </nav>
 
   {% if rows %}
@@ -21,6 +22,19 @@
         {% for row in rows %}
           <li class="list__item">
             <a class="list__title" href="{{ row.page_url }}">{{ row.title }}</a>
+            {% if row.expires_at %}
+              <span class="chip">{% ui "Expires" %} {{ row.expires_at|date:"Y-m-d H:i" }}</span>
+            {% else %}
+              <span class="chip">{% ui "No expiry" %}</span>
+            {% endif %}
+            <form class="doc-actions__form" method="post">
+              {% csrf_token %}
+              <input type="hidden" name="page_id" value="{{ row.page_id }}">
+              <input class="input" type="date" name="expiry" aria-label="{% ui 'Expiry date' %}">
+              <button class="button button--small" type="submit">{% ui "Set expiry" %}</button>
+              <button class="button button--small" type="submit" name="days" value="30">{% ui "Renew 30 days" %}</button>
+              <button class="button button--small button--quiet" type="submit" name="action" value="clear">{% ui "Never expires" %}</button>
+            </form>
           </li>
         {% endfor %}
       </ul>

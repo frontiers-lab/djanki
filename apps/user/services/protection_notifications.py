@@ -29,6 +29,7 @@ from apps.user.models import (
     WikiUser,
 )
 from apps.user.services.email import email_available, send_protection_expiry_email
+from apps.user.services.watchlist import unexpired_watch_q
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +71,9 @@ def log_url() -> str:
 def _candidate_users(protection: PageProtection) -> list[WikiUser]:
     """Return the protector and every watcher of the protected page."""
     user_ids = set(
-        Watch.objects.filter(page_id=protection.page_id).values_list("user_id", flat=True)
+        Watch.objects.filter(page_id=protection.page_id)
+        .filter(unexpired_watch_q())
+        .values_list("user_id", flat=True)
     )
     if protection.set_by_id is not None:
         user_ids.add(protection.set_by_id)

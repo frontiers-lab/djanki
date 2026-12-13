@@ -13,6 +13,7 @@
   <nav class="page-tabs" aria-label="{% ui 'Watchlist views' %}">
     <span class="page-tabs__link" aria-current="page">{% icon "clock" %}{% ui "Changes" %}</span>
     <a class="page-tabs__link" href="{% url 'wiki-watchlist-pages' %}">{% icon "list" %}{% ui "Watched pages" %}</a>
+    <a class="page-tabs__link" href="{% url 'wiki-watchlist-raw' %}">{% icon "edit" %}{% ui "Edit raw list" %}</a>
     <a class="page-tabs__link" href="{% url 'wiki-recent-changes' %}">{% ui "All recent changes" %}</a>
   </nav>
 
@@ -31,6 +32,17 @@
         <label class="checkbox"><input type="checkbox" name="hidebots" value="1"{% if filters.hide_bots %} checked{% endif %}> {% ui "Hide bots" %}</label>
       </div>
       <button class="button button--primary" type="submit">{% icon "filter" %}{% ui "Apply filters" %}</button>
+    </div>
+  </form>
+
+  <form class="toolbar" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="clear">
+    <div class="toolbar__row">
+      <div class="toolbar__grow"></div>
+      <button class="button button--quiet" type="submit" onclick="return confirm('{% ui "Clear your entire watchlist?" %}')">
+        {% icon "trash" %}{% ui "Clear watchlist" %}
+      </button>
     </div>
   </form>
 

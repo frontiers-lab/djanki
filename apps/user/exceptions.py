@@ -89,3 +89,19 @@ class InvalidEmailToken(DomainError):
     code = "invalid_email_token"
     http_status = 400
     default_message = "That email link is invalid or has expired"
+
+
+class WatchNotFound(DomainError):
+    """The caller has no watch row for the requested page."""
+
+    code = "watch_not_found"
+    http_status = 404
+    default_message = "That page is not on your watchlist"
+
+
+class InvalidWatchExpiry(DomainError):
+    """A watchlist expiry is in the past or otherwise unusable."""
+
+    code = "invalid_watch_expiry"
+    http_status = 400
+    default_message = "Watch expiry must be in the future"

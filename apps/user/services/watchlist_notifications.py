@@ -25,6 +25,7 @@ from apps.core.namespaces import namespace_name
 from apps.core.services.events import REVISION_CREATED
 from apps.user.models import UserPreferences, Watch, WatchlistNotice
 from apps.user.services.email import email_available, send_watchlist_change_email
+from apps.user.services.watchlist import unexpired_watch_q
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +116,9 @@ def notify_watchlist_changes(*, limit: int | None = None) -> dict[str, int]:
         if page.is_deleted or page.is_suppressed or revision.suppressed or revision.deleted:
             continue
 
-        watchers = Watch.objects.filter(page=page).select_related("user")
+        watchers = (
+            Watch.objects.filter(page=page).filter(unexpired_watch_q()).select_related("user")
+        )
         if revision.author_id is not None:
             watchers = watchers.exclude(user_id=revision.author_id)
         watcher_rows = list(watchers)

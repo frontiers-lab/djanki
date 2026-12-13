@@ -90,6 +90,27 @@ class PageSerializer(serializers.ModelSerializer):
         ]
 
 
+class WatchPageSerializer(serializers.Serializer):
+    """Input for adding a page to the caller's watchlist.
+
+    ``expires_at`` is an ISO-8601 timestamp; ``null`` or an absent value means the
+    watch never expires.
+    """
+
+    expires_at = serializers.DateTimeField(required=False, allow_null=True, default=None)
+
+
+class WatchedPageSerializer(PageSerializer):
+    """A page row on the caller's watchlist, including its watch expiry."""
+
+    expires_at = serializers.DateTimeField(
+        source="watch_expires_at", read_only=True, allow_null=True
+    )
+
+    class Meta(PageSerializer.Meta):
+        fields = [*PageSerializer.Meta.fields, "expires_at"]
+
+
 class AdditionalSlotSerializer(serializers.Serializer):
     """Input for a named, non-core revision slot."""
 

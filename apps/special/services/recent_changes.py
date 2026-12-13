@@ -55,6 +55,7 @@ from apps.special.services.operations import (
     visible_log_operations,
 )
 from apps.user.models import Watch
+from apps.user.services.watchlist import unexpired_watch_q
 
 REVISION_KIND = "revision"
 LOG_KIND = "log"
@@ -310,7 +311,11 @@ def revision_rows(
     )
     if with_watched and getattr(user, "is_authenticated", False):
         queryset = queryset.annotate(
-            watched=Exists(Watch.objects.filter(user=user, page_id=OuterRef("page_id")))
+            watched=Exists(
+                Watch.objects.filter(user=user, page_id=OuterRef("page_id")).filter(
+                    unexpired_watch_q()
+                )
+            )
         )
     queryset = queryset.order_by("-created_at", "-pk")
     revisions = list(queryset[:limit] if limit is not None else queryset)

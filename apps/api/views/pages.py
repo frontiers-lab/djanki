@@ -1,6 +1,7 @@
 """Page API views."""
 
 from drf_spectacular.utils import extend_schema
+from django.db.models import OuterRef, Subquery
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
@@ -20,6 +21,8 @@ from apps.api.serializers import (
     RevisionBriefSerializer,
     RevisionSerializer,
     RollbackPageSerializer,
+    WatchedPageSerializer,
+    WatchPageSerializer,
 )
 from apps.core.exceptions import PermissionDenied
 from apps.core.models.page import Page
@@ -40,7 +43,7 @@ from apps.core.services.pages import (
 )
 from apps.core.services.protection import protect_page
 from apps.core.services.rollback import rollback_page
-from apps.user.models import WikiUser
+from apps.user.models import Watch, WikiUser
 from apps.user.services.watchlist import (
     unwatch_page,
     watch_page,
@@ -376,17 +379,34 @@ class PageProtectView(APIView):
 class PageWatchView(APIView):
     """Add or remove a page from the caller's watchlist."""
 
-    serializer_class = PageSerializer
+    serializer_class = WatchPageSerializer
 
-    @extend_schema(operation_id="api_page_watch", request=None, responses=PageSerializer)
+    @extend_schema(
+        operation_id="api_page_watch",
+        request=WatchPageSerializer,
+        responses=PageSerializer,
+    )
     def post(self, request, page_id: int):
-        """Start watching a page."""
+        """Start watching a page, optionally until an ISO-8601 ``expires_at``.
+
+        A missing or null expiry means the watch never expires.
+        """
         page = get_page_for_read(page_id)
         if not request.user.is_authenticated:
             raise PermissionDenied("Sign in to manage your watchlist")
         require(request.user, "read", page)
-        watching = watch_page(user=request.user, page=page)
-        return Response({"page_id": page.pk, "watching": True, "created": watching})
+        serializer = WatchPageSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        expires_at = serializer.validated_data.get("expires_at")
+        watching = watch_page(user=request.user, page=page, expires_at=expires_at)
+        return Response(
+            {
+                "page_id": page.pk,
+                "watching": True,
+                "created": watching,
+                "expires_at": expires_at,
+            }
+        )
 
     @extend_schema(operation_id="api_page_unwatch", request=None, responses=PageSerializer)
     def delete(self, request, page_id: int):
@@ -401,16 +421,21 @@ class PageWatchView(APIView):
 class WatchlistView(APIView):
     """List the caller's visible watched pages."""
 
-    serializer_class = PageSerializer
+    serializer_class = WatchedPageSerializer
 
-    @extend_schema(operation_id="api_watchlist", responses=PageSerializer(many=True))
+    @extend_schema(operation_id="api_watchlist", responses=WatchedPageSerializer(many=True))
     def get(self, request):
-        """Return a paginated watchlist."""
+        """Return a paginated watchlist including each watch's expiry."""
         if not request.user.is_authenticated:
             raise PermissionDenied("Sign in to manage your watchlist")
-        queryset = watchlist_pages(request.user).prefetch_related(
-            "protections", "category_bindings"
+        expiry = Watch.objects.filter(user=request.user, page_id=OuterRef("pk")).values(
+            "expires_at"
+        )[:1]
+        queryset = (
+            watchlist_pages(request.user)
+            .annotate(watch_expires_at=Subquery(expiry))
+            .prefetch_related("protections", "category_bindings")
         )
         paginator = PageNumberPagination()
         page: list[Page] = list(paginator.paginate_queryset(queryset, request, view=self) or [])
-        return paginator.get_paginated_response(PageSerializer(page, many=True).data)
+        return paginator.get_paginated_response(WatchedPageSerializer(page, many=True).data)

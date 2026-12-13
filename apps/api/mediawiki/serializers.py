@@ -368,7 +368,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
                 )
             if not attrs.get("title") and attrs.get("pageid") is None:
                 raise serializers.ValidationError({"title": "Rollback requires title or pageid."})
-        if attrs["action"] in {"protect", "userrights", "block"}:
+        if attrs["action"] in {"protect", "userrights", "block", "watch"}:
             attrs["expiry_at"] = self._parse_expiry(attrs["expiry"])
         required_fields = {
             "query": () if list_modules or attrs.get("meta_set") else ("title",),
