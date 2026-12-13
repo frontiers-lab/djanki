@@ -3914,3 +3914,155 @@ msgstr "隐藏"
 #: apps/webui (coordinator mirror)
 msgid "suppressed must be true or false."
 msgstr "suppressed 必须是 true 或 false。"
+
+#: apps/webui (coordinator mirror)
+msgid "A valid page is required."
+msgstr "需要一个有效页面。"
+
+#: apps/webui (coordinator mirror)
+msgid "Add to watchlist"
+msgstr "加入监视列表"
+
+#: apps/webui (coordinator mirror)
+msgid "Added"
+msgstr "已添加"
+
+#: apps/webui (coordinator mirror)
+msgid "Clear watchlist"
+msgstr "清空监视列表"
+
+#: apps/webui (coordinator mirror)
+msgid "Clear your entire watchlist?"
+msgstr "清空你的整个监视列表？"
+
+#: apps/webui (coordinator mirror)
+msgid "Close"
+msgstr "关闭"
+
+#: apps/webui (coordinator mirror)
+msgid "Days until this watch expires"
+msgstr "此监视剩余天数"
+
+#: apps/webui (coordinator mirror)
+msgid "Edit raw list"
+msgstr "编辑原始列表"
+
+#: apps/webui (coordinator mirror)
+msgid "Edit raw watchlist"
+msgstr "编辑原始监视列表"
+
+#: apps/webui (coordinator mirror)
+msgid "Expiry date"
+msgstr "过期日期"
+
+#: apps/webui (coordinator mirror)
+msgid "File page"
+msgstr "文件页"
+
+#: apps/webui (coordinator mirror)
+msgid "Find"
+msgstr "查找"
+
+#: apps/webui (coordinator mirror)
+msgid "Find and replace"
+msgstr "查找与替换"
+
+#: apps/webui (coordinator mirror)
+msgid "Group by page"
+msgstr "按页面分组"
+
+#: apps/webui (coordinator mirror)
+msgid "Image viewer"
+msgstr "图片查看器"
+
+#: apps/webui (coordinator mirror)
+msgid "Insert template"
+msgstr "插入模板"
+
+#: apps/webui (coordinator mirror)
+msgid "Live updates"
+msgstr "实时更新"
+
+#: apps/webui (coordinator mirror)
+msgid "Never expires"
+msgstr "永不过期"
+
+#: apps/webui (coordinator mirror)
+msgid "New changes are available."
+msgstr "有新的更改。"
+
+#: apps/webui (coordinator mirror)
+msgid "No expiry"
+msgstr "无过期"
+
+#: apps/webui (coordinator mirror)
+msgid "No matches"
+msgstr "无匹配"
+
+#: apps/webui (coordinator mirror)
+msgid "Not changed"
+msgstr "未更改"
+
+#: apps/webui (coordinator mirror)
+msgid "One Namespace:Title per line. Blank lines are ignored."
+msgstr "每行一个 Namespace:Title。空行会被忽略。"
+
+#: apps/webui (coordinator mirror)
+msgid "Refresh"
+msgstr "刷新"
+
+#: apps/webui (coordinator mirror)
+msgid "Remove from watchlist"
+msgstr "从监视列表移除"
+
+#: apps/webui (coordinator mirror)
+msgid "Removed"
+msgstr "已移除"
+
+#: apps/webui (coordinator mirror)
+msgid "Renew 30 days"
+msgstr "续期 30 天"
+
+#: apps/webui (coordinator mirror)
+msgid "Replace"
+msgstr "替换"
+
+#: apps/webui (coordinator mirror)
+msgid "Replace all"
+msgstr "全部替换"
+
+#: apps/webui (coordinator mirror)
+msgid "Replace with"
+msgstr "替换为"
+
+#: apps/webui (coordinator mirror)
+msgid "Replaced all"
+msgstr "已全部替换"
+
+#: apps/webui (coordinator mirror)
+msgid "Save watchlist"
+msgstr "保存监视列表"
+
+#: apps/webui (coordinator mirror)
+msgid "Set expiry"
+msgstr "设置过期"
+
+#: apps/webui (coordinator mirror)
+msgid "Show all %(count)s changes"
+msgstr "显示全部 %(count)s 条更改"
+
+#: apps/webui (coordinator mirror)
+msgid "Titles"
+msgstr "标题"
+
+#: apps/webui (coordinator mirror)
+msgid "Unchanged"
+msgstr "未更改"
+
+#: apps/webui (coordinator mirror)
+msgid "View image"
+msgstr "查看图片"
+
+#: apps/webui (coordinator mirror)
+msgid "groups"
+msgstr "分组"

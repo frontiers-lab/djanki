@@ -52,3 +52,7 @@ Each ADR follows the same structure: status, context, decision, consequences, re
 - [0043: Nuke mass deletion](0043-nuke-mass-deletion.md)
 - [0044: Search namespace filtering and suggestions](0044-search-namespace-and-suggestions.md)
 - [0045: Action API protocol compatibility](0045-action-api-protocol-compatibility.md)
+- [0046: Watchlist raw editing and expiry](0046-watchlist-raw-edit-and-expiry.md)
+- [0047: Editor and media viewer](0047-editor-and-media-viewer.md)
+- [0049: Grouped recent changes and live updates](0049-grouped-recent-changes-and-live-updates.md)
+- [0050: Search highlighting and opensearch](0050-search-highlighting-and-opensearch.md)
