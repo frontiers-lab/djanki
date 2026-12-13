@@ -6,11 +6,10 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('user', '0016_user_totp'),
-        ('user', '0017_recent_changes_bookmarks'),
-        ('user', '0018_watchlist_feed_and_watermark'),
-        ('user', '0019_userpreferences_text_direction'),
+        ("user", "0016_user_totp"),
+        ("user", "0017_recent_changes_bookmarks"),
+        ("user", "0018_watchlist_feed_and_watermark"),
+        ("user", "0019_userpreferences_text_direction"),
     ]
 
-    operations = [
-    ]
+    operations = []
