@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from apps.core.exceptions import InvalidTitle
 from apps.core.namespaces import (
     MAIN,
+    NamespaceDefinition,
     namespace_name,
     namespace_registry,
 )
@@ -37,18 +38,21 @@ class NormalizedTitle:
 
 
 def _split_namespace(
-    raw: str, default_namespace: int, registry: dict[int, dict[str, str]]
+    raw: str, default_namespace: int, registry: dict[int, NamespaceDefinition]
 ) -> tuple[int, str]:
     if raw.startswith(":"):
         return MAIN, raw[1:]
     # Underscores and spaces are interchangeable in namespace prefixes
-    # ("User_talk:Foo" == "User talk:Foo"), so match on the folded form.
+    # ("User_talk:Foo" == "User talk:Foo"), so match on the folded form. Aliases
+    # such as ``MediaWiki:`` are scanned alongside canonical names and resolve to
+    # the same namespace ID; the caller later displays the canonical name.
     folded = raw.casefold().replace("_", " ")
     prefixes = sorted(
         (
-            (f"{definition['name']}:".casefold(), number)
+            (f"{label.casefold().replace('_', ' ')}:", number)
             for number, definition in registry.items()
-            if definition["name"]
+            for label in (definition["name"], *definition["aliases"])
+            if label
         ),
         key=lambda item: len(item[0]),
         reverse=True,
@@ -89,7 +93,8 @@ def normalize_title(raw: str, namespace: int | None = None) -> NormalizedTitle:
     if any(ord(char) < 32 for char in title):
         raise InvalidTitle("Title contains a control character")
 
-    if registry.get(namespace_value, {}).get("case") == "first-letter" and title:
+    definition = registry.get(namespace_value)
+    if definition is not None and definition["case"] == "first-letter" and title:
         title = title[0].upper() + title[1:]
 
     key = unicodedata.normalize("NFC", title).casefold()

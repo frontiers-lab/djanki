@@ -20,7 +20,7 @@ PAGE_SIZE = 100
 
 
 def all_messages_view(request) -> HttpResponse:
-    """List interface keys, their defaults and any MediaWiki-namespace override."""
+    """List interface keys, their defaults and any ``Djanki:``-namespace override."""
     if not can(request.user, "read"):
         return HttpResponseForbidden(ui("You may not read this wiki."))
 
@@ -33,14 +33,14 @@ def all_messages_view(request) -> HttpResponse:
     for row in page_obj:
         key = str(row["key"])
         page_title = str(row["page_title"] or "")
-        row["edit_url"] = wiki_edit_url(f"MediaWiki:{page_title or key}")
-        row["language_edit_url"] = wiki_edit_url(f"MediaWiki:{key}/{language}") if language else ""
+        row["edit_url"] = wiki_edit_url(f"Djanki:{page_title or key}")
+        row["language_edit_url"] = wiki_edit_url(f"Djanki:{key}/{language}") if language else ""
 
     assets = [
         {
             "key": key,
             "text": site_asset(key),
-            "edit_url": wiki_edit_url(f"MediaWiki:{key}"),
+            "edit_url": wiki_edit_url(f"Djanki:{key}"),
         }
         for key in sorted(RESERVED_MESSAGE_KEYS)
     ]

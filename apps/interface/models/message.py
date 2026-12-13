@@ -1,4 +1,4 @@
-"""Projection of interface-message overrides stored as ``MediaWiki:`` pages."""
+"""Projection of interface-message overrides stored as ``Djanki:`` pages."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ from django.db import models
 class InterfaceMessage(models.Model):
     """One resolved override for an interface key and language.
 
-    The model is a projection, not a source of truth: pages in the ``MediaWiki``
-    namespace are authoritative and their revisions remain the history. A row is
-    re-created on every revision that touches such a page and removed when the page
-    is deleted. ``language`` is empty for the site-default page
-    (``MediaWiki:<key>``) and a language tag for a language subpage
-    (``MediaWiki:<key>/<lang>``).
+    The model is a projection, not a source of truth: pages in the ``Djanki``
+    namespace (ID 8, still accepted under the legacy ``MediaWiki`` alias) are
+    authoritative and their revisions remain the history. A row is re-created on
+    every revision that touches such a page and removed when the page is deleted.
+    ``language`` is empty for the site-default page (``Djanki:<key>``) and a
+    language tag for a language subpage (``Djanki:<key>/<lang>``).
     """
 
     key = models.CharField(

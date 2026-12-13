@@ -61,7 +61,7 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 
 | Route | View | Purpose |
 | --- | --- | --- |
-| `/` | `navigation.home_view` | Redirects to the main page named by `MediaWiki:Mainpage` (default `Main Page`) |
+| `/` | `navigation.home_view` | Redirects to the main page named by `Djanki:Mainpage` (or legacy `MediaWiki:Mainpage`; default `Main Page`) |
 | `/login/` | `accounts.login_view` | Sign-in form with "Keep me signed in"; starts a tracked session and honours a safe `next` |
 | `/logout/` | `accounts.logout_view` | POST-only sign-out; revokes the current session row |
 | `/register/` | `accounts.register_view` | Self-service account creation, gated by `SiteConfig.open_registration` and `no-create` blocks |
@@ -352,14 +352,15 @@ region alone (ADR 0017).
 - `templatetags/webui_tags.py` provides `diff_rows`, which classifies unified-diff lines
   for the diff view.
 - Interface text renders through `{% ui %}` from `apps.interface`; the English
-  source string is the default and gettext msgid, while `MediaWiki:<key>` pages
-  override it. Form labels use `ui_lazy` for the same behavior. Every new `{% ui %}`
+  source string is the default and gettext msgid, while `Djanki:<key>` pages
+  override it (the legacy `MediaWiki:` prefix remains an alias). Form labels use
+  `ui_lazy` for the same behavior. Every new `{% ui %}`
   string must also be added to `locale/zh_Hans/LC_MESSAGES/django.po`; the extractor
   keeps `apps/interface/contracts/messages.json` in sync.
-- `base.html` injects `MediaWiki:Common.css` and `MediaWiki:Common.js` through
+- `base.html` injects `Djanki:Common.css` and `Djanki:Common.js` through
   `{% block site_styles %}`/`{% block site_scripts %}`; `{% block head_extra %}`
   remains a free insertion point. Navigation lives in `webui/_site_nav.html` so a
-  `MediaWiki:Sidebar` equivalent can replace its contents without touching the
+  `Djanki:Sidebar` equivalent can replace its contents without touching the
   layout.
 
 The full design rationale — tokens, breakpoints, and why each component exists — is in

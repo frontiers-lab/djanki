@@ -2,8 +2,8 @@
 
 Resolution order for a key:
 
-1. ``MediaWiki:<key>/<language>`` for the active language (and its base language);
-2. ``MediaWiki:<key>``, the language-neutral site default;
+1. ``Djanki:<key>/<language>`` for the active language (and its base language);
+2. ``Djanki:<key>``, the language-neutral site default;
 3. an explicit default passed by the caller, or the generated registry default;
 4. the key itself.
 
@@ -174,7 +174,7 @@ def _model():
 
 
 def site_default_overrides() -> dict[str, str]:
-    """Return only the language-neutral overrides (``MediaWiki:<key>``).
+    """Return only the language-neutral overrides (``Djanki:<key>``).
 
     Site assets such as ``Common.css`` are injected for every language, so they
     must not follow the per-language fallback chain. This is also why an explicit
@@ -268,7 +268,7 @@ def site_asset(key: str, default: str = "") -> str:
 
     Assets are intentionally not translated and not passed through the text filter;
     they are injected as trusted CSS/JS by the base template. Only the site-default
-    page is consulted, never a ``MediaWiki:<key>/<language>`` subpage.
+    page is consulted, never a ``Djanki:<key>/<language>`` subpage.
     """
     return site_default_overrides().get(key, default)
 

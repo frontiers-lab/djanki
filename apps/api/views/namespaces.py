@@ -14,6 +14,7 @@ class NamespaceSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
     case = serializers.CharField()
+    aliases = serializers.ListField(child=serializers.CharField(), required=False)
     talk_namespace_id = serializers.IntegerField(allow_null=True)
 
 

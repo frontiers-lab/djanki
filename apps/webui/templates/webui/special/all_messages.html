@@ -6,7 +6,7 @@
 {% block special %}
   <header class="doc-head">
     <h1 class="doc-title">{% ui "All messages" %}</h1>
-    <p class="doc-subtitle">{% ui "Customize interface text and site CSS or JavaScript through MediaWiki-namespace pages." %}</p>
+    <p class="doc-subtitle">{% ui "Customize interface text and site CSS or JavaScript through Djanki-namespace pages." %}</p>
   </header>
 
   <form class="filter" method="get" action="{% url 'wiki-special-all-messages' %}" role="search">
@@ -19,7 +19,7 @@
 
   <p class="muted">
     {% ui "Current language" %}: <strong>{{ language|default:"—" }}</strong>.
-    {% ui "A language subpage such as MediaWiki:Edit/zh-hans overrides the site default for that language." %}
+    {% ui "A language subpage such as Djanki:Edit/zh-hans overrides the site default for that language." %}
   </p>
 
   <div class="table-card">
@@ -45,7 +45,7 @@
               </td>
               <td data-label="{% ui 'Source' %}">
                 {% if row.overridden %}
-                  <span class="chip">{% if row.source_language %}MediaWiki:{{ row.key }}/{{ row.source_language }}{% else %}MediaWiki:{{ row.key }}{% endif %}</span>
+                  <span class="chip">{% if row.source_language %}Djanki:{{ row.key }}/{{ row.source_language }}{% else %}Djanki:{{ row.key }}{% endif %}</span>
                 {% else %}
                   <span class="faint">{% ui "default" %}</span>
                 {% endif %}
@@ -85,7 +85,7 @@
     <ul class="listing">
       {% for asset in assets %}
         <li class="listing__item">
-          <code>MediaWiki:{{ asset.key }}</code>
+          <code>Djanki:{{ asset.key }}</code>
           <span class="listing__description">
             {% if asset.text %}{{ asset.text|truncatechars:120 }}{% else %}{% ui "Not created yet." %}{% endif %}
           </span>

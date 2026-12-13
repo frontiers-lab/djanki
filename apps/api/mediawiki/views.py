@@ -18,7 +18,14 @@ from apps.core.models.page import Page
 from apps.core.models.revision import Revision
 from apps.core.models.tag import ChangeTag
 from apps.core.models.title_binding import TitleBinding
-from apps.core.namespaces import CATEGORY, MODULE, NAMESPACE_NAMES, namespace_name
+from apps.core.namespaces import (
+    CATEGORY,
+    MODULE,
+    NAMESPACE_ALIASES,
+    NAMESPACE_NAMES,
+    namespace_name,
+    namespace_registry,
+)
 from apps.core.permissions import (
     MW_RIGHTS,
     can,
@@ -93,8 +100,12 @@ from apps.user.services.watchlist import (
 )
 
 NAMESPACE_IDS_BY_NAME = {
-    name.casefold(): namespace_id for namespace_id, name in NAMESPACE_NAMES.items() if name
+    label.casefold(): namespace_id
+    for namespace_id, name in NAMESPACE_NAMES.items()
+    if name
+    for label in (name, *NAMESPACE_ALIASES.get(namespace_id, ()))
 }
+"""Canonical namespace names and compatibility aliases, folded to their IDs."""
 
 LOG_TYPE_EVENTS = {
     "delete": {"page.deleted", "page.restored", "file.deleted", "file.restored"},
@@ -801,7 +812,6 @@ class MediaWikiActionView(APIView):
 
             from apps.core.models.page import Page
             from apps.core.models.site import SiteConfig
-            from apps.core.namespaces import FIRST_LETTER_CASE_NAMESPACES
             from apps.file.models import File
 
             config = SiteConfig.get_solo()
@@ -814,14 +824,11 @@ class MediaWikiActionView(APIView):
             payload["namespaces"] = {
                 str(namespace_id): {
                     "id": namespace_id,
-                    "case": (
-                        "first-letter"
-                        if namespace_id in FIRST_LETTER_CASE_NAMESPACES
-                        else "case-sensitive"
-                    ),
-                    "*": name,
+                    "case": definition["case"],
+                    "*": definition["name"],
+                    "aliases": list(definition["aliases"]),
                 }
-                for namespace_id, name in NAMESPACE_NAMES.items()
+                for namespace_id, definition in namespace_registry().items()
             }
             countable_pages = Page.objects.filter(is_deleted=False)
             if not can_review_suppressed(request.user):

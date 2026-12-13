@@ -2,9 +2,11 @@
 
 `apps/interface` makes interface text a wiki-editable facet of the site. The
 design is recorded in [ADR 0019](../../arch/decisions/0019-mediawiki-namespace-interface-messages.md):
-pages in the existing `MediaWiki` namespace (namespace 8) override message keys,
-with `MediaWiki:<key>/<language>` subpages for a single language and
-`MediaWiki:<key>` for the site default.
+pages in the `Djanki` namespace (namespace 8) override message keys, with
+`Djanki:<key>/<language>` subpages for a single language and `Djanki:<key>` for
+the site default. The legacy `MediaWiki:` prefix is accepted as a compatibility
+alias and canonicalizes to `Djanki:`; storage still keys on namespace ID 8, so
+imported pages need no migration (ADR 0055).
 
 ## Resolution
 
@@ -63,14 +65,16 @@ group carries `core.read`, `core.edit_page`, `core.move_page`,
 
 ## Site assets
 
-`MediaWiki:Common.css` and `MediaWiki:Common.js` are exposed by
+`Djanki:Common.css` and `Djanki:Common.js` are exposed by
 `context_processors.interface_assets` and injected by `webui/base.html` as a
 `<style>` block in the head and a `<script>` block at the end of the body. They
 are trusted interface-admin content, language-neutral and not escaped. Only the
-site-default `MediaWiki:<key>` page is consulted; a `<key>/<language>` subpage
-never changes a site asset. Shared key names live in `apps/interface/constants.py`
-so the projection, context processor and `Special:AllMessages` cannot drift.
-`MediaWiki:Sidebar` parsing and gadget registration are not implemented.
+site-default `Djanki:<key>` page is consulted; a `<key>/<language>` subpage
+never changes a site asset. A page stored under the legacy `MediaWiki:` alias is
+still injected because the projection keys on namespace 8. Shared key names live
+in `apps/interface/constants.py` so the projection, context processor and
+`Special:AllMessages` cannot drift. `Djanki:Sidebar` parsing and gadget
+registration are not implemented.
 
 ## Surfaces
 
@@ -96,6 +100,6 @@ after the 60-second TTL. `clear_interface_cache()` jumps to a fresh generation
 
 - No plural or grammatical-gender override syntax yet; the five plural
   `{% blocktranslate %}` strings remain gettext-only.
-- No `MediaWiki:Sidebar`, per-message protection defaults or gadget registry.
+- No `Djanki:Sidebar`, per-message protection defaults or gadget registry.
 - Interface pages are not content: they are excluded from search, not from
   recent changes or watchlists (MediaWiki also shows interface edits there).
