@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Any, cast
 
 from django import forms
 from django.conf import settings
@@ -13,7 +13,41 @@ from apps.user.services.accounts import MIN_PASSWORD_LENGTH
 from apps.user.services.rights import assignable_group_options
 
 
-class EditPageForm(forms.Form):
+class CaptchaFormMixin:
+    """Add the arithmetic CAPTCHA field when the caller marks the route as gated.
+
+    The view decides whether a request needs a challenge (registration, password
+    reset and anonymous writes) and passes ``captcha_required``. Signed-in edits
+    pass ``False``, so their form keeps its original fields and posted data.
+    """
+
+    fields: dict[str, forms.Field]
+    captcha_required: bool = False
+
+    def __init__(self, *args: Any, captcha_required: bool = False, **kwargs: Any) -> None:
+        """Bind the form and append the challenge field only when required."""
+        super().__init__(*args, **kwargs)
+        self.captcha_required = captcha_required
+        if not captcha_required:
+            return
+        self.fields["captcha"] = forms.CharField(
+            label=_("Anti-abuse check"),
+            required=True,
+            max_length=16,
+            widget=forms.TextInput(
+                attrs={
+                    "class": "input",
+                    "inputmode": "numeric",
+                    "autocomplete": "off",
+                    "autocapitalize": "off",
+                    "spellcheck": "false",
+                    "aria-describedby": "captcha-question captcha-help",
+                }
+            ),
+        )
+
+
+class EditPageForm(CaptchaFormMixin, forms.Form):
     """Validate the main-slot text and optimistic revision marker."""
 
     main = forms.CharField(
@@ -63,7 +97,7 @@ class EditPageForm(forms.Form):
     )
 
 
-class CreatePageForm(forms.Form):
+class CreatePageForm(CaptchaFormMixin, forms.Form):
     """Ask for the title of a page that does not exist yet.
 
     The editor itself owns validation of the content and the title; this form
@@ -347,7 +381,7 @@ class BotCredentialCreateForm(forms.Form):
     days = forms.ChoiceField(label=_("Expires in"), choices=token_day_choices())
 
 
-class RegisterForm(forms.Form):
+class RegisterForm(CaptchaFormMixin, forms.Form):
     """Collect the fields needed to create an account."""
 
     username = forms.CharField(
@@ -509,7 +543,7 @@ class ChangePasswordForm(forms.Form):
         return cleaned
 
 
-class PasswordResetRequestForm(forms.Form):
+class PasswordResetRequestForm(CaptchaFormMixin, forms.Form):
     """Ask for a reset link by username or address."""
 
     identifier = forms.CharField(

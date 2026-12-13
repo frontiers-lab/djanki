@@ -54,6 +54,7 @@
             {% blocktranslate count counter=min_password_length %}At least {{ counter }} character.{% plural %}At least {{ counter }} characters.{% endblocktranslate %}
           </p>
         </div>
+        {% include "webui/_captcha.html" %}
         <div class="form-actions">
           <button class="button button--primary" type="submit">{% ui "Create account" %}</button>
           <a class="button button--link" href="{% url 'wiki-login' %}">{% ui "I already have one" %}</a>

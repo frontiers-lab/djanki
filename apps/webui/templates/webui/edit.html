@@ -102,6 +102,7 @@
           </label>
           {{ form.minor.errors }}
         </div>
+        {% include "webui/_captcha.html" %}
         <div class="form-actions">
           <button class="button button--primary" type="submit">{% ui "Publish changes" %}</button>
           <a class="button button--quiet" href="{% url 'wiki-page' title=title %}">{% ui "Cancel" %}</a>

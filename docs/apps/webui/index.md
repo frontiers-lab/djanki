@@ -39,6 +39,23 @@ textareas and API source fields are never converted; the editor preview and the
 browser diff are display surfaces and are converted. See
 [ADR 0033](../../arch/decisions/0033-chinese-variant-conversion.md).
 
+## Anti-abuse challenge (CAPTCHA)
+
+`DJANKI_CAPTCHA` selects the ConfirmEdit-equivalent gate. It defaults to `off`;
+the `simple` value enables a small arithmetic question (for example, "What is
+3 + 4?") whose challenge is stored server-side in the request session
+(ADR 0040). In simple mode the question appears on:
+
+- `/register/` account creation;
+- `/password-reset/` as a light anti-abuse gate;
+- anonymous page creation and anonymous edits on `/new/` and `/edit/{title}`.
+
+Signed-in edits are exempt. A correct answer is required, is compared with
+`secrets.compare_digest`, expires ten minutes after it is issued and is consumed
+once. A wrong, missing or expired answer re-renders the form with the posted
+draft intact and a fresh question. The gate adds no model, migration or external
+dependency, and every route behaves exactly as before when the setting is `off`.
+
 ## Routes
 
 | Route | View | Purpose |

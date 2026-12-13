@@ -84,6 +84,11 @@ from apps.user.services.tokens import (
     revoke_api_token,
     rotate_api_token,
 )
+from apps.webui.captcha import (
+    captcha_enabled,
+    captcha_question,
+    validate_captcha_form,
+)
 from apps.webui.forms import (
     ApiTokenCreateForm,
     BotCredentialCreateForm,
@@ -609,8 +614,13 @@ def password_reset_request_view(request: HttpRequest) -> HttpResponse:
     """Send a password-reset link without revealing whether an account exists."""
     if request.method not in ("GET", "POST"):
         return HttpResponseNotAllowed(["GET", "POST"])
-    form = PasswordResetRequestForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    captcha_required = captcha_enabled()
+    form = PasswordResetRequestForm(request.POST or None, captcha_required=captcha_required)
+    if (
+        request.method == "POST"
+        and form.is_valid()
+        and validate_captcha_form(request, form, required=captcha_required)
+    ):
         identifier = form.cleaned_data["identifier"].strip()
         users = list(WikiUser.objects.filter(username__iexact=identifier, is_deleted=False))
         if not users:
@@ -651,7 +661,14 @@ def password_reset_request_view(request: HttpRequest) -> HttpResponse:
             except EmailUnavailable:
                 pass
         return render(request, "webui/password_reset_done.html")
-    return render(request, "webui/password_reset.html", {"form": form})
+    return render(
+        request,
+        "webui/password_reset.html",
+        {
+            "form": form,
+            "captcha_question": captcha_question(request, required=captcha_required),
+        },
+    )
 
 
 def password_reset_confirm_view(request: HttpRequest, uidb64: str, token: str) -> HttpResponse:

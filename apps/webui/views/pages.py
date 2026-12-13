@@ -61,6 +61,11 @@ from apps.user.services.watchlist import is_watching, unwatch_page, watch_page
 from apps.template.services.transclusion import expand_templates
 
 from apps.interface.services.messages import ui
+from apps.webui.captcha import (
+    captcha_enabled,
+    captcha_question,
+    validate_captcha_form,
+)
 from apps.webui.forms import (
     CreatePageForm,
     EditPageForm,
@@ -258,8 +263,13 @@ def create_view(request) -> HttpResponse:
     ):
         return HttpResponseForbidden(ui("You do not have permission to create pages."))
 
-    form = CreatePageForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    captcha_required = captcha_enabled() and request.user.is_anonymous
+    form = CreatePageForm(request.POST or None, captcha_required=captcha_required)
+    if (
+        request.method == "POST"
+        and form.is_valid()
+        and validate_captcha_form(request, form, required=captcha_required)
+    ):
         try:
             normalized = normalize_title(form.cleaned_data["title"])
         except InvalidTitle as exc:
@@ -290,7 +300,14 @@ def create_view(request) -> HttpResponse:
                     resolution.canonical_binding.display_title,
                 )
                 return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": canonical}))
-    return render(request, "webui/create.html", {"form": form})
+    return render(
+        request,
+        "webui/create.html",
+        {
+            "form": form,
+            "captcha_question": captcha_question(request, required=captcha_required),
+        },
+    )
 
 
 def edit_view(request, title: str) -> HttpResponse:
@@ -319,13 +336,29 @@ def edit_view(request, title: str) -> HttpResponse:
     if revision is None:
         raise Http404
     state = get_revision_state(revision)
+    # ConfirmEdit-style gate: anonymous edits need an answer, signed-in edits do not.
+    captcha_required = captcha_enabled() and request.user.is_anonymous
     if request.method == "GET":
-        form = EditPageForm(initial={"main": state[SlotRole.MAIN].text, "base_revid": revision.pk})
-        return _render_edit_form(request, canonical_title, form)
+        form = EditPageForm(
+            initial={"main": state[SlotRole.MAIN].text, "base_revid": revision.pk},
+            captcha_required=captcha_required,
+        )
+        return _render_edit_form(
+            request,
+            canonical_title,
+            form,
+            captcha_question=captcha_question(request, required=captcha_required),
+        )
 
-    form = EditPageForm(request.POST)
-    if not form.is_valid():
-        return _render_edit_form(request, canonical_title, form, status=400)
+    form = EditPageForm(request.POST, captcha_required=captcha_required)
+    if not form.is_valid() or not validate_captcha_form(request, form, required=captcha_required):
+        return _render_edit_form(
+            request,
+            canonical_title,
+            form,
+            status=400,
+            captcha_question=captcha_question(request, required=captcha_required),
+        )
 
     try:
         edit_page(
@@ -342,10 +375,22 @@ def edit_view(request, title: str) -> HttpResponse:
             None,
             "This page changed while you were editing. Copy your text, reload, and compare.",
         )
-        return _render_edit_form(request, canonical_title, form, status=409)
+        return _render_edit_form(
+            request,
+            canonical_title,
+            form,
+            status=409,
+            captcha_question=captcha_question(request, required=captcha_required),
+        )
     except (ContentValidationError, InvalidTitle, TitleConflict, UnknownTag, InactiveTag) as exc:
         form.add_error(None, getattr(exc, "message", str(exc)))
-        return _render_edit_form(request, canonical_title, form, status=400)
+        return _render_edit_form(
+            request,
+            canonical_title,
+            form,
+            status=400,
+            captcha_question=captcha_question(request, required=captcha_required),
+        )
     except PermissionDenied:
         return HttpResponseForbidden(ui("You do not have permission to edit this page."))
 
@@ -680,12 +725,18 @@ def _render_edit_form(
     *,
     status: int = 200,
     page_exists: bool = True,
+    captcha_question: str = "",
 ) -> HttpResponse:
     """Render the content editor with its canonical title and supplied status."""
     return render(
         request,
         "webui/edit.html",
-        {"title": title, "form": form, "page_exists": page_exists},
+        {
+            "title": title,
+            "form": form,
+            "page_exists": page_exists,
+            "captcha_question": captcha_question,
+        },
         status=status,
     )
 
@@ -1046,18 +1097,29 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
     if normalized.namespace == MEDIAWIKI and not can(request.user, "edit_interface"):
         return HttpResponseForbidden(ui("You do not have permission to edit the interface."))
 
+    captcha_required = captcha_enabled() and request.user.is_anonymous
     if request.method == "GET":
-        form = EditPageForm(initial={"main": "", "base_revid": 0})
-        return _render_edit_form(request, normalized.full_title, form, page_exists=False)
+        form = EditPageForm(
+            initial={"main": "", "base_revid": 0},
+            captcha_required=captcha_required,
+        )
+        return _render_edit_form(
+            request,
+            normalized.full_title,
+            form,
+            page_exists=False,
+            captcha_question=captcha_question(request, required=captcha_required),
+        )
 
-    form = EditPageForm(request.POST)
-    if not form.is_valid():
+    form = EditPageForm(request.POST, captcha_required=captcha_required)
+    if not form.is_valid() or not validate_captcha_form(request, form, required=captcha_required):
         return _render_edit_form(
             request,
             normalized.full_title,
             form,
             status=400,
             page_exists=False,
+            captcha_question=captcha_question(request, required=captcha_required),
         )
     try:
         create_page(
@@ -1077,6 +1139,7 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
             form,
             status=400,
             page_exists=False,
+            captcha_question=captcha_question(request, required=captcha_required),
         )
     except PermissionDenied:
         return HttpResponseForbidden(ui("You do not have permission to create pages."))

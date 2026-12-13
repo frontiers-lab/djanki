@@ -1,0 +1,10 @@
+{% load i18n interface_tags %}
+{% if captcha_question %}
+  <div class="field">
+    <label class="field__label" for="{{ form.captcha.id_for_label }}">{% ui "Anti-abuse check" %}</label>
+    <p class="field__hint" id="captcha-question">{{ captcha_question }}</p>
+    {{ form.captcha }}
+    {{ form.captcha.errors }}
+    <p class="field__hint" id="captcha-help">{% ui "Answer once. The question expires after ten minutes and changes when a submission fails." %}</p>
+  </div>
+{% endif %}

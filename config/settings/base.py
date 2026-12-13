@@ -213,6 +213,15 @@ DJANKI_REVOKE_SESSIONS_ON_BLOCK = _env_bool("DJANKI_REVOKE_SESSIONS_ON_BLOCK", F
 """Revoke every session when an account is blocked."""
 DJANKI_PROTECTION_EXPIRY_WARNING_DAYS = _env_int("DJANKI_PROTECTION_EXPIRY_WARNING_DAYS", 7)
 """Days before a page-protection expiry to warn protectors and watchers."""
+_CAPTCHA_MODE = os.environ.get("DJANKI_CAPTCHA", "off").strip().lower()
+DJANKI_CAPTCHA = _CAPTCHA_MODE if _CAPTCHA_MODE in {"off", "simple"} else "off"
+"""Anti-abuse challenge mode: ``off`` (default) or ``simple``.
+
+``simple`` shows an arithmetic question on account registration, the password-reset
+request and anonymous page writes. The challenge lives in the session, expires
+after ten minutes and is consumed once; no table, migration or dependency is
+involved. Signed-in edits are always exempt. See ADR 0040.
+"""
 
 # Keep Django's default ``sessionid`` cookie name so a deploy does not invalidate
 # existing browser cookies; the legacy-adoption path relies on them surviving.
