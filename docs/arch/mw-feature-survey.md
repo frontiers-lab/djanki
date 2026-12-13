@@ -30,8 +30,8 @@ Legend:
 | Edit conflicts | Three-way merge UI, section-level conflict | **Partial**: `base_revid` conflicts and paragraph merge proposals exist; wikitext three-way merge UI is a **Gap** |
 | History | Per-page history, byte sizes, tags, patrol markers, revision deletion | **Partial**: history, diffs and suppression exist; patrol markers and per-row byte sizes are **Gaps** |
 | Diffs | Wikitext diff, rendered diff, mobile diff | **Partial**: unified text and semantic property diffs; rendered diff is a **Gap** |
-| Categories | Category pages, sort keys, hidden categories, tracking categories | **Partial**: category projection, browser membership editing, subcategory listings, rename handling, member/history APIs, effective sort keys and `__HIDDENCAT__`; tracking categories are a **Gap** |
-| Templates | Transclusion, parameters, parser functions, Lua | **Partial**: bounded transclusion, include directives, nested parameter defaults, core parser functions and sandboxed Lua modules (`#invoke`); the remaining Scribunto libraries and full parser parity are **Gaps** |
+| Categories | Category pages, sort keys, hidden categories, tracking categories | **Partial**: category projection, browser membership editing, subcategory listings, rename handling, member/history APIs, effective sort keys, `__HIDDENCAT__` and hidden script-error/template-loop tracking categories |
+| Templates | Transclusion, parameters, parser functions, Lua | **Partial**: bounded transclusion, include directives, nested parameter defaults, core parser functions, sandboxed Lua modules (`#invoke`), `mw.language`, `mw.site.stats` and a per-render CPU budget; `mw.html` and full parser parity are **Gaps** |
 | Files | Upload, description pages, licenses, categories, image maps, thumbnails, file history, usage | **Implemented** for storage, metadata, revisions, usage, thumbnails, description pages and file categories; non-numeric image sizing is a **Gap** |
 | Search | Full-text search, namespace filters, did-you-mean, prefix search | **Partial**: revision-synced search, prefix search and namespace-aware results; suggestions are a **Gap** |
 | Interlanguage links | Language links and language selector | **Gap** (interface language switching exists) |
@@ -70,7 +70,7 @@ implementation section of the design.
 | `hideliu` | Hide logged-in edits | **Gap** | Implemented |
 | `hidemyself` | Hide the reader's own edits | **Gap** | Implemented |
 | `hidepatrolled` | Only unpatrolled edits | **Gap** (no patrol model) | Implemented with patrol |
-| `tagfilter` | Filter by change tag | **Gap** (no tags) | **Gap** |
+| `tagfilter` | Filter by change tag | **Gap** (no tags) | Implemented |
 | `hidecategorization` | Hide category membership changes | **Gap** | **Gap** (categories are a property slot, not separate RC rows) |
 | `hidelog` | Hide log actions | **Gap** | **Gap** |
 | `subpageof` | Only subpages of a page | **Gap** | **Gap** |
@@ -94,7 +94,7 @@ implementation section of the design.
 | Contributions link | For anonymous editors | **Gap** | Implemented |
 | Watchlist emphasis | Bold watched titles | **Gap** | Implemented |
 | Edit summary | Comment | Implemented | Implemented |
-| Tags | Change tags, rollback tags | **Gap** (no tag registry) | **Gap** |
+| Tags | Change tags, rollback tags | **Gap** (no tag registry) | Implemented (registry, application, API and RC filtering; rollback action is in progress) |
 | Log rows | Block/delete/protect/upload/move rows interleaved | **Gap** | **Gap** (unified operation log exists; see §9) |
 | Thanks / rollback links | Extension-level actions | Out of scope | Out of scope |
 | ORES / quality filters | Machine-learning predictions | Out of scope | Out of scope |
@@ -268,14 +268,13 @@ The module delivered with this survey implements the following, in priority orde
 
 Still deferred, and deliberately documented rather than half-built:
 
-- Change tags and tag filtering.
 - Log rows interleaved into recent changes.
 - Grouped/enhanced recent changes, live updates and saved filters.
 - Watchlist email notifications and a notification subsystem.
 - Partial blocks, `noemail`, talk-page block exceptions, hide-user and block IDs.
 - User renaming, 2FA, CentralAuth, Echo, Gadgets, AbuseFilter, CheckUser.
-- Scribunto/Lua and full parser parity remain as recorded in
-  `docs/todo.md`.
+- `mw.html`, sanitized raw HTML (render-v2) and full parser parity remain as recorded
+  in `docs/todo.md`.
 
 ## 12. Sources
 
