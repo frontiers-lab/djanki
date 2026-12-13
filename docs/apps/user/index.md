@@ -31,7 +31,8 @@ also require flipping `is_active`.
 - interface: `language`, `timezone`
 - email: `email_allow`, `email_allow_new_users`
 - watchlist: `watch_on_edit`, `watch_on_create`, `watchlist_days`,
-  `watchlist_limit`, `watchlist_hide_minor`, `watchlist_hide_bots`
+  `watchlist_limit`, `watchlist_hide_minor`, `watchlist_hide_bots`,
+  `watchlist_email`
 - recent changes: `rc_days`, `rc_limit`, `rc_hide_minor`, `rc_hide_bots`,
   `rc_hide_anons`, `rc_hide_patrolled`, `rc_hide_myself`, `rc_last_visit`
 
@@ -93,7 +94,7 @@ for accounts that qualify by age alone.
 
 Every outbound message passes the `email.send` filter through
 `filter_email_envelope()`, with `kind` one of `confirmation`, `password_reset`,
-`new_device`, `protection_expiry` or `user`. A listener may rewrite the
+`new_device`, `protection_expiry`, `watchlist_change` or `user`. A listener may rewrite the
 recipients, subject, body, sender, `reply_to` or headers; an empty recipient list
 suppresses delivery; raising `HookVeto` blocks it and surfaces as
 `EmailUnavailable`. See [hooks-v1](../../contracts/hooks-v1.md).
@@ -317,7 +318,7 @@ Tests cover group seeding/idempotency, block/unblock, expiry, self-block rejecti
 permissions, preference validation, grant/revoke/expiry/sync, autoconfirmed
 promotion, `no-create` registration, the email flows, and protection-expiry notices
 (soon/expired windows, recipient gating, dedupe, cascades, disabled mail and failed
-delivery).
+delivery). Watchlist notifications are covered in the section above.
 
 
 ## Watchlist
@@ -329,6 +330,40 @@ through the core visibility rules so deleted/suppressed pages never appear.
 - REST: `POST/DELETE /api/v1/pages/{id}/watch`, `GET /api/v1/watchlist/`.
 - MediaWiki: `action=watch` (with `unwatch=true`) and `list=watchlist`.
 - Web UI: a Watch/Unwatch button on pages and `/watchlist/`.
+
+## Watchlist change notifications
+
+`UserPreferences.watchlist_email` (default `False`) is the notification opt-in; it
+is edited with the other watchlist defaults at `/preferences/?section=watchlist`.
+`email_allow` still gates all wiki mail, so both switches must be on.
+
+`user.WatchlistNotice` records one successful send per `(user, revision)` with the
+page and `sent_at`. The unique constraint is the consumer-side idempotency key and
+both foreign keys cascade.
+
+`apps.user.services.watchlist_notifications.notify_watchlist_changes(limit=None)`
+reads `revision.created` outbox events oldest first (at most `limit` events per
+pass; `None` reads the whole log) and sends one plain-text message per watcher. It
+does **not** mark outbox events delivered, so the relay and other consumers keep
+receiving them. For each event it loads the revision and page, excludes the
+author, and requires the watcher to be active, not deleted, have a confirmed
+address, `email_allow=True` and `watchlist_email=True`; a missing preference row
+is not eligible. Deleted/suppressed pages and suppressed revisions are skipped
+entirely so no title, editor or summary leaks. When email is unavailable every
+candidate is counted as skipped without a notice.
+
+Dedupe and delivery are one transaction per watcher: the notice is inserted and
+the message sent inside `transaction.atomic()`, so a delivery error rolls the
+insert back and a later run retries, while the unique constraint stops two
+concurrent sweeps from double-sending. The sweep returns `sent`/`skipped`/`failed`
+and logs failures. Messages carry the page title, editor, summary, minor/bot
+flags, revision permalink and page link, prefixed with `DJANKI_SITE_URL`.
+`send_watchlist_change_email()` only formats one message; the sweep owns
+eligibility and deduplication.
+
+`manage.py notify_watchlist [--limit N]` is the cron entry point and prints
+`sent=… skipped=… failed=…`. Run it after `relay_outbox` or independently; it reads
+the same event rows either way.
 
 
 ## Registration and sign-in

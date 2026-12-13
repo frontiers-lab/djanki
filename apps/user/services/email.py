@@ -332,3 +332,46 @@ def send_user_email(*, sender, target, subject: str, body: str) -> None:
         actor=sender,
         kind="user",
     )
+
+
+def send_watchlist_change_email(
+    *,
+    user: WikiUser,
+    page_title: str,
+    editor: str,
+    comment: str,
+    revision_url: str,
+    page_url: str,
+    minor: bool = False,
+    bot: bool = False,
+) -> None:
+    """Tell ``user`` that a watched page received a new revision.
+
+    The caller owns eligibility (confirmed address, both email opt-ins) and
+    deduplication; this helper only formats and sends one plain-text message. The
+    caller passes already absolute links. Delivery failures are raised so the sweep
+    can count them and leave the notice unrecorded for a retry.
+    """
+    _require_email()
+    address = _clean_address(user.email)
+    flags = [label for label, enabled in (("minor", minor), ("bot", bot)) if enabled]
+    suffix = f" ({', '.join(flags)} edit)" if flags else ""
+    summary = comment.strip() or "(no edit summary)"
+    _send_envelope(
+        _envelope(
+            to=[address],
+            subject=f"[Djanki] {page_title} was changed",
+            body=(
+                f"Hello {user.get_username()},\n\n"
+                f"{editor} changed the wiki page {page_title}{suffix}.\n\n"
+                f"Summary: {summary}\n"
+                f"Revision: {revision_url}\n"
+                f"Page: {page_url}\n\n"
+                "You received this message because you watch this page and enabled email "
+                "notifications for watched pages. Change your watchlist email option in "
+                "preferences to stop these notices."
+            ),
+        ),
+        actor=user,
+        kind="watchlist_change",
+    )

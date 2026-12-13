@@ -451,6 +451,10 @@ class PreferencesWatchlistForm(forms.Form):
     hide_bots = forms.BooleanField(label=_("Hide bot edits"), required=False)
     watch_on_edit = forms.BooleanField(label=_("Watch pages I edit"), required=False)
     watch_on_create = forms.BooleanField(label=_("Watch pages I create"), required=False)
+    watchlist_email = forms.BooleanField(
+        label=_("Email me when a watched page changes"),
+        required=False,
+    )
 
 
 class PreferencesEmailForm(forms.Form):

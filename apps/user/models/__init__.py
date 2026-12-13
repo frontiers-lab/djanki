@@ -13,6 +13,7 @@ from .protection_notice import (
 from .session import UserSession as UserSession
 from .user import WikiUser as WikiUser
 from .watch import Watch as Watch
+from .watchlist_notice import WatchlistNotice as WatchlistNotice
 
 __all__ = [
     "ApiToken",
@@ -25,5 +26,6 @@ __all__ = [
     "UserPreferences",
     "UserSession",
     "Watch",
+    "WatchlistNotice",
     "WikiUser",
 ]

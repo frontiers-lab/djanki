@@ -100,6 +100,8 @@
             <div class="field field--checkbox">{{ watchlist_form.hide_bots }} {{ watchlist_form.hide_bots.label_tag }}</div>
             <div class="field field--checkbox">{{ watchlist_form.watch_on_edit }} {{ watchlist_form.watch_on_edit.label_tag }}</div>
             <div class="field field--checkbox">{{ watchlist_form.watch_on_create }} {{ watchlist_form.watch_on_create.label_tag }}</div>
+            <div class="field field--checkbox">{{ watchlist_form.watchlist_email }} {{ watchlist_form.watchlist_email.label_tag }}</div>
+            <p class="field__hint">{% ui "Sent only when your address is confirmed and email is enabled on this wiki." %}</p>
           </div>
           <div class="card__footer form-actions"><button class="button button--primary" type="submit">{% ui "Save watchlist defaults" %}</button></div>
         </form>

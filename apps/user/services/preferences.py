@@ -22,6 +22,7 @@ BOOLEAN_FIELDS = frozenset(
         "watch_on_create",
         "watchlist_hide_minor",
         "watchlist_hide_bots",
+        "watchlist_email",
         "rc_hide_minor",
         "rc_hide_bots",
         "rc_hide_anons",

@@ -84,6 +84,18 @@ Emitted by `suppress_revision` when a revision's visibility changes.
 - **Atomicity.** The event and the domain change commit or roll back together; a
   rejected edit leaves no event.
 
+## Consumers that do not mark delivery
+
+The watchlist email sweep (`manage.py notify_watchlist`) reads `revision.created`
+events directly and deliberately leaves `delivered_at` untouched so the relay and
+every other consumer still receive them. It deduplicates at the `(user, revision)`
+grain with `user.WatchlistNotice`; a repeated pass, a relay retry or a second cron
+invocation therefore does not send twice. The event payload's `title`, `actor`,
+`comment`, `minor` and `bot` fields are the message source; deleted/suppressed
+pages and suppressed revisions are dropped before any message is composed. The
+message still passes the `email.send` filter with `kind="watchlist_change"`. See
+ADR 0036.
+
 ## Relay
 
 ```bash

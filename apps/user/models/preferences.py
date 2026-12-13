@@ -40,6 +40,7 @@ class UserPreferences(models.Model):
     watchlist_limit = models.PositiveSmallIntegerField(default=50)
     watchlist_hide_minor = models.BooleanField(default=False)
     watchlist_hide_bots = models.BooleanField(default=False)
+    watchlist_email = models.BooleanField(default=False)
 
     # Recent-changes options.
     rc_days = models.PositiveSmallIntegerField(default=7)

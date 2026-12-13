@@ -99,6 +99,9 @@ suppressed pages follow the same read-permission rules as the REST API.
   inactive tags re-render the form with the domain error and write nothing.
 - Preferences are stored in `apps.user.models.UserPreferences`; the timezone is
   activated by `apps.user.middleware.UserTimezoneMiddleware` from the session.
+  The watchlist section also exposes the opt-in `watchlist_email` checkbox; mail is
+  still gated by the email section's `email_allow`, a confirmed address and the
+  site email switch.
 - `/preferences/?section=sessions` renders active devices and recent auth events from
   `apps.user.services.sessions`, with POST actions `revoke` and `revoke_others`.
   `/preferences/?section=tokens` creates, rotates and revokes API tokens. The bot

@@ -168,6 +168,7 @@ def _profile_forms(preferences: UserPreferences) -> dict[str, object]:
                 "hide_bots": preferences.watchlist_hide_bots,
                 "watch_on_edit": preferences.watch_on_edit,
                 "watch_on_create": preferences.watch_on_create,
+                "watchlist_email": preferences.watchlist_email,
             }
         ),
         "email_form": PreferencesEmailForm(
@@ -523,6 +524,7 @@ def _handle_preferences_post(request, section, user, preferences) -> Any:
                 watchlist_hide_bots=form.cleaned_data["hide_bots"],
                 watch_on_edit=form.cleaned_data["watch_on_edit"],
                 watch_on_create=form.cleaned_data["watch_on_create"],
+                watchlist_email=form.cleaned_data["watchlist_email"],
             )
             messages.success(request, _("Your watchlist defaults were saved."))
             return redirect(f"{reverse('wiki-preferences')}?section=watchlist")

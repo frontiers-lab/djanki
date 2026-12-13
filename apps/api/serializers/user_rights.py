@@ -91,6 +91,7 @@ class UserPreferencesSerializer(serializers.Serializer):
     watchlist_limit = serializers.IntegerField(required=False, min_value=1, max_value=500)
     watchlist_hide_minor = serializers.BooleanField(required=False)
     watchlist_hide_bots = serializers.BooleanField(required=False)
+    watchlist_email = serializers.BooleanField(required=False)
     rc_days = serializers.IntegerField(required=False, min_value=1, max_value=3650)
     rc_limit = serializers.IntegerField(required=False, min_value=1, max_value=500)
     rc_hide_minor = serializers.BooleanField(required=False)
