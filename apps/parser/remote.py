@@ -83,6 +83,7 @@ class RemoteWikitextParser:
         *,
         link_prefix: str = "/wiki/",
         image_map: Mapping[str, str] | None = None,
+        interwiki_map: Mapping[str, str] | None = None,
     ) -> str:
         """Render through the service's render-v1 endpoint.
 
@@ -96,6 +97,8 @@ class RemoteWikitextParser:
         }
         if image_map:
             payload["images"] = dict(image_map)
+        if interwiki_map:
+            payload["interwiki"] = dict(interwiki_map)
         data = self._post(
             "/internal/v1/render",
             payload,

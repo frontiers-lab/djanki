@@ -31,8 +31,28 @@ struct Prepared {
     marker_seen: bool,
 }
 
+/// Shared rendering inputs threaded through the block and inline helpers.
+struct RenderContext<'a> {
+    /// Browser route prefix for internal links.
+    link_prefix: &'a str,
+    /// File-name to download-URL map for `<img>` rendering.
+    images: &'a BTreeMap<String, String>,
+    /// Case-folded prefix to absolute URL template for interwiki links.
+    interwiki: &'a BTreeMap<String, String>,
+}
+
 /// Render one wikitext document to escaped HTML.
-pub fn render_html(wikitext: &str, link_prefix: &str, images: &BTreeMap<String, String>) -> String {
+pub fn render_html(
+    wikitext: &str,
+    link_prefix: &str,
+    images: &BTreeMap<String, String>,
+    interwiki: &BTreeMap<String, String>,
+) -> String {
+    let ctx = RenderContext {
+        link_prefix,
+        images,
+        interwiki,
+    };
     let text = wikitext.replace("\r\n", "\n").replace('\r', "\n");
     let prepared = prepare_document(&text);
     let lines: Vec<&str> = prepared.text.split('\n').collect();
@@ -46,39 +66,35 @@ pub fn render_html(wikitext: &str, link_prefix: &str, images: &BTreeMap<String, 
         let line = lines[index];
         index += 1;
         if line.trim().is_empty() {
-            flush_paragraph(&mut paragraph, link_prefix, images, &mut blocks);
-            flush_list(&mut list_lines, link_prefix, images, &mut blocks);
-            flush_definitions(&mut definition_lines, link_prefix, images, &mut blocks);
+            flush_paragraph(&mut paragraph, &ctx, &mut blocks);
+            flush_list(&mut list_lines, &ctx, &mut blocks);
+            flush_definitions(&mut definition_lines, &ctx, &mut blocks);
             continue;
         }
 
         let stripped = line.trim();
         if let Some(code_index) = token_index(stripped, CODE_TOKEN_PREFIX) {
             if code_index < prepared.code_blocks.len() {
-                flush_paragraph(&mut paragraph, link_prefix, images, &mut blocks);
-                flush_list(&mut list_lines, link_prefix, images, &mut blocks);
-                flush_definitions(&mut definition_lines, link_prefix, images, &mut blocks);
+                flush_paragraph(&mut paragraph, &ctx, &mut blocks);
+                flush_list(&mut list_lines, &ctx, &mut blocks);
+                flush_definitions(&mut definition_lines, &ctx, &mut blocks);
                 blocks.push(prepared.code_blocks[code_index].clone());
                 continue;
             }
         }
 
         if stripped == REFLIST_TOKEN {
-            flush_paragraph(&mut paragraph, link_prefix, images, &mut blocks);
-            flush_list(&mut list_lines, link_prefix, images, &mut blocks);
-            flush_definitions(&mut definition_lines, link_prefix, images, &mut blocks);
-            blocks.push(render_references_list(
-                &prepared.ref_entries,
-                link_prefix,
-                images,
-            ));
+            flush_paragraph(&mut paragraph, &ctx, &mut blocks);
+            flush_list(&mut list_lines, &ctx, &mut blocks);
+            flush_definitions(&mut definition_lines, &ctx, &mut blocks);
+            blocks.push(render_references_list(&prepared.ref_entries, &ctx));
             continue;
         }
 
         if line.trim_start().starts_with("{|") {
-            flush_paragraph(&mut paragraph, link_prefix, images, &mut blocks);
-            flush_list(&mut list_lines, link_prefix, images, &mut blocks);
-            flush_definitions(&mut definition_lines, link_prefix, images, &mut blocks);
+            flush_paragraph(&mut paragraph, &ctx, &mut blocks);
+            flush_list(&mut list_lines, &ctx, &mut blocks);
+            flush_definitions(&mut definition_lines, &ctx, &mut blocks);
             let mut table_lines = vec![line];
             let mut depth = 1;
             while index < lines.len() {
@@ -94,46 +110,46 @@ pub fn render_html(wikitext: &str, link_prefix: &str, images: &BTreeMap<String, 
                     break;
                 }
             }
-            blocks.push(render_table(&table_lines, link_prefix, images));
+            blocks.push(render_table(&table_lines, &ctx));
             continue;
         }
 
         if let Some((level, heading_text)) = parse_heading(line) {
-            flush_paragraph(&mut paragraph, link_prefix, images, &mut blocks);
-            flush_list(&mut list_lines, link_prefix, images, &mut blocks);
-            flush_definitions(&mut definition_lines, link_prefix, images, &mut blocks);
+            flush_paragraph(&mut paragraph, &ctx, &mut blocks);
+            flush_list(&mut list_lines, &ctx, &mut blocks);
+            flush_definitions(&mut definition_lines, &ctx, &mut blocks);
             blocks.push(format!(
                 "<h{level}>{}</h{level}>",
-                render_inline(&heading_text, link_prefix, images)
+                render_inline(&heading_text, &ctx)
             ));
             continue;
         }
 
         if let Some((depth, kind, text)) = parse_list_line(line) {
-            flush_paragraph(&mut paragraph, link_prefix, images, &mut blocks);
-            flush_definitions(&mut definition_lines, link_prefix, images, &mut blocks);
+            flush_paragraph(&mut paragraph, &ctx, &mut blocks);
+            flush_definitions(&mut definition_lines, &ctx, &mut blocks);
             list_lines.push((depth, kind, text));
             continue;
         }
 
         if let Some((mark, text)) = parse_definition_line(line) {
-            flush_paragraph(&mut paragraph, link_prefix, images, &mut blocks);
-            flush_list(&mut list_lines, link_prefix, images, &mut blocks);
+            flush_paragraph(&mut paragraph, &ctx, &mut blocks);
+            flush_list(&mut list_lines, &ctx, &mut blocks);
             definition_lines.push((mark, text));
             continue;
         }
 
-        flush_list(&mut list_lines, link_prefix, images, &mut blocks);
-        flush_definitions(&mut definition_lines, link_prefix, images, &mut blocks);
+        flush_list(&mut list_lines, &ctx, &mut blocks);
+        flush_definitions(&mut definition_lines, &ctx, &mut blocks);
         paragraph.push(line.trim().to_string());
     }
 
-    flush_paragraph(&mut paragraph, link_prefix, images, &mut blocks);
-    flush_list(&mut list_lines, link_prefix, images, &mut blocks);
-    flush_definitions(&mut definition_lines, link_prefix, images, &mut blocks);
-    let mut html = substitute_tokens(&blocks.join("\n"), &prepared, link_prefix, images);
+    flush_paragraph(&mut paragraph, &ctx, &mut blocks);
+    flush_list(&mut list_lines, &ctx, &mut blocks);
+    flush_definitions(&mut definition_lines, &ctx, &mut blocks);
+    let mut html = substitute_tokens(&blocks.join("\n"), &prepared, &ctx);
     if !prepared.marker_seen && !prepared.ref_entries.is_empty() {
-        let references = render_references_list(&prepared.ref_entries, link_prefix, images);
+        let references = render_references_list(&prepared.ref_entries, &ctx);
         if !html.is_empty() {
             html.push('\n');
         }
@@ -455,18 +471,14 @@ fn render_reference_sup(number: usize) -> String {
 }
 
 /// Render the numbered references list shown at a `references` marker.
-fn render_references_list(
-    entries: &[String],
-    link_prefix: &str,
-    images: &BTreeMap<String, String>,
-) -> String {
+fn render_references_list(entries: &[String], ctx: &RenderContext<'_>) -> String {
     let mut html = String::from("<ol class=\"references\">");
     for (index, content) in entries.iter().enumerate() {
         let number = index + 1;
         let rendered = if content.is_empty() {
             String::new()
         } else {
-            render_inline(content, link_prefix, images)
+            render_inline(content, ctx)
         };
         html.push_str(&format!(
             "<li id=\"cite_note-{number}\"><span class=\"reference-text\">{rendered}</span></li>"
@@ -477,12 +489,7 @@ fn render_references_list(
 }
 
 /// Replace reference, references-marker and code tokens with rendered HTML.
-fn substitute_tokens(
-    html: &str,
-    prepared: &Prepared,
-    link_prefix: &str,
-    images: &BTreeMap<String, String>,
-) -> String {
+fn substitute_tokens(html: &str, prepared: &Prepared, ctx: &RenderContext<'_>) -> String {
     let mut output = String::new();
     let mut cursor = 0;
     while let Some(offset) = html[cursor..].find('\u{0}') {
@@ -509,11 +516,7 @@ fn substitute_tokens(
                 output.push_str(block);
             }
         } else if inner == "REFLIST" {
-            output.push_str(&render_references_list(
-                &prepared.ref_entries,
-                link_prefix,
-                images,
-            ));
+            output.push_str(&render_references_list(&prepared.ref_entries, ctx));
         } else {
             output.push('\u{0}');
             output.push_str(inner);
@@ -527,8 +530,7 @@ fn substitute_tokens(
 
 fn flush_paragraph(
     paragraph: &mut Vec<String>,
-    link_prefix: &str,
-    images: &BTreeMap<String, String>,
+    ctx: &RenderContext<'_>,
     blocks: &mut Vec<String>,
 ) {
     if paragraph.is_empty() {
@@ -536,7 +538,7 @@ fn flush_paragraph(
     }
     let body = paragraph
         .iter()
-        .map(|line| render_inline(line, link_prefix, images))
+        .map(|line| render_inline(line, ctx))
         .collect::<Vec<_>>()
         .join("\n");
     if !body.trim().is_empty() {
@@ -547,27 +549,25 @@ fn flush_paragraph(
 
 fn flush_list(
     lines: &mut Vec<(usize, char, String)>,
-    link_prefix: &str,
-    images: &BTreeMap<String, String>,
+    ctx: &RenderContext<'_>,
     blocks: &mut Vec<String>,
 ) {
     if lines.is_empty() {
         return;
     }
-    blocks.push(render_list(lines, link_prefix, images));
+    blocks.push(render_list(lines, ctx));
     lines.clear();
 }
 
 fn flush_definitions(
     lines: &mut Vec<(char, String)>,
-    link_prefix: &str,
-    images: &BTreeMap<String, String>,
+    ctx: &RenderContext<'_>,
     blocks: &mut Vec<String>,
 ) {
     if lines.is_empty() {
         return;
     }
-    blocks.push(render_definitions(lines, link_prefix, images));
+    blocks.push(render_definitions(lines, ctx));
     lines.clear();
 }
 
@@ -595,22 +595,12 @@ fn parse_definition_line(line: &str) -> Option<(char, String)> {
     Some((mark, rest.trim_start().to_string()))
 }
 
-fn render_list(
-    lines: &[(usize, char, String)],
-    link_prefix: &str,
-    images: &BTreeMap<String, String>,
-) -> String {
+fn render_list(lines: &[(usize, char, String)], ctx: &RenderContext<'_>) -> String {
     let mut index = 0;
     let mut html = String::new();
     while index < lines.len() {
         let depth = lines[index].0;
-        html.push_str(&render_list_block(
-            lines,
-            &mut index,
-            depth,
-            link_prefix,
-            images,
-        ));
+        html.push_str(&render_list_block(lines, &mut index, depth, ctx));
     }
     html
 }
@@ -619,8 +609,7 @@ fn render_list_block(
     lines: &[(usize, char, String)],
     index: &mut usize,
     depth: usize,
-    link_prefix: &str,
-    images: &BTreeMap<String, String>,
+    ctx: &RenderContext<'_>,
 ) -> String {
     let kind = lines[*index].1;
     let tag = if kind == '*' { "ul" } else { "ol" };
@@ -629,16 +618,10 @@ fn render_list_block(
         let text = &lines[*index].2;
         *index += 1;
         html.push_str("<li>");
-        html.push_str(&render_inline(text, link_prefix, images));
+        html.push_str(&render_inline(text, ctx));
         while *index < lines.len() && lines[*index].0 > depth {
             let child_depth = lines[*index].0;
-            html.push_str(&render_list_block(
-                lines,
-                index,
-                child_depth,
-                link_prefix,
-                images,
-            ));
+            html.push_str(&render_list_block(lines, index, child_depth, ctx));
         }
         html.push_str("</li>");
     }
@@ -646,29 +629,25 @@ fn render_list_block(
     html
 }
 
-fn render_definitions(
-    lines: &[(char, String)],
-    link_prefix: &str,
-    images: &BTreeMap<String, String>,
-) -> String {
+fn render_definitions(lines: &[(char, String)], ctx: &RenderContext<'_>) -> String {
     let mut html = String::from("<dl>");
     for (mark, text) in lines {
         if *mark == ';' {
             if let Some(position) = text.find(':') {
                 let (term, definition) = text.split_at(position);
                 html.push_str("<dt>");
-                html.push_str(&render_inline(term.trim(), link_prefix, images));
+                html.push_str(&render_inline(term.trim(), ctx));
                 html.push_str("</dt><dd>");
-                html.push_str(&render_inline(definition[1..].trim(), link_prefix, images));
+                html.push_str(&render_inline(definition[1..].trim(), ctx));
                 html.push_str("</dd>");
             } else {
                 html.push_str("<dt>");
-                html.push_str(&render_inline(text.trim(), link_prefix, images));
+                html.push_str(&render_inline(text.trim(), ctx));
                 html.push_str("</dt>");
             }
         } else {
             html.push_str("<dd>");
-            html.push_str(&render_inline(text.trim(), link_prefix, images));
+            html.push_str(&render_inline(text.trim(), ctx));
             html.push_str("</dd>");
         }
     }
@@ -676,7 +655,7 @@ fn render_definitions(
     html
 }
 
-fn render_table(lines: &[&str], link_prefix: &str, images: &BTreeMap<String, String>) -> String {
+fn render_table(lines: &[&str], ctx: &RenderContext<'_>) -> String {
     let mut rows: Vec<Vec<(&'static str, Option<String>, String)>> = Vec::new();
     let mut caption: Option<String> = None;
     let mut table_class: Option<String> = None;
@@ -727,7 +706,7 @@ fn render_table(lines: &[&str], link_prefix: &str, images: &BTreeMap<String, Str
                 }
                 text.push_str(&token);
             }
-            nested_tables.push(render_table(&block, link_prefix, images));
+            nested_tables.push(render_table(&block, ctx));
             continue;
         }
         if stripped.is_empty() || stripped.starts_with("|}") {
@@ -784,7 +763,7 @@ fn render_table(lines: &[&str], link_prefix: &str, images: &BTreeMap<String, Str
     let mut html = opening;
     if let Some(caption) = caption {
         html.push_str("<caption>");
-        html.push_str(&render_inline(&caption, link_prefix, images));
+        html.push_str(&render_inline(&caption, ctx));
         html.push_str("</caption>");
     }
     for row in rows {
@@ -793,7 +772,7 @@ fn render_table(lines: &[&str], link_prefix: &str, images: &BTreeMap<String, Str
         }
         html.push_str("<tr>");
         for (kind, class, text) in row {
-            let mut rendered = render_inline(&text, link_prefix, images);
+            let mut rendered = render_inline(&text, ctx);
             for (nested_index, nested_html) in nested_tables.iter().enumerate() {
                 rendered = rendered.replace(&format!("\u{0}TABLE{nested_index}\u{0}"), nested_html);
             }
@@ -849,7 +828,7 @@ fn split_cell(part: &str, kind: &'static str) -> (&'static str, Option<String>, 
     (kind, None, part.trim().to_string())
 }
 
-fn render_inline(text: &str, link_prefix: &str, images: &BTreeMap<String, String>) -> String {
+fn render_inline(text: &str, ctx: &RenderContext<'_>) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut output = String::new();
     let mut plain_start = 0;
@@ -857,8 +836,7 @@ fn render_inline(text: &str, link_prefix: &str, images: &BTreeMap<String, String
     while index < chars.len() {
         if chars[index] == '[' {
             if index + 1 < chars.len() && chars[index + 1] == '[' {
-                if let Some((html, end)) = render_internal_link(&chars, index, link_prefix, images)
-                {
+                if let Some((html, end)) = render_internal_link(&chars, index, ctx) {
                     output.push_str(&render_emphasis(&chars[plain_start..index]));
                     output.push_str(&html);
                     index = end;
@@ -882,8 +860,7 @@ fn render_inline(text: &str, link_prefix: &str, images: &BTreeMap<String, String
 fn render_internal_link(
     chars: &[char],
     start: usize,
-    link_prefix: &str,
-    images: &BTreeMap<String, String>,
+    ctx: &RenderContext<'_>,
 ) -> Option<(String, usize)> {
     let end = find_sequence(chars, start + 2, "]]")?;
     let inner = &chars[start + 2..end];
@@ -907,7 +884,13 @@ fn render_internal_link(
     let raw_target: String = target_part.iter().collect();
     let caption_text = caption.map(|caption| caption.iter().collect::<String>());
     Some((
-        render_wiki_link(&raw_target, caption_text.as_deref(), link_prefix, images),
+        render_wiki_link(
+            &raw_target,
+            caption_text.as_deref(),
+            ctx.link_prefix,
+            ctx.images,
+            ctx.interwiki,
+        ),
         end + 2,
     ))
 }
@@ -918,6 +901,7 @@ pub fn render_wiki_link(
     caption: Option<&str>,
     link_prefix: &str,
     images: &BTreeMap<String, String>,
+    interwiki: &BTreeMap<String, String>,
 ) -> String {
     let raw_target = raw_target.trim();
     let target = raw_target.split('#').next().unwrap_or("").trim();
@@ -932,6 +916,26 @@ pub fn render_wiki_link(
 
     if let Some(position) = target.find(':') {
         let (prefix, remainder) = target.split_at(position);
+        let interwiki_target = remainder[1..].trim();
+        if !raw_target.starts_with(':') && !interwiki_target.is_empty() {
+            if let Some(template) = interwiki.get(&prefix.trim().to_lowercase()) {
+                let mut href = template.replace(
+                    "$1",
+                    &encode_component(&interwiki_target.replace(' ', "_"), true),
+                );
+                if let Some((_, fragment)) = raw_target.split_once('#') {
+                    if !fragment.is_empty() {
+                        href.push('#');
+                        href.push_str(&encode_component(fragment, false));
+                    }
+                }
+                return format!(
+                    "<a class=\"external\" rel=\"nofollow\" href=\"{}\">{}</a>",
+                    escape_html(&href),
+                    render_emphasis(&label.chars().collect::<Vec<_>>())
+                );
+            }
+        }
         let prefix = prefix.trim().replace('_', " ").to_lowercase();
         let category = env::var("DJANKI_CATEGORY_NAMESPACE").unwrap_or_else(|_| "Category".into());
         let category = category.replace('_', " ").to_lowercase();
@@ -1152,6 +1156,22 @@ fn encode_title(target: &str) -> String {
     output
 }
 
+/// Percent-encode one URL component, optionally keeping `/` as a path separator.
+fn encode_component(value: &str, safe_slash: bool) -> String {
+    let mut output = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric()
+            || matches!(byte, b'-' | b'.' | b'_' | b'~')
+            || (safe_slash && byte == b'/')
+        {
+            output.push(byte as char);
+        } else {
+            output.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    output
+}
+
 pub(crate) fn escape_html(input: &str) -> String {
     let mut output = String::with_capacity(input.len());
     for c in input.chars() {
@@ -1174,15 +1194,15 @@ mod tests {
     #[test]
     fn escapes_raw_html_and_renders_markup() {
         assert_eq!(
-            render_html("Text", "/wiki/", &BTreeMap::new()),
+            render_html("Text", "/wiki/", &BTreeMap::new(), &BTreeMap::new()),
             "<p>Text</p>"
         );
         assert_eq!(
-            render_html("<script>alert(1)</script>", "/wiki/", &BTreeMap::new()),
+            render_html("<script>alert(1)</script>", "/wiki/", &BTreeMap::new(), &BTreeMap::new()),
             "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>"
         );
         assert_eq!(
-            render_html("== H ==", "/wiki/", &BTreeMap::new()),
+            render_html("== H ==", "/wiki/", &BTreeMap::new(), &BTreeMap::new()),
             "<h2>H</h2>"
         );
     }
@@ -1190,15 +1210,15 @@ mod tests {
     #[test]
     fn renders_links_and_hides_categories() {
         assert_eq!(
-            render_html("See [[Foo|the foo]].", "/wiki/", &BTreeMap::new()),
+            render_html("See [[Foo|the foo]].", "/wiki/", &BTreeMap::new(), &BTreeMap::new()),
             "<p>See <a href=\"/wiki/Foo\">the foo</a>.</p>"
         );
         assert_eq!(
-            render_html("Text [[Category:Science]]", "/wiki/", &BTreeMap::new()),
+            render_html("Text [[Category:Science]]", "/wiki/", &BTreeMap::new(), &BTreeMap::new()),
             "<p>Text</p>"
         );
         assert_eq!(
-            render_html("[[File:Photo.jpg|thumb]]", "/wiki/", &BTreeMap::new()),
+            render_html("[[File:Photo.jpg|thumb]]", "/wiki/", &BTreeMap::new(), &BTreeMap::new()),
             "<p><a class=\"file\" href=\"/wiki/File%3APhoto.jpg\">Photo.jpg</a></p>"
         );
     }
@@ -1208,7 +1228,7 @@ mod tests {
         let mut images = BTreeMap::new();
         images.insert("Photo.jpg".to_string(), "/api/v1/files/1/".to_string());
         assert_eq!(
-            render_html("[[File:Photo.jpg]]", "/wiki/", &images),
+            render_html("[[File:Photo.jpg]]", "/wiki/", &images, &BTreeMap::new()),
             "<p><img src=\"/api/v1/files/1/\" alt=\"Photo.jpg\"></p>"
         );
     }
@@ -1218,25 +1238,61 @@ mod tests {
         let mut images = BTreeMap::new();
         images.insert("Photo.jpg".to_string(), "/api/v1/files/1/".to_string());
         assert_eq!(
-            render_html("[[File:Photo.jpg|thumb|200px|A caption]]", "/wiki/", &images),
+            render_html("[[File:Photo.jpg|thumb|200px|A caption]]", "/wiki/", &images, &BTreeMap::new()),
             "<p><figure><img src=\"/api/v1/files/1/\" alt=\"A caption\" width=\"200\"><figcaption>A caption</figcaption></figure></p>"
         );
         assert_eq!(
-            render_html("[[File:Photo.jpg|200px]]", "/wiki/", &images),
+            render_html("[[File:Photo.jpg|200px]]", "/wiki/", &images, &BTreeMap::new()),
             "<p><img src=\"/api/v1/files/1/\" alt=\"Photo.jpg\" width=\"200\"></p>"
+        );
+    }
+
+    #[test]
+    fn renders_interwiki_links_and_falls_back() {
+        let mut interwiki = BTreeMap::new();
+        interwiki.insert(
+            "w".to_string(),
+            "https://en.wikipedia.org/wiki/$1".to_string(),
+        );
+        assert_eq!(
+            render_html(
+                "[[w:Main Page|Wikipedia]]",
+                "/wiki/",
+                &BTreeMap::new(),
+                &interwiki
+            ),
+            "<p><a class=\"external\" rel=\"nofollow\" href=\"https://en.wikipedia.org/wiki/Main_Page\">Wikipedia</a></p>"
+        );
+        assert_eq!(
+            render_html("[[w:Main Page]]", "/wiki/", &BTreeMap::new(), &interwiki),
+            "<p><a class=\"external\" rel=\"nofollow\" href=\"https://en.wikipedia.org/wiki/Main_Page\">w:Main Page</a></p>"
+        );
+        assert_eq!(
+            render_html(
+                "[[W:Foo]]",
+                "/wiki/",
+                &BTreeMap::new(),
+                &interwiki
+            ),
+            "<p><a class=\"external\" rel=\"nofollow\" href=\"https://en.wikipedia.org/wiki/Foo\">W:Foo</a></p>"
+        );
+        assert_eq!(
+            render_html("[[unknown:Foo]]", "/wiki/", &BTreeMap::new(), &interwiki),
+            "<p><a href=\"/wiki/unknown%3AFoo\">unknown:Foo</a></p>"
         );
     }
 
     #[test]
     fn renders_nested_lists_and_tables() {
         assert_eq!(
-            render_html("* one\n** one.a\n* two", "/wiki/", &BTreeMap::new()),
+            render_html("* one\n** one.a\n* two", "/wiki/", &BTreeMap::new(), &BTreeMap::new()),
             "<ul><li>one<ul><li>one.a</li></ul></li><li>two</li></ul>"
         );
         assert_eq!(
             render_html(
                 "{|\n|-\n! A !! B\n|-\n| 1 || 2\n|}",
                 "/wiki/",
+                &BTreeMap::new(),
                 &BTreeMap::new()
             ),
             "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>"

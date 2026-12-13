@@ -76,6 +76,7 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/special/group-rights/` | `special_users.group_rights_view` | Group × permission matrix |
 | `/special/block/` / `/special/unblock/` | `special_users.block_view` / `unblock_view` | Place or lift a block; options include no-email, own-talk, hide-user and partial action/page/namespace restrictions, and unblock accepts `#123` |
 | `/special/tags/` | `tags.tags_view` | List the change-tag registry with usage, define/update tags, and activate/deactivate without deleting history; `/wiki/Special:Tags` redirects here |
+| `/special/interwiki/` | `special.special_interwiki_view` | List the interwiki prefix map; `core.edit_interface` holders add, update and delete prefixes; `/wiki/Special:Interwiki` redirects here (ADR 0048) |
 | `/special/bot-passwords/` | `users.bot_passwords_view` | Owner-scoped bot-password list/create/revoke; the generated secret is shown once with `no-store`; `/wiki/Special:BotPasswords` redirects here |
 | `/special/log/{type}/` | `special.special_log_view` | One dedicated MediaWiki log (`delete`, `block`, `rights`, `upload`, `move`, `patrol`); unknown types 404 |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
@@ -162,6 +163,14 @@ suppressed pages follow the same read-permission rules as the REST API.
   form and per-row activate/deactivate buttons; the service enforces the
   permission again. Deactivation keeps every historical application. See
   [ADR 0034](../../arch/decisions/0034-tag-administration.md).
+- `Special:Interwiki` lists every prefix, its URL template, language, local flag
+  and update time. The listing needs only `core.read`; `core.edit_interface`
+  holders also get a CSRF-protected add/update form and a delete button per row.
+  Both the Tools entry and every POST are gated by the same right, and the
+  service records each write in the operation log. Page rendering loads the
+  cached map through `interwiki_render_map()` and passes it to
+  `render_wikitext()`, so `[[prefix:Target]]` becomes an external link. See
+  [ADR 0048](../../arch/decisions/0048-interwiki-map.md).
 - Preferences are stored in `apps.user.models.UserPreferences`; the timezone is
   activated by `apps.user.middleware.UserTimezoneMiddleware` from the session.
   The watchlist section also exposes the opt-in `watchlist_email` checkbox; mail is

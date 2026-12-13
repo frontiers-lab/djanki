@@ -81,6 +81,11 @@ The current version returns structured facts only. Rendered HTML and section
 structure are additive fields for a later contract version; adding fields is
 backward compatible, removing or re-typing a field requires a new version.
 
+Interwiki prefixes are a rendering concern (ADR 0048): parse-v1 does not consult
+the interwiki registry and reports the raw `[[w:Foo]]` target in `link_targets`,
+exactly as written. Consumers that render must resolve registered prefixes; the
+persisted fact remains the literal wikitext target.
+
 ## Conformance suite
 
 The canonical cases are checked in at

@@ -29,7 +29,7 @@ fn rust_renderer_satisfies_render_v1() {
         let wikitext = case.get("wikitext").and_then(Json::as_str).unwrap();
         let expected = case.get("html").and_then(Json::as_str).unwrap();
         assert_eq!(
-            render_html(wikitext, "/wiki/", &BTreeMap::new()),
+            render_html(wikitext, "/wiki/", &BTreeMap::new(), &BTreeMap::new()),
             expected,
             "{name}"
         );
@@ -39,7 +39,7 @@ fn rust_renderer_satisfies_render_v1() {
 #[test]
 fn custom_link_prefix_is_honoured() {
     assert_eq!(
-        render_html("[[Foo]]", "/p/", &BTreeMap::new()),
+        render_html("[[Foo]]", "/p/", &BTreeMap::new(), &BTreeMap::new()),
         "<p><a href=\"/p/Foo\">Foo</a></p>"
     );
 }

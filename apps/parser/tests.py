@@ -170,6 +170,7 @@ class ContractFixtureParser:
         *,
         link_prefix: str = "/wiki/",
         image_map=None,
+        interwiki_map=None,
     ) -> str:
         """Return no HTML; this stub only proves the parse contract."""
         return ""
@@ -429,6 +430,29 @@ def test_boundary_renders_through_registered_parser():
         render_wikitext("[[File:Photo.jpg]]", image_map={"Photo.jpg": "/api/v1/files/1/"})
         == '<p><img src="/api/v1/files/1/" alt="Photo.jpg"></p>'
     )
+
+
+def test_renderer_resolves_interwiki_links_and_falls_back():
+    """Registered prefixes become external links; unknown prefixes stay internal."""
+    interwiki = {"w": "https://en.wikipedia.org/wiki/$1"}
+    assert render_wikitext("[[w:Main Page|Wikipedia]]", interwiki_map=interwiki) == (
+        '<p><a class="external" rel="nofollow" '
+        'href="https://en.wikipedia.org/wiki/Main_Page">Wikipedia</a></p>'
+    )
+    assert render_wikitext("[[W:Main Page]]", interwiki_map=interwiki) == (
+        '<p><a class="external" rel="nofollow" '
+        'href="https://en.wikipedia.org/wiki/Main_Page">W:Main Page</a></p>'
+    )
+    assert render_wikitext("[[w:A&B#Section|A and B]]", interwiki_map=interwiki) == (
+        '<p><a class="external" rel="nofollow" '
+        'href="https://en.wikipedia.org/wiki/A%26B#Section">A and B</a></p>'
+    )
+    assert render_wikitext("[[unknown:Foo]]", interwiki_map=interwiki) == (
+        '<p><a href="/wiki/unknown%3AFoo">unknown:Foo</a></p>'
+    )
+    assert "external" not in render_wikitext("[[w:]]", interwiki_map=interwiki)
+    assert "external" not in render_wikitext("[[:w:Foo]]", interwiki_map=interwiki)
+    assert render_wikitext("[[Category:Science]]", interwiki_map=interwiki) == ""
 
 
 @pytest.fixture

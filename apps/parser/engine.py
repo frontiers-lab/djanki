@@ -79,9 +79,15 @@ class RegexWikitextParser:
         *,
         link_prefix: str = "/wiki/",
         image_map=None,
+        interwiki_map=None,
     ) -> str:
         """Render ``wikitext`` to escaped HTML through the v1 renderer."""
-        return render_wikitext_html(wikitext, link_prefix=link_prefix, image_map=image_map)
+        return render_wikitext_html(
+            wikitext,
+            link_prefix=link_prefix,
+            image_map=image_map,
+            interwiki_map=interwiki_map,
+        )
 
     def render_markdown(
         self,

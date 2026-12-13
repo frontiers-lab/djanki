@@ -16,6 +16,16 @@ The HTML link prefix is part of the call (`link_prefix`, default `/wiki/`), not 
 document. Templates are expanded before rendering by the caller; the renderer never
 evaluates them.
 
+The call may also carry an optional `interwiki` object mapping a case-folded
+prefix to an absolute `http`/`https` URL template containing `$1`:
+
+```json
+{"wikitext": "See [[w:Main Page|Wikipedia]].", "interwiki": {"w": "https://en.wikipedia.org/wiki/$1"}}
+```
+
+Absence of `interwiki` (or an empty object) means no interwiki resolution. The
+object is additive and does not change any existing output.
+
 ## Response
 
 Escaped HTML as a string:
@@ -42,6 +52,13 @@ Escaped HTML as a string:
 - `[[Target]]` becomes `<a href="{link_prefix}{target}">Target</a>`;
   `[[Target|caption]]` uses the caption. Spaces become underscores in the href;
   a `#fragment` is dropped from the href and, without a caption, from the label.
+- With an `interwiki` map, a case-insensitive prefix match in
+  `[[prefix:Target]]` or `[[prefix:Target|caption]]` becomes
+  `<a class="external" rel="nofollow" href="...">`. The target is URL-quoted into
+  `$1`, spaces become underscores, `/` stays a path separator and a `#fragment`
+  is preserved. Without a caption the label is the full target including the
+  prefix. Unknown prefixes, an empty target after the prefix and a leading colon
+  (`[[:w:Foo]]`) keep the internal-link, category and file rules above.
 - `[[Category:...]]` links are hidden from the rendered body; a paragraph that
   contains only categories is omitted.
 - `[[File:...]]` and `[[Image:...]]` normally become `<a class="file" href="...">`
@@ -150,7 +167,8 @@ curl -X POST http://127.0.0.1:8787/internal/v1/render \
 
 It returns `{"html": "..."}` with `X-Djanki-Contract: wikitext-renderer/1` and the
 same token/body-size rules as the parse endpoint. An optional `images` object maps
-file names to download URLs for `<img>` rendering. Set `DJANKI_PARSER_SERVICE_URL`
+file names to download URLs for `<img>` rendering, and an optional `interwiki`
+object maps prefixes to URL templates. Set `DJANKI_PARSER_SERVICE_URL`
 and Django's `RemoteWikitextParser.render_html` calls it; a different contract
 version or a transport failure raises `parser_service_error` (HTTP 502).
 

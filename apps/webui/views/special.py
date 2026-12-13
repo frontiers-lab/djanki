@@ -6,6 +6,7 @@ import random
 from urllib.parse import urlencode
 
 from django.core.paginator import Paginator
+from django.contrib import messages
 from django.http import (
     Http404,
     HttpResponse,
@@ -14,16 +15,28 @@ from django.http import (
     HttpResponseNotAllowed,
     HttpResponseRedirect,
 )
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from apps.interface.services.messages import ui
 from apps.core.constants import SlotRole
-from apps.core.exceptions import InvalidTitle, PageNotFound, RedirectLoop
+from apps.core.exceptions import (
+    ContentValidationError,
+    InvalidTitle,
+    PageNotFound,
+    RedirectLoop,
+)
 from apps.core.models.link_binding import LinkBinding
 from apps.core.namespaces import namespaces_info
 from apps.core.permissions import can
 from apps.core.selectors import visible_pages
+from apps.core.services.interwiki import (
+    add_interwiki_prefix,
+    delete_interwiki_prefix,
+    get_interwiki_prefix,
+    list_interwiki_prefixes,
+    update_interwiki_prefix,
+)
 from apps.core.services.revisions import get_revision_state
 from apps.core.services.titles import resolve_title
 from apps.file.models.usage import FileUsageBinding
@@ -47,6 +60,7 @@ from apps.special.services.maintenance import MAINTENANCE_ACTIONS
 from apps.special.services.operations import record_operation
 from apps.special.services.visibility import apply_visibility
 from apps.template.models.binding import TemplateBinding
+from apps.webui.forms import InterwikiPrefixForm
 
 PAGE_SIZE = 50
 """Rows per page in the generic listing view."""
@@ -290,5 +304,72 @@ def special_action_view(request, action: str) -> HttpResponse:
             "result": report,
             "result_action": definition,
             "check_only": check_only,
+        },
+    )
+
+
+def special_interwiki_view(request) -> HttpResponse:
+    """List, add, update and delete interwiki prefixes.
+
+    The listing needs only the read right. Every mutation requires
+    ``core.edit_interface``; the service enforces the same permission again and
+    records each write in the unified operation log.
+    """
+    if not can(request.user, "read"):
+        return HttpResponseForbidden(ui("You may not read this wiki."))
+    can_manage = can(request.user, "edit_interface")
+    form = InterwikiPrefixForm()
+
+    if request.method == "POST":
+        if not can_manage:
+            return HttpResponseForbidden(ui("You may not edit interface configuration."))
+        action = (request.POST.get("action") or "save").strip()
+        if action == "delete":
+            try:
+                delete_interwiki_prefix(
+                    request.POST.get("interwiki_prefix", ""), actor=request.user
+                )
+            except ContentValidationError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, ui("The interwiki prefix was deleted."))
+            return redirect(reverse("wiki-special-interwiki"))
+
+        form = InterwikiPrefixForm(request.POST)
+        if form.is_valid():
+            prefix = form.cleaned_data["interwiki_prefix"]
+            url_template = form.cleaned_data["url_template"]
+            language = form.cleaned_data["language"]
+            is_local = form.cleaned_data["is_local"]
+            try:
+                if get_interwiki_prefix(prefix) is None:
+                    add_interwiki_prefix(
+                        prefix=prefix,
+                        url_template=url_template,
+                        is_local=is_local,
+                        language=language,
+                        actor=request.user,
+                    )
+                else:
+                    update_interwiki_prefix(
+                        prefix,
+                        url_template=url_template,
+                        is_local=is_local,
+                        language=language,
+                        actor=request.user,
+                    )
+            except ContentValidationError as exc:
+                form.add_error(None, str(exc))
+            else:
+                messages.success(request, ui("The interwiki prefix was saved."))
+                return redirect(reverse("wiki-special-interwiki"))
+
+    return render(
+        request,
+        "webui/special/interwiki.html",
+        {
+            "rows": list_interwiki_prefixes(),
+            "form": form,
+            "can_manage": can_manage,
         },
     )
