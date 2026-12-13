@@ -40,6 +40,31 @@ textareas and API source fields are never converted; the editor preview and the
 browser diff are display surfaces and are converted. See
 [ADR 0033](../../arch/decisions/0033-chinese-variant-conversion.md).
 
+## Text direction
+
+The shell supports right-to-left layout. `common/text_direction.py` resolves the
+`dir` attribute for every full document: an explicit `?text_direction=ltr|rtl`
+preview parameter wins for that response, then the signed-in preference copied to
+the session as `_text_direction`, then the active interface language (the same
+value rendered on `<html lang>`). `apps.webui.context_processors.page_meta` exposes the
+result as `text_direction`, and `base.html` renders
+`<html lang="…" dir="…">`. See
+[ADR 0072](../../arch/decisions/0072-rtl-layout.md).
+
+`UserPreferences.text_direction` accepts an empty value (follow the language),
+`ltr` or `rtl`; the profile section of `/preferences/` renders the control, and
+the value is validated by `apps.user.services.preferences`. Like language and
+timezone it is copied into the session at sign-in and on save, so rendering does
+not query the preference row.
+
+No RTL language is advertised in `settings.LANGUAGES`: the shipped Chinese
+catalogues read left-to-right and there is no translated RTL catalogue. The
+preview parameter exists so the mirrored layout can be reviewed without claiming
+an untranslated language. When a translated RTL catalogue lands, adding its code
+to `LANGUAGES` is sufficient; the resolver already recognises `ar`, `he`, `fa`,
+`ur` and the other RTL subtags. The direction helpers are shared with
+`mw.language.isRTL`/`getDir` in the Lua runtime.
+
 ## Anti-abuse challenge (CAPTCHA)
 
 `DJANKI_CAPTCHA` selects the ConfirmEdit-equivalent gate. It defaults to `off`;
@@ -314,7 +339,11 @@ region alone (ADR 0017).
   organised in cascade layers (`reset`, `tokens`, `base`, `layout`, `components`,
   `utilities`) so no selector fights another. The shell is a sticky search header,
   a grouped navigation sidebar (a drawer below 64rem), a reading column with an
-  optional margin outline, and a footer with the language switch.
+  optional margin outline, and a footer with the language switch. Layout rules
+  use logical properties, so the shell mirrors when `<html dir="rtl">`; a scoped
+  `[dir="rtl"]` block covers the remaining physical values, directional icons
+  (`icon--directional`) and the LTR source/code surfaces. Print rules keep the
+  reading direction while source blocks stay LTR.
 - `static/webui/djanki.js` adds a remembered light/dark theme, the mobile drawer and
   disclosure behaviour, heading anchors and the margin outline, the editor toolbar
   and preview, upload drag-and-drop, removable property rows, same-origin History
@@ -329,7 +358,9 @@ region alone (ADR 0017).
   reader's `UserPreferences.language` still wins on the next preference save. The
   select lists English plus the eight Chinese options with native labels, and
   `page_language` keeps the regional code (for example `zh-tw`) on `<html lang>`
-  even though Django reads the `zh_Hant` catalogue.
+  even though Django reads the `zh_Hant` catalogue. `<html dir>` comes from
+  `common.text_direction.direction_for_request`; the preference control is in
+  the profile section, and `?text_direction=rtl` previews the mirrored shell.
 - Read views call `convert_markup()` before rendering and `convert_html()` after
   the `render.html` filter; `common.zh_variant` protects link targets, templates,
   URLs, HTML tags/attributes and code. Module-namespace pages remain escaped Lua

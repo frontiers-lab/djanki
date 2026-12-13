@@ -28,7 +28,7 @@ also require flipping `is_active`.
 `UserPreferences` stores typed options rather than a JSON blob:
 
 - profile: `signature` (`real_name` stays on `WikiUser`)
-- interface: `language`, `timezone`
+- interface: `language`, `text_direction`, `timezone`
 - email: `email_allow`, `email_allow_new_users`
 - watchlist: `watch_on_edit`, `watch_on_create`, `watchlist_days`,
   `watchlist_limit`, `watchlist_hide_minor`, `watchlist_hide_bots`,
@@ -40,9 +40,12 @@ also require flipping `is_active`.
 `update_preferences(user, **fields)`, `recent_changes_defaults(user)`,
 `watchlist_defaults(user)` and `touch_recent_changes_visit(user)`. Unknown fields are
 ignored; invalid languages, timezones and out-of-range values raise
-`InvalidPreferences`. Language and timezone are copied into the session at login and
-on save, so `LocaleMiddleware` and `UserTimezoneMiddleware` read the session instead
-of issuing a query per request.
+`InvalidPreferences`. Language, text direction and timezone are copied into the
+session at login and on save, so `LocaleMiddleware`, the web shell and
+`UserTimezoneMiddleware` read the session instead of issuing a query per request.
+`text_direction` is empty (follow the language), `ltr` or `rtl`; it is exposed as
+the `dir` attribute by `apps.webui.context_processors.page_meta`. See
+[ADR 0072](../../arch/decisions/0072-rtl-layout.md).
 
 ## User rights and grants
 

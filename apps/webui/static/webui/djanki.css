@@ -3644,7 +3644,78 @@
 }
 
 /* --------------------------------------------------------------------------
-   7. Utilities
+   7. Right-to-left layout
+   --------------------------------------------------------------------------
+   The shell is built with logical properties, so the header, body grid,
+   sidebar, margin outline and dropdown panels mirror automatically when the
+   <html> element carries dir="rtl". This block covers the few physical values
+   and the symbols that would otherwise keep a left-to-right orientation.
+   Every rule is scoped to [dir="rtl"], so a left-to-right document is
+   byte-for-byte unchanged. */
+
+@layer components {
+  /* The icon sits at the inline start and the submit button at the inline end;
+     the physical shorthand in the base rule needs swapping for RTL. */
+  [dir="rtl"] .search__input {
+    padding-inline-start: 2.6rem;
+    padding-inline-end: 6.5rem;
+  }
+
+  /* The quote rule sits on the inline start; the rounded corners follow it. */
+  [dir="rtl"] .prose blockquote {
+    border-radius: var(--r-sm) 0 0 var(--r-sm);
+  }
+
+  /* Arrows, exits, undo and list bullets point the other way in RTL. */
+  [dir="rtl"] .icon--directional {
+    transform: scaleX(-1);
+  }
+
+  /* Source markup and code are left-to-right even when the chrome is mirrored.
+     Keeping the overlay and textarea together preserves the editor alignment. */
+  [dir="rtl"] .textarea--source,
+  [dir="rtl"] .editor-highlight,
+  [dir="rtl"] .editor-highlight code,
+  [dir="rtl"] .prose pre,
+  [dir="rtl"] .prose code,
+  [dir="rtl"] .prose kbd,
+  [dir="rtl"] .prose samp,
+  [dir="rtl"] .diff,
+  [dir="rtl"] .diff__line,
+  [dir="rtl"] .diff__text {
+    direction: ltr;
+    text-align: left;
+  }
+
+  /* Addresses and URLs are machine-readable values, not running prose. */
+  [dir="rtl"] input[type="email"],
+  [dir="rtl"] input[type="url"],
+  [dir="rtl"] input[type="tel"] {
+    direction: ltr;
+    text-align: left;
+  }
+
+  /* Tables and form fields already use logical start/end alignment; these
+     declarations state the RTL intent for future component authors. */
+  [dir="rtl"] .table th,
+  [dir="rtl"] .table td {
+    text-align: start;
+  }
+
+  [dir="rtl"] .table .is-numeric {
+    text-align: end;
+  }
+}
+
+@media (max-width: 48rem) {
+  /* The phone header shrinks the submit button; its RTL inline end matches. */
+  [dir="rtl"] .search__input {
+    padding-inline-end: 3.2rem;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   8. Utilities
    -------------------------------------------------------------------------- */
 
 @layer utilities {
@@ -3699,7 +3770,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   8. Print — a reference work is meant to be printable.
+   9. Print — a reference work is meant to be printable.
    -------------------------------------------------------------------------- */
 
 @media print {
@@ -3753,5 +3824,19 @@
 
   .doc-head {
     margin-block-end: 1rem;
+  }
+
+  /* Print follows the reading direction, while source blocks stay LTR. */
+  [dir="rtl"] .doc-head,
+  [dir="rtl"] .prose,
+  [dir="rtl"] .doc-foot {
+    direction: rtl;
+    text-align: start;
+  }
+
+  [dir="rtl"] .prose pre,
+  [dir="rtl"] .prose code {
+    direction: ltr;
+    text-align: left;
   }
 }

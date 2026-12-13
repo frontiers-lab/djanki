@@ -38,7 +38,10 @@ BOUNDED_FIELDS = {
     "rc_limit": MAX_ROWS,
 }
 
-TEXT_FIELDS = frozenset({"language", "timezone", "signature"})
+TEXT_FIELDS = frozenset({"language", "timezone", "signature", "text_direction"})
+
+TEXT_DIRECTIONS = frozenset({"ltr", "rtl"})
+"""Explicit interface directions; an empty value follows the language."""
 
 EDITABLE_FIELDS = BOOLEAN_FIELDS | frozenset(BOUNDED_FIELDS) | TEXT_FIELDS
 
@@ -62,6 +65,16 @@ def _validate_language(value: str) -> str:
     if code not in _language_codes():
         raise InvalidPreferences("That interface language is not available.")
     return code
+
+
+def _validate_text_direction(value: str) -> str:
+    """Return ``ltr``, ``rtl`` or an empty string for automatic, rejecting others."""
+    direction = (value or "").strip().lower()
+    if not direction:
+        return ""
+    if direction not in TEXT_DIRECTIONS:
+        raise InvalidPreferences("That text direction is not available.")
+    return direction
 
 
 def _validate_timezone(value: str) -> str:
@@ -110,6 +123,8 @@ def update_preferences(user, **fields: Any) -> UserPreferences:
             preferences.language = _validate_language(str(value))
         elif name == "timezone":
             preferences.timezone = _validate_timezone(str(value))
+        elif name == "text_direction":
+            preferences.text_direction = _validate_text_direction(str(value))
         elif name == "signature":
             signature = str(value or "").strip()
             if len(signature) > 255:

@@ -8,6 +8,7 @@ from typing import Any, cast
 from django import forms
 from django.conf import settings
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as ui_text
 from apps.interface.services.messages import ui_lazy as _
 from apps.core.exceptions import ContentValidationError
 from apps.core.namespaces import namespace_registry
@@ -640,6 +641,19 @@ class PreferencesProfileForm(forms.Form):
     language = forms.ChoiceField(
         label=_("Interface language"),
         required=False,
+        widget=forms.Select(attrs={"class": "input"}),
+    )
+    text_direction = forms.ChoiceField(
+        label=ui_text("Text direction"),
+        required=False,
+        choices=(
+            ("", ui_text("Automatic (follow the language)")),
+            ("ltr", ui_text("Left to right")),
+            ("rtl", ui_text("Right to left")),
+        ),
+        help_text=ui_text(
+            "Automatic mirrors the layout only for a right-to-left interface language."
+        ),
         widget=forms.Select(attrs={"class": "input"}),
     )
     timezone = forms.CharField(

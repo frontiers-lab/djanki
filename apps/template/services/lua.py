@@ -23,6 +23,8 @@ from typing import Any
 
 from django.conf import settings
 
+from common.text_direction import RTL_LANGUAGE_CODES
+
 logger = logging.getLogger(__name__)
 
 MAX_LUA_MEMORY_BYTES = 64 * 1024 * 1024
@@ -39,10 +41,8 @@ MAX_FORMAT_NUM_BITS = 4096
 MAX_FORMAT_NUM_LENGTH = 4096
 """Largest formatted string ``formatNum`` will produce."""
 
-RTL_LANGUAGE_CODES = frozenset(
-    {"ar", "arc", "ckb", "dv", "fa", "he", "khw", "ks", "ku", "ps", "sd", "ug", "ur", "yi"}
-)
-"""Language codes written right-to-left, used by ``mw.language.isRTL``."""
+# ``RTL_LANGUAGE_CODES`` is shared with the browser text-direction helpers so
+# ``mw.language.isRTL`` and the interface agree on the same language set.
 
 try:  # pragma: no cover - exercised through the optional dependency
     from lupa import LuaError, LuaRuntime
