@@ -309,20 +309,23 @@ maintained in [the feature survey](arch/mw-feature-survey.md).
 The current release scope is complete. These are future goals, deferred or gated on
 measurement; they are not commitments to the current release:
 
-- **Remaining Scribunto libraries** (`mw.html`) and full MediaWiki parser parity.
-  `mw.language`, `mw.site.stats`, the per-render CPU budget, tracking categories,
-  Cite footnotes and SyntaxHighlight are implemented; `mw.html` needs a sanitized
-  raw-HTML channel (render-v2) and Rust parity, and the remaining parser
-  constructs (references-in-templates edge cases, math, galleries,
-  `<nowiki>`/`<pre>`, heading anchors/TOC, section transclusion, richer table and
-  image attributes) remain.
-- **Full MediaWiki action-API parity** beyond the documented subset. The adapter
-  now supports `formatversion=2` for parse/revisions and the MediaWiki error
-  envelope; the remaining modules (`compare`, `expandtemplates`, `purge`,
-  `import`/export actions, `revisiondelete`, feeds, login family), query props and
-  continuation coverage are future work.
-- **Non-class/id table attributes** and non-numeric image sizing, plus
-  server-side thumbnails/resizing and EXIF metadata.
+- **Remaining Scribunto libraries** (`mw.html`) and render-v2. A sanitized
+  raw-HTML channel is still required for `mw.html` and full parser parity;
+  `mw.language`, `mw.site.stats`, the CPU budget, Cite, SyntaxHighlight, nowiki/pre,
+  heading ids/TOC, red links, table attributes, image options and galleries are
+  implemented. Math, section transclusion and some MediaWiki parser edge cases
+  remain.
+- **Full MediaWiki action-API parity** beyond the documented subset. Selectors,
+  generators, `meta=tokens`, continuation, XML and the compare/expand/purge/
+  emailuser actions are implemented; the login family, `revisiondelete`, feeds,
+  PHP/YAML formats and several query props/lists remain.
+- **Skincare and editor depth**: alternate skins (Vector/MonoBook/Timeless/
+  MinervaNeue), a full visual editor (VisualEditor/Parsoid), and the remaining
+  CodeMirror/WikiEditor features.
+- **Platform depth**: parser/page/object caches, interwiki-aware infrastructure
+  beyond the local map, CentralAuth/global accounts, Wikidata/Translate, Echo's
+  cross-wiki delivery, file transcoding/TimedText, and AbuseFilter/CheckUser
+  operational hardening.
 - **Go read/gateway tier.** A future goal to evaluate when profiling shows origin
   read QPS or framework CPU justifies it (ADR 0014).
 - **Core implementation-language rewrite.** A long-term future goal, not scheduled.
@@ -342,13 +345,13 @@ block the feature-complete status above:
   deferred.
 - Run `manage.py sync_user_rights` from cron if expiring group grants must stop
   granting exactly at their expiry rather than at the next login/rights change.
-- Change tags are implemented (ADR 0026). Grouped recent changes and live polling
-  are now implemented (ADR 0049); saved filter bookmarks and highlighting rules
-  remain.
-- TemplateData is parsed, edited and exposed over REST, but the content editor's
-  template-insertion tool does not yet read parameter metadata (ADR 0052).
-- Search suggestions are deliberately bounded to a 500-title prefix/recent window
-  (ADR 0044); expanding recall needs a measured index scan.
+- Change tags, grouped/live recent changes, saved filter bookmarks and
+  highlighting rules are implemented (ADR 0026/0049/0067).
+- Search suggestions now scan a configurable 2,000-title prefix/recent window
+  (`DJANKI_SEARCH_SUGGEST_SCAN_LIMIT`, ADR 0073); larger recall needs a measured
+  index scan.
+- Parser/page/object caches and alternate skins remain unscheduled (see Future
+  goals).
 
 ## Historical note
 
