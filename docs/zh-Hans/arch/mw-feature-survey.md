@@ -19,41 +19,39 @@ MediaWiki.org 页面；其内容依据此前记录的调研与手册中稳定的
 
 ## 0. 摘要：还缺什么
 
-按大致优先级排列的高价值缺口，详细证据见后文各节。
+2026-12-13 的基础包扩展对齐计划（ADR 0038–0054）关闭了上一版记录的大部分
+头部缺口。仍然缺少的，大致按优先级排列：
 
-1. **浏览器端管理操作。** 删除、恢复、保护、修订隐藏/删除和历史合并已有 service
-   和（大部分）API 路由，但没有浏览器 UI。文件页也缺少版本历史、"上传新版本"、
-   删除/保护和用途列表。
-2. **Action API 保真度。** 适配器实现 16 个 action 和很小的 query 子集，缺少
-   `formatversion`、`maxlag`、`assert`、`meta=tokens`、`generator`、
-   `titles=`/`pageids=`/`revids=`、多模块组合、XML/PHP 格式和 MediaWiki 错误封装，
-   以及若干完整模块（`compare`、`expandtemplates`、`purge`、`opensearch`、
-   `feedwatchlist`、`revisiondelete`、`import`、`mergehistory`、`filerevert`、
-   `imagerotate` 和登录系列）。
-3. **解析器与渲染器覆盖。** 没有 `<ref>`/脚注、`<nowiki>`/`<pre>`、数学、画廊、
-   `<hr>`、引用块、原始 HTML、标题锚点/目录、段落嵌入或表格
-   `rowspan`/`colspan`/`style`；图片尺寸只支持 `NNpx`；红链和管道技巧缺失。
-4. **搜索。** 没有拼写建议、短语/布尔/模糊/通配符搜索、搜索 UI 的命名空间筛选、
-   高亮标记、排序权重配置、`opensearch`，也不索引历史修订和文件元数据。
-5. **文件与媒体。** 没有服务端缩略图生成/缩放、EXIF 或尺寸、画廊、音视频播放、
-   分块/stash 上传、按 URL 上传、文件回退/图片旋转或文件删除 UI。
-6. **最近更改与监视列表。** 没有按页面分组视图、实时更新、筛选书签、高亮规则、
-   `from`/`to`、`subpageof`、`hidecategorization`、`$wgRCMaxAge`、原始监视列表
-   编辑、监视过期、监视列表 feed 或监视列表的"自上次访问以来的更改"。
-7. **缺失的特殊页面。** 约 30 个核心页面没有 Djanki 对应物，包括
-   Export/Import、MergeHistory、PrefixIndex、RandomInCategory、
-   TrackingCategories、UnpatrolledPages、UploadStash、ApiHelp 和 DeadendPages。
-8. **平台服务。** 没有作业队列、解析缓存、对象缓存、跨 wiki 映射、CAPTCHA、
-   按动作限流、AbuseFilter、CheckUser、2FA、OAuth 提供方、CentralAuth、
-   Echo/感谢、小工具、VisualEditor/Parsoid、Wikidata 或 Translate。
-9. **基础包扩展与皮肤。** MediaWiki 官方 tarball 附带约 30 个扩展和 4 个皮肤。
-   Djanki 没有扩展加载器，只原生重实现少数（CategoryTree）或部分实现
-   （ParserFunctions、Scribunto、LoginNotify、TextExtracts、WikiEditor），其余
-   全部缺失，包括 Cite、ConfirmEdit、Math、VisualEditor、SyntaxHighlight、
-   TemplateData 和所有备用皮肤。
-10. **较小的对齐项。** 用户改名、监视人数、历史逐行字节数、贡献的月份/最多编辑
-   筛选、`$wgRateLimits`、更友好的权限错误、后续 IP 自动封禁、跨语言链接、
-   可编辑侧栏、复数覆盖语法、RTL 和备用皮肤。
+1. **平台服务。** 没有作业队列、解析缓存、对象缓存、按动作限流、AbuseFilter、
+   CheckUser、2FA、OAuth 提供方、CentralAuth、Echo/感谢、小工具、
+   VisualEditor/Parsoid、Wikidata 或 Translate；也没有服务端图片缩放/缩略图
+   生成或 EXIF 元数据。
+2. **Action API 广度。** `formatversion=2`（parse/revisions）、MediaWiki 错误
+   封装、`assert` 和 `maxlag` 已实现，但仍缺许多模块和参数：`compare`、
+   `expandtemplates`、`purge`、登录系列、feed、`revisiondelete`、
+   `import`/export action、`generator`、多模块组合、XML/PHP 格式、
+   `meta=tokens`、`titles=`/`pageids=`/`revids=`，以及大部分
+   continuation/start/end/dir 参数。
+3. **解析器/渲染器深度。** Cite 脚注和 SyntaxHighlight 已实现；仍缺
+   `<nowiki>`/`<pre>`、数学、画廊、`<hr>`、引用块、原始 HTML、标题锚点/目录、
+   段落嵌入、表格 `rowspan`/`colspan`/`style`、图片
+   `frame`/`upright`/对齐和红链。
+4. **其余特殊页面。** MergeHistory、PrefixIndex、RandomInCategory、
+   RandomInNamespace、TrackingCategories、UnpatrolledPages、UploadStash、
+   ApiHelp、DeadendPages、AncientPages、ComparePages、ExpandTemplates、Purge、
+   未分类分类/模板、ListAdmins/ListBots 和 WithoutInterwiki。
+5. **最近更改/监视列表收尾。** 筛选书签、高亮规则、`from`/`to`、`subpageof`、
+   `hidecategorization`、`$wgRCMaxAge`、Atom、监视列表"自上次访问以来的更改"、
+   监视列表 feed 和逐行监视列表操作。
+6. **基础包扩展。** Cite、SyntaxHighlight、ConfirmEdit、TitleBlacklist、
+   SpamBlacklist、Renameuser、Nuke、TemplateData、PageImages、CiteThisPage、
+   Interwiki 和 MultimediaViewer 已实现（部分是子集）；CodeMirror 是客户端
+   高亮覆盖层而非完整编辑器；Math、PdfHandler、Poem、ReplaceText、
+   SecureLinkFixer、TimedMediaHandler、VisualEditor、Gadgets、ImageMap、
+   InputBox、OATHAuth、LocalisationUpdate、Thanks、CodeEditor 和备用皮肤仍缺。
+7. **较小的对齐项。** 监视人数、历史逐行字节数、贡献的月份/最多编辑筛选、
+   更友好的权限错误、后续 IP 自动封禁、跨语言链接、可编辑侧栏、复数覆盖语法、
+   RTL 和备用皮肤；模板插入工具尚未读取 TemplateData。
 
 ## 1. 阅读、编辑与内容
 
@@ -88,11 +86,11 @@ MediaWiki.org 页面；其内容依据此前记录的调研与手册中稳定的
 | 功能 | MediaWiki | Djanki |
 | --- | --- | --- |
 | 移动/重命名 | 移动并留重定向、抑制重定向、交换、连同讨论/子页面移动 | 重命名、可选重定向、抑制重定向和交换在 service/API 层**已实现**；浏览器未暴露交换，连同讨论/子页面移动是**缺口** |
-| 删除/恢复 | 软删除、选择性恢复修订、批量删除、原因 | 带原因、`base_revid` 和标题绑定历史的软删除/恢复**已实现**；仅整页、无浏览器 UI、无选择性修订恢复、无批量删除——**部分** |
-| 保护/解除 | 编辑/移动/创建保护、级联、过期、日志 | service、REST、action API、保护日志和到期提醒**已实现**；级联保护限于模板绑定，且没有浏览器保护表单——**部分** |
-| 修订隐藏 | 隐藏修订和日志条目、按字段 | 只有 service 标志；无 UI/API——**部分** |
+| 删除/恢复 | 软删除、选择性恢复修订、批量删除、原因 | 带原因、`base_revid`、标题绑定历史和**浏览器 UI**的软删除/恢复**已实现**，并有 Nuke 批量删除；仅整页，选择性修订恢复是**缺口**——**部分** |
+| 保护/解除 | 编辑/移动/创建保护、级联、过期、日志 | service、REST、action API、保护日志、到期提醒和**浏览器保护表单**都已实现；级联保护限于模板绑定——**部分** |
+| 修订隐藏 | 隐藏修订和日志条目、按字段 | 浏览器切换与 REST 端点**已实现**（修订级）；按字段删除仍是**缺口** |
 | 历史合并 | 合并页面历史 | **缺口** |
-| 导入/导出 | XML dump、Special:Import/Export | **缺口** |
+| 导入/导出 | XML dump、Special:Import/Export | 已实现记录在案的子集：MediaWiki 0.10 XML 导出（当前或全部可见修订，流式）和每页最新修订导入（冲突策略、试运行，ADR 0054）；历史导入是**缺口** |
 | 页面语言/显示标题 | `setpagelanguage`、`DISPLAYTITLE` | **缺口** |
 | 子页面 | 子页面链接、子页面保护/列表、`subpageof` | 子页面形式的标题可作普通标题使用；子页面链接、子页面保护和 `subpageof` 筛选是**缺口** |
 | 页面信息 | `action=info`、保护、监视人数、page props | 特殊页面和 API info **已实现**；监视人数和 page props 是**缺口** |
@@ -116,7 +114,8 @@ MediaWiki.org 页面；其内容依据此前记录的调研与手册中稳定的
 | 粗体/斜体撇号 | **已实现** |
 | 嵌套表格与 `class`/`id` 属性 | **已实现**；`rowspan`、`colspan`、`style`、`scope` 和其他属性是**缺口** |
 | 模板、参数、解析器函数、`#invoke` | **部分**；见 §4 |
-| `<ref>`、`<references/>`、脚注 | **缺口** |
+| `<ref>`、`<references/>`、脚注 | **已实现**（ADR 0039）：命名/复用引用、转译模板中的引用、数字脚注，缺少标记时自动追加 References 段；引用分组仍是**缺口** |
+| `<syntaxhighlight>`、`<source>` | **已实现**为转义的 `<pre><code class="language-…">`；暂无词法着色（ADR 0039） |
 | `<nowiki>`、`<pre>`、`<code>`、`<math>`、`<gallery>`、`<br>`、`<hr>`、`<sup>`/`<sub>` | **缺口**（所有源 HTML 都被转义） |
 | 引用块、水平线、签名/时间戳 | **缺口** |
 | 图片 | 映射的上传文件渲染为 `<img>`；`thumb`/说明和数字 `NNpx` **已实现**；`frame`、`frameless`、`upright`、边框和对齐会被解析但忽略，非数字尺寸是**缺口** |
@@ -174,14 +173,14 @@ split）、小型 `mw.ustring`、字段有限的 `mw.title.new`、`mw.site`
 | 下载 | 默认附件；仅 PNG/JPEG/GIF/WebP/AVIF 内联——**已实现** |
 | 缩略图与缩放 | **缺口**：没有服务端缩略图生成；渲染器输出原始 URL 加 `width` 属性 |
 | EXIF、尺寸、媒体元数据 | **缺口** |
-| 文件历史 | 不可变修订和 API 元数据列表；没有浏览器版本列表或"上传新版本"（浏览器视图未传必需的 base revision）——**部分** |
+| 文件历史 | 浏览器中**已实现**（最新 50 个版本、逐版本下载、当前标记）和 REST；上传新版本会传 `base_revision`，冲突返回 409（ADR 0051） |
 | 文件重定向 | 描述页重定向链会跟随（5 跳）；文件标题交换不支持——**部分** |
 | 许可 | 自由文本 description/license/author/source 与许可预设；没有许可模板、校验或机器可读许可 URL——**部分** |
 | 画廊 | **缺口** |
 | 音视频播放、TimedText | **不在范围** |
 | 分块/stash 上传、按 URL 上传 | **缺口** |
 | 文件回退/图片旋转 | **缺口** |
-| 文件删除/保护 UI | **缺口** |
+| 文件删除/保护 UI | 通过页面审核与文件服务**已实现**（软删除保留版本；保护/移动复用页面服务；ADR 0051） |
 | 文件用途 | `FileUsageBinding`、`prop=fileusage`、特殊列表——**已实现**；浏览器用途列表是**缺口** |
 | 图像映射 | 已链接文件通过文件名映射渲染为图片；MediaWiki ImageMap 扩展**不在范围** |
 
@@ -194,9 +193,9 @@ split）、小型 `mw.ustring`、字段有限的 `mw.title.new`、`mw.site`
 | 排序 | 标题匹配优先，然后按时间；契约不固定顺序——**已实现** |
 | 重建/检查、远程 Rust 搜索服务 | **已实现** |
 | 前缀、短语、布尔、模糊、通配符搜索 | **缺口** |
-| 搜索 UI/API 的命名空间筛选 | **缺口**（仅排除 MediaWiki 命名空间） |
-| 拼写建议 / `opensearch` | **缺口** |
-| 高亮、带 `<mark>` 的摘要 | 只有纯文本摘要——**缺口** |
+| 搜索 UI/API 的命名空间筛选 | **已实现**（REST `namespace=`、MediaWiki `srnamespace`、Web 下拉；ADR 0044） |
+| 拼写建议 / `opensearch` | **已实现**（有界 `difflib` 建议、`action=opensearch` 与 REST 等价端点；ADR 0044/0050） |
+| 高亮、带 `<mark>` 的摘要 | **已实现**：Web UI 安全转义后包 `<mark>`，REST 附加 `snippet_html`；ADR 0050 |
 | 相关性评分（TF-IDF/BM25）、权重配置、分面 | **缺口** |
 | 历史修订与文件元数据索引 | **缺口** |
 | 跨 wiki 搜索 | **缺口** |
@@ -221,8 +220,8 @@ split）、小型 `mw.ustring`、字段有限的 `mw.title.new`、`mw.site`
 | 筛选 | `days`、`limit`、命名空间、用户、标签、隐藏小编辑/机器人/匿名/登录用户/自己/已巡查/日志、自上次访问、日志类型——**已实现** |
 | 行内容 | 差异/历史链接、字节变化、新页/小编辑/机器人/未巡查标记、标签、用户/讨论/贡献链接、监视强调、日志行——**已实现**；不显示逐行字节**大小** |
 | 呈现 | 扁平表格、响应式；RSS feed——**已实现** |
-| 按页面分组/增强视图 | **缺口** |
-| 实时更新 | **缺口** |
+| 按页面分组/增强视图 | **已实现**（`group=page`，原生 details/summary；ADR 0049） |
+| 实时更新 | **已实现**为 30 秒轮询与「有新的更改」提示，不是 SSE（ADR 0049） |
 | 筛选书签 | **缺口** |
 | 高亮规则 | **缺口** |
 | Atom feed | **缺口**（只有 RSS） |
@@ -242,11 +241,11 @@ split）、小型 `mw.ustring`、字段有限的 `mw.title.new`、`mw.site`
 | 带变更行的监视列表页 | **已实现**（`days`、`limit`、隐藏小编辑/机器人） |
 | 编辑时/创建时自动监视偏好 | **已实现** |
 | 监视页面变更邮件 | **部分**：opt-in 的 `notify_watchlist` cron 扫描与去重（ADR 0036），不是 Echo 式即时通知 |
-| 原始监视列表编辑/清空 | **缺口** |
+| 原始监视列表编辑/清空 | **已实现**（`/watchlist/raw/` 与清空动作；ADR 0046） |
 | 监视列表"自上次访问以来的更改" | **缺口**（最近更改有） |
-| 监视过期 | **缺口** |
+| 监视过期 | **已实现**（`Watch.expires_at`，逐行设置/续期/清除；ADR 0046） |
 | 监视列表 feed / feed token | **缺口** |
-| 监视页面移除控件 | **缺口**（只有纯列表） |
+| 监视页面移除控件 | 通过原始编辑器和逐行过期表单**已实现** |
 | 逐行监视列表操作（巡查/回退） | **缺口** |
 | Echo/跨 wiki 通知 | **不在范围** |
 
@@ -262,7 +261,7 @@ split）、小型 `mw.ustring`、字段有限的 `mw.title.new`、`mw.site`
 | 用户页/讨论页 | 链接与重定向**已实现**；用户 CSS/JS 和子页面是**缺口** |
 | 贡献 | 按用户/IP 的列表与命名空间筛选**已实现**；月份/年份、最多编辑、标签、隐藏小编辑和已删除贡献筛选是**缺口** |
 | 用户资料 | 基本资料、组、编辑数**已实现** |
-| 用户改名 | **缺口** |
+| 用户改名 | **已实现**（`Special:Rename-user`、REST、反规范化名称更新和可选用户页移动；ADR 0042） |
 | 2FA | **不在范围** |
 | 中央/全局账户 | **不在范围** |
 | 感谢 / Echo | **不在范围** |
@@ -329,15 +328,17 @@ RecentChangesLinked、RelatedChanges、Search、ShortPages、SpecialPages、
 Statistics、Tags、Unblock、UncategorizedFiles、UncategorizedPages、
 UnusedCategories、UnusedFiles、UnusedImages、UnusedTemplates、Upload、UserLogin、
 UserLogout、UserRights、Version、WantedCategories、WantedFiles、WantedPages、
-WantedTemplates、Watchlist、WhatLinksHere。
+WantedTemplates、Watchlist、WhatLinksHere、DeletePage、Protect、Undelete、
+RevisionDelete（修订级隐藏）、Export、Import、Interwiki、CiteThisPage、
+RenameUser（重命名用户）、Nuke、TemplateData 和 PageImages。
 
 ### 已有但不完整
 
-- **DeletePage、Protect、Undelete、RevisionDelete** —— service 和大部分 API
-  路由存在，但没有浏览器页面。
-- **Upload** —— 可上传新文件；浏览器不能上传新版本。
+- **RevisionDelete** —— 只有修订级隐藏；按字段删除仍缺。
+- **Import** —— 只导入每页最新修订；不重建历史。
 - **MovePage** —— 重命名与重定向；浏览器未暴露交换。
-- **Search** —— 没有命名空间筛选或建议功能。
+- **Search** —— 命名空间筛选、建议和高亮已实现；短语/布尔/模糊操作符和排序
+  配置仍未实现。
 - **BlockList/Log** —— 有筛选；没有逐条隐藏和全局视图。
 
 ### 缺失的核心特殊页面
@@ -358,6 +359,7 @@ MassMessage、Wikidata、Translate 以及类似扩展页面。
 
 | 领域 | Djanki 状态 |
 | --- | --- |
+| 编辑器 | 语法覆盖层、查找替换、模板插入和媒体灯箱作为渐进式原生 JS **已实现**（ADR 0047） |
 | 皮肤 | 一个内置响应式皮肤；没有皮肤选择器或 `skin` 偏好——**缺口** |
 | 深色模式 | 跟随系统 + 每浏览器浅/深色切换——**已实现** |
 | 响应式布局 | 侧栏抽屉、卡片式表格——**已实现**；没有独立移动端皮肤/域名——**缺口** |
@@ -370,7 +372,7 @@ MassMessage、Wikidata、Translate 以及类似扩展页面。
 | 界面语言 | 英文加九种中文变体，带脚本目录和渲染期变体转换——**已实现** |
 | 内容跨语言链接 | **缺口** |
 | 复数覆盖/逐消息保护 | **缺口** |
-| `Special:` 别名 | 只有 AllMessages、BotPasswords 和 Tags；其他 `/wiki/Special:*` 标题没有别名——**缺口** |
+| `Special:` 别名 | AllMessages、BotPasswords、Tags 和 Interwiki；其他 `/wiki/Special:*` 标题没有别名——**部分** |
 | `?action=` 兼容 | 只有 `edit`、`history`、`watch`；`info`、`raw`、`delete`、`protect`、`purge` 返回 404——**缺口** |
 
 ## 16. MediaWiki Action API 兼容性
@@ -378,17 +380,17 @@ MassMessage、Wikidata、Translate 以及类似扩展页面。
 `/api.php` 适配器把请求翻译到核心 service。它刻意只做子集，但这个子集比 MediaWiki
 客户端预期的更窄。
 
-**已实现 action（16 个）：** `query`、`parse`、`edit`、`move`、`delete`、
+**已实现 action（17 个）：** `query`、`parse`、`edit`、`move`、`delete`、
 `undelete`、`protect`、`upload`、`watch`、`options`、`userrights`、`block`、
-`unblock`、`patrol`、`maniptags`（Djanki 特有）和 `rollback`。
+`unblock`、`patrol`、`maniptags`（Djanki 特有）、`rollback` 和 `opensearch`。
 
-**Query 模块：** prop 为 `info|categories|links|images|imageinfo|fileusage`
+**Query 模块：** prop 为 `info|categories|links|images|imageinfo|fileusage|pageimages`
 （`revisions` 无 continuation，无 slots 封装）；list 为
 `allpages|allimages|allusers|allcategories|search|recentchanges|prefixsearch|logevents|watchlist|usercontribs|blocks|tags`；
 meta 只有 `siteinfo|userinfo`。
 
 **缺失模块：** action 的 `login`/`clientlogin`/`createaccount`/`logout`、
-`compare`、`expandtemplates`、`purge`、`opensearch`、`revisiondelete`、`import`、
+`compare`、`expandtemplates`、`purge`、`revisiondelete`、`import`、
 `mergehistory`、`filerevert`、`imagerotate`、`setpagelanguage`、`tag`、
 `managetags`、`emailuser`、`feedwatchlist`、`feedcontributions`、`paraminfo`、
 `help`；prop 的 `categoryinfo`、`contributors`、`deletedrevisions`、
@@ -399,12 +401,12 @@ meta 只有 `siteinfo|userinfo`。
 `random`、`trackingcategories`、`users`、`watchlistraw`；meta 的 `allmessages`、
 `filerepoinfo`、`tokens`。
 
-**通用参数缺口：** `formatversion`、`maxlag`、`assert`/`assertuser`、
-`uselang`、`variant`、`origin`、`curtimestamp`、`requestid`、
+**通用参数缺口：** `uselang`、`variant`、`origin`、
 `errorformat`/`erroruselang`、`s-maxage`/`maxage`、`generator`、`titles=`、
 `pageids=`、`revids=`、`redirects=`、`converttitles=`、`export`，以及跨模块的
-`continue` 组合。只接受 `format=json`；XML、PHP、JSONP、YAML、txt 和 raw 格式
-都会被拒绝。
+`continue` 组合。`formatversion`（parse/revisions 的 1/2）、`maxlag`、
+`assert`/`assertuser`、`requestid` 和 `curtimestamp` **已实现**（ADR 0045）。
+只接受 `format=json`；XML、PHP、JSONP、YAML、txt 和 raw 格式都会被拒绝。
 
 **写操作缺口：** `edit` 没有 section/`appendtext`/`prependtext`/`createonly`/
 `nocreate`/`md5`/`contentmodel`/`watchlist`/`basetimestamp`/`starttimestamp`/
@@ -414,10 +416,8 @@ MediaWiki 视为可选的地方被强制要求；`token` 被接受但从不校�
 忽略 `pageid`；`action=parse` 不接受 `text`、`oldid`、`section`、`prop` 或
 `contentmodel`。
 
-**协议缺口：** 没有复现 MediaWiki 的 `{"error":{"code","info","*"}}` 错误封装和
-HTTP 200 错误约定（Djanki 返回自己的
-`{"error":{"code","message","details"}}` 封装和真实 HTTP 状态码）；许多无害的
-MediaWiki 参数会被当作不支持而拒绝，而不是忽略。
+**协议：** MediaWiki 的 `{"error":{"code","info","*"}}` 封装和 API 级错误的
+HTTP 200 约定**已实现**（ADR 0045）；REST 保留 Djanki 的封装。只接受 JSON 格式。
 
 **响应形状缺口：** `rollback` 用 `old_revid`/`new_revid` 而非 `revid`；
 `protect` 返回简化的保护列表；`upload` 不返回 `imageinfo`、`filekey` 或警告；
@@ -467,59 +467,63 @@ MediaWiki 官方发布 tarball 附带一组大多数 wiki 都会启用的扩展�
 | 基础包扩展 | 用途 | Djanki 状态 |
 | --- | --- | --- |
 | CategoryTree | 分类树导航 | **原生已实现**（`/special/category-tree/` 与分类页） |
-| Cite | `<ref>` 与 `<references/>` 脚注 | **缺口** |
-| CiteThisPage | 页面引用导出 | **缺口** |
+| Cite | `<ref>` 与 `<references/>` 脚注 | **已实现**于 render-v1，Python/Rust 对齐（ADR 0039）；引用分组缺失 |
+| CiteThisPage | 页面引用导出 | **已实现**（`/special/cite-this-page/`；ADR 0053） |
 | CodeEditor | JS/CSS/JSON 页面的语法高亮编辑 | **缺口**（这些不是可编辑页面模型） |
-| CodeMirror | 编辑器语法高亮 | **缺口** |
-| ConfirmEdit | 编辑/注册 CAPTCHA | **缺口** |
+| CodeMirror | 编辑器语法高亮 | **部分**：无依赖的语法覆盖层覆盖 wikitext/Markdown（ADR 0047），不是完整 CodeMirror |
+| ConfirmEdit | 编辑/注册 CAPTCHA | **已实现**为基于会话的算术 CAPTCHA（`DJANKI_CAPTCHA=simple`，默认关闭；ADR 0040） |
 | Gadgets | 站点定义的小工具脚本/样式 | **缺口**（不在范围） |
 | ImageMap | `<imagemap>` 可点击图片 | **缺口**（Djanki 的"图像映射"是内部文件名→URL 渲染映射，不是该扩展） |
 | InputBox | `<inputbox>` 表单 | **缺口** |
-| Interwiki | 跨 wiki 前缀表与 `Special:Interwiki` | **缺口** |
+| Interwiki | 跨 wiki 前缀表与 `Special:Interwiki` | **已实现**（模型、渲染解析、管理页；ADR 0048） |
 | LocalisationUpdate | 拉取更新的界面翻译 | **缺口/不适用**：gettext 目录在部署时更新 |
 | LoginNotify | 新设备与失败登录提醒 | **部分**：新设备邮件已实现；失败登录提醒缺失 |
 | Math | `<math>` 渲染 | **缺口** |
-| MultimediaViewer | 媒体灯箱查看器 | **缺口** |
-| Nuke | 批量删除页面 | **缺口**（不在范围） |
+| MultimediaViewer | 媒体灯箱查看器 | **已实现**为原生 `<dialog>` 查看器（ADR 0047） |
+| Nuke | 批量删除页面 | **已实现**（`/special/nuke/`；ADR 0043） |
 | OATHAuth | 双因素认证 | **缺口**（不在范围） |
-| PageImages | 供预览/API 使用的页面图片提取 | **缺口** |
+| PageImages | 供预览/API 使用的页面图片提取 | **已实现**（`prop=pageimages`、REST `page_image`；ADR 0053） |
 | ParserFunctions | 解析器函数库 | **部分**：`#if`、`#ifeq`、`#switch`、`#expr`、`#ifexpr`、`#iferror`、`#ifexist`、`#titleparts`、`#time`；字符串函数、`#rel2abs` 和 `#language` 缺失 |
 | PdfHandler | PDF 页面渲染/缩略图 | **缺口** |
 | Poem | `<poem>` 格式化 | **缺口** |
-| Renameuser | 账户改名 | **缺口** |
+| Renameuser | 账户改名 | **已实现**（`/special/rename-user/` 与 REST；ADR 0042） |
 | ReplaceText | 批量文本替换 | **缺口** |
 | Scribunto | Lua 模块 | **部分**：沙箱化 Lua 与 `mw.*` 子集；`mw.html` 和大部分库缺失（ADR 0027） |
 | SecureLinkFixer | 将外部链接改写为 HTTPS | **缺口** |
-| SpamBlacklist | 垃圾 URL 黑名单 | **缺口**（不在范围） |
-| SyntaxHighlight_GeSHi | `<syntaxhighlight>` 高亮 | **缺口**（Markdown 代码块不带高亮） |
-| TemplateData | 模板参数文档/编辑器 | **缺口** |
+| SpamBlacklist | 垃圾 URL 黑名单 | **已实现**为配置驱动的外部 URL 正则黑名单（ADR 0041） |
+| SyntaxHighlight_GeSHi | `<syntaxhighlight>` 高亮 | **结构已实现**（转义的 `<pre><code class="language-…">`；ADR 0039）；词法着色缺失 |
+| TemplateData | 模板参数文档/编辑器 | **已实现**（解析、编辑器、REST；ADR 0052） |
 | TextExtracts | 纯文本/HTML 摘要 API | **部分**：只有搜索摘要；没有 extracts API |
 | Thanks | 感谢通知 | **缺口**（不在范围） |
 | TimedMediaHandler | 音视频播放与转码 | **缺口**（不在范围） |
-| TitleBlacklist | 标题与用户名黑名单 | **缺口** |
+| TitleBlacklist | 标题与用户名黑名单 | **已实现**为配置驱动的标题/用户名正则（ADR 0041） |
 | VisualEditor | 可视化编辑 | **缺口**（不在范围） |
-| WikiEditor | 增强的维基文本工具栏 | **部分**：Djanki 有自己的工具栏（粗体/斜体/链接/代码/标题/列表/引用）、预览和字符计数；模板插入、查找替换和高亮缺失 |
+| WikiEditor | 增强的维基文本工具栏 | **部分**：自有工具栏加查找替换、模板插入和语法覆盖层（ADR 0047）；仍不是完整 WikiEditor |
 
 **基础包皮肤：** Vector、MonoBook、Timeless 和 MinervaNeue（移动端）。Djanki 只有
 一个内置响应式皮肤，没有皮肤选择器——四个全部是**缺口**。
 
 ## 20. 优先级
 
-如果目标是 MediaWiki 客户端与编辑者体验的对齐，而不是完整克隆：
+2026-12-13 的计划已经完成浏览器审核界面、文件版本管理、Action API 协议规范化、
+Cite/SyntaxHighlight、搜索命名空间/高亮/建议/opensearch、分组与实时最近更改、
+原始监视列表/过期、TemplateData、PageImages、CiteThisPage、Interwiki、导入/导出、
+编辑器与媒体增强、CAPTCHA 和黑名单。剩余优先级：
 
-1. **浏览器审核界面** —— 删除/恢复/保护/修订删除、文件版本历史与上传新版本、
-   文件删除/保护。
-2. **Action API 规范化** —— `formatversion`、`maxlag`、`assert`、`meta=tokens`、
-   `generator`、`titles/pageids/revids`、多模块组合、处处可用的 `continue`、
-   MediaWiki 错误封装，以及客户端最常调用的缺失模块（`compare`、`opensearch`、
-   `expandtemplates`、`purge`、`revisiondelete`、`import`/`export`）。
-3. **解析器/渲染器深度** —— 引用、`<nowiki>`/`<pre>`、标题锚点/目录、画廊、
-   `rowspan`/`colspan`、图片选项、净化 HTML 通道（render-v2）与 Rust 对齐。
-4. **搜索质量** —— 拼写建议、操作符、命名空间筛选、高亮和排序权重配置。
-5. **媒体管线** —— 缩略图/缩放、EXIF/尺寸、分块上传、文件回退/旋转、画廊与播放。
-6. **最近更改/监视列表收尾** —— 分组视图、实时更新、书签、`from`/`to`、
-   原始监视列表、过期和 feed。
-7. **其余特殊页面与平台服务** —— §14 列出的页面；若规模需要，再考虑作业队列/
+1. **解析器/渲染器深度** —— `<nowiki>`/`<pre>`、标题锚点/目录、画廊、
+   `rowspan`/`colspan`/`style`、图片 `frame`/`upright`/对齐、数学、红链、段落嵌入、
+   净化 HTML 通道（render-v2）与 Rust 对齐。
+2. **Action API 广度** —— `meta=tokens`、`generator`、`titles/pageids/revids`、
+   多模块组合、处处可用的 `continue`、XML/PHP 格式，以及客户端最常调用的缺失模块
+   （`compare`、`expandtemplates`、`purge`、`revisiondelete`、feed、登录系列）。
+3. **媒体管线** —— 服务端缩略图/缩放、EXIF/尺寸、分块上传、文件回退/旋转、
+   画廊与播放。
+4. **搜索质量** —— 短语/布尔/模糊操作符、排序配置和更大的建议召回范围。
+5. **最近更改/监视列表收尾** —— 筛选书签、高亮规则、`from`/`to`、`subpageof`、
+   `hidecategorization`、Atom、监视列表 feed 和"自上次访问以来的更改"。
+6. **其余特殊页面与平台服务** —— §14 列出的页面；若规模需要，再考虑作业队列/
    解析缓存。
+7. **皮肤与 i18n 打磨** —— 备用皮肤、可编辑侧栏、RTL、复数覆盖、跨语言链接，
+   以及其余基础包扩展。
 
 本列表不是对当前发布的承诺。`docs/todo.md` 仍是进行中和推迟工作的权威记录。

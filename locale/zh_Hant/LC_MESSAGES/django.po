@@ -4269,3 +4269,119 @@ msgstr "上傳新版本"
 #: apps/webui (coordinator mirror)
 msgid "Uploader"
 msgstr "上傳者"
+
+#: apps/webui (coordinator mirror)
+msgid "A MediaWiki XML export, up to 10 MiB."
+msgstr "MediaWiki XML 導出，最大 10 MiB。"
+
+#: apps/webui (coordinator mirror)
+msgid "Add the imported revision to the existing page"
+msgstr "把導入的修訂添加到現有頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Adds every page in the namespace whose title starts with this prefix."
+msgstr "添加該命名空間中標題以此前綴開頭的所有頁面。"
+
+#: apps/webui (coordinator mirror)
+msgid "Assign a free title when the imported title is taken"
+msgstr "當導入標題已被佔用時分配一個可用標題"
+
+#: apps/webui (coordinator mirror)
+msgid "Creates 'Title (imported)' instead of skipping the page."
+msgstr "創建「Title (imported)」而不是跳過該頁面。"
+
+#: apps/webui (coordinator mirror)
+msgid "Download a MediaWiki-compatible XML file for pages you may read."
+msgstr "爲你可讀的頁面下載兼容 MediaWiki 的 XML 文件。"
+
+#: apps/webui (coordinator mirror)
+msgid "Dry-run preview"
+msgstr "試運行預覽"
+
+#: apps/webui (coordinator mirror)
+msgid "Errors"
+msgstr "錯誤"
+
+#: apps/webui (coordinator mirror)
+msgid "Export"
+msgstr "導出"
+
+#: apps/webui (coordinator mirror)
+msgid "Export pages"
+msgstr "導出頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Exported subset"
+msgstr "導出子集"
+
+#: apps/webui (coordinator mirror)
+msgid "Exports every revision the caller may read, oldest first."
+msgstr "導出調用者可讀的每個修訂，最舊的在前。"
+
+#: apps/webui (coordinator mirror)
+msgid "Import"
+msgstr "導入"
+
+#: apps/webui (coordinator mirror)
+msgid "Import accepts the same restricted subset: wikitext, Markdown or plain text, one page element per title, and the latest revision of each page."
+msgstr "導入接受相同的受限子集：wikitext、Markdown 或純文本，每個標題一個 page 元素，以及每個頁面的最新修訂。"
+
+#: apps/webui (coordinator mirror)
+msgid "Import pages"
+msgstr "導入頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Import result"
+msgstr "導入結果"
+
+#: apps/webui (coordinator mirror)
+msgid "Include all revisions"
+msgstr "包含所有修訂"
+
+#: apps/webui (coordinator mirror)
+msgid "Maximum number of pages (1–1000)."
+msgstr "最大頁面數（1–1000）。"
+
+#: apps/webui (coordinator mirror)
+msgid "One page title per line. Missing or unreadable titles are skipped."
+msgstr "每行一個頁面標題。缺失或不可讀的標題會被跳過。"
+
+#: apps/webui (coordinator mirror)
+msgid "Preview only (dry run)"
+msgstr "僅預覽（試運行）"
+
+#: apps/webui (coordinator mirror)
+msgid "Report what would happen without writing any page or revision."
+msgstr "報告將發生什麼，但不寫入任何頁面或修訂。"
+
+#: apps/webui (coordinator mirror)
+msgid "Skip the imported page"
+msgstr "跳過導入的頁面"
+
+#: apps/webui (coordinator mirror)
+msgid "Skipped"
+msgstr "已跳過"
+
+#: apps/webui (coordinator mirror)
+msgid "The XML file exceeds the 10 MiB import limit."
+msgstr "XML 文件超過 10 MiB 導入上限。"
+
+#: apps/webui (coordinator mirror)
+msgid "The file contains site information and one page element per selected page. Only the current revision is exported unless all revisions are requested; suppressed revisions are omitted unless you may review them."
+msgstr "文件包含站點信息和每個選中頁面的一個 page 元素。除非請求所有修訂，否則只導出當前修訂；除非你有審核權限，否則隱藏修訂會被省略。"
+
+#: apps/webui (coordinator mirror)
+msgid "Upload a MediaWiki XML file and import the latest revision of each page."
+msgstr "上傳 MediaWiki XML 文件並導入每個頁面的最新修訂。"
+
+#: apps/webui (coordinator mirror)
+msgid "When the title already exists"
+msgstr "當標題已存在時"
+
+#: apps/webui (coordinator mirror)
+msgid "XML file"
+msgstr "XML 文件"
+
+#: apps/webui (coordinator mirror)
+msgid "You may not import pages."
+msgstr "你無權導入頁面。"

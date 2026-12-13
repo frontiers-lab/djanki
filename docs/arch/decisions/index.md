@@ -60,3 +60,4 @@ Each ADR follows the same structure: status, context, decision, consequences, re
 - [0051: File version history and management UI](0051-file-history-and-management-ui.md)
 - [0052: TemplateData](0052-templatedata.md)
 - [0053: PageImages and CiteThisPage](0053-pageimages-and-citethispage.md)
+- [0054: XML import and export](0054-xml-import-export.md)

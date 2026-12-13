@@ -63,6 +63,8 @@ DJANGO_DB_PATH=/tmp/djanki-fresh.sqlite3 uv run python manage.py shell -c \
 - 模板渲染预算：`DJANKI_TEMPLATE_CPU_SECONDS`（默认 2.0；<=0 关闭墙钟上限）。
 - 中文字词转换：`common/zh_variant.py` 归一化全部 `zh-*` 代码并转换显示文本；区域代码映射到 `locale/zh_Hans`/`zh_Hant`。绝不转换存储内容、API 源字段或链接目标。
 - 保护到期提醒：`DJANKI_PROTECTION_EXPIRY_WARNING_DAYS`（默认 7）。
+- 防滥用：`DJANKI_CAPTCHA`（`off` 默认 / `simple` 算术验证）；`DJANKI_TITLE_BLACKLIST`、`DJANKI_USERNAME_BLACKLIST`、`DJANKI_SPAM_BLACKLIST` 为换行分隔、大小写不敏感的正则，空默认不生效。
+- 跨 wiki 与监视过期：`InterwikiPrefix`（`$1` URL 模板，渲染期解析）；`Watch.expires_at` 为空表示永不过期，所有读路径过滤已过期监视。
 
 ## 必须遵守的约定
 

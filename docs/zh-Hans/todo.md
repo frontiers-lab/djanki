@@ -156,17 +156,30 @@
   选择接收的监视者发送 `revision.created` 事件邮件，用 `WatchlistNotice` 去重，
   排除作者和隐藏内容。参见
   [ADR 0036](arch/decisions/0036-watchlist-notifications.md)。
+- MediaWiki 基础包扩展对齐（2026-12-13）：浏览器审核界面（删除/恢复/保护/修订
+  隐藏）、render-v1 的 Cite 脚注与 SyntaxHighlight（含 Rust 对齐）、ConfirmEdit
+  式 CAPTCHA、配置驱动的标题/用户名/垃圾链接黑名单、账户重命名、Nuke 批量删除、
+  XML 导入/导出、TemplateData、PageImages 与 CiteThisPage、跨 wiki 前缀映射与
+  渲染/管理、文件版本历史与上传新版本/删除/保护/移动、原始监视列表编辑与过期、
+  分组与轮询式实时最近更改、编辑器语法覆盖层/查找替换与媒体灯箱、搜索命名空间
+  筛选/高亮/建议/opensearch、Action API `formatversion`/MediaWiki 错误封装/
+  `assert`/`maxlag`，以及跨 wiki 感知渲染。参见 ADR 0038–0054。
 
 ## 未来目标（推迟）
 
 当前发布范围已完成。以下为未来目标，属于推迟项或以待测量为门槛；它们不是对当前发布的承诺：
 
 - **其余 Scribunto 库**（`mw.html`）与完整的 MediaWiki 解析器对等。`mw.language`、
-  `mw.site.stats`、逐次渲染 CPU 预算和追踪分类已实现；`mw.html` 需要净化原始
-  HTML 通道（render-v2）和 Rust 对齐。
-- **超出已记录子集的完整 MediaWiki action-API 对等**。适配器目前实现
-  [API 文档](apps/api/index.md) 中列出的模块；扩展它是未来目标。
-- **非 class/id 的表格属性**和非数字图片尺寸。
+  `mw.site.stats`、逐次渲染 CPU 预算、追踪分类、Cite 脚注和 SyntaxHighlight 已
+  实现；`mw.html` 需要净化原始 HTML 通道（render-v2）和 Rust 对齐，其余解析器
+  构造（模板中的引用边界、数学、画廊、`<nowiki>`/`<pre>`、标题锚点/目录、段落
+  嵌入、更丰富的表格/图片属性）仍缺。
+- **完整 MediaWiki action-API 对等**。适配器现在支持 parse/revisions 的
+  `formatversion=2` 和 MediaWiki 错误封装；其余模块（`compare`、
+  `expandtemplates`、`purge`、`import`/export action、`revisiondelete`、feed、
+  登录系列）、query prop 和 continuation 覆盖是未来工作。
+- **非 class/id 的表格属性**、非数字图片尺寸，以及服务端缩略图/缩放与 EXIF
+  元数据。
 - **Go 读取/网关层。**一个未来目标，待性能剖析表明源站读取 QPS 或框架 CPU 足以
   证明其必要时再评估（ADR 0014）。
 - **核心实现语言重写。**长期未来目标，未排期。
@@ -180,11 +193,14 @@
 小型的、未排期的后续事项。它们记录在应用文档/ADR 中，不阻碍上述功能完成状态：
 
 - 从修订历史中完全移除隐藏用户名（oversight 级）仍是推迟项。
-- 修订隐藏只是 service 标志（`suppress_revision`），没有 REST、MediaWiki 或浏览器
-  入口；页面级 `Page.is_suppressed` 被可见性规则读取但从未写入。其审核界面未排期。
 - 如果过期组权限必须精确在到期时停止授予（而不是等到下次登录/权限变更），用
   cron 运行 `manage.py sync_user_rights`。
-- 变更标签已实现（ADR 0026）；剩余工作是分组最近更改、保存过滤书签和实时更新。
+- 变更标签已实现（ADR 0026）。分组最近更改和轮询式实时更新已实现（ADR 0049）；
+  保存过滤书签和高亮规则仍未实现。
+- TemplateData 已解析、可编辑并通过 REST 暴露，但内容编辑器的模板插入工具尚未
+  读取参数元数据（ADR 0052）。
+- 搜索建议有意限制在 500 个标题的前缀/近期窗口内（ADR 0044）；扩大召回需要
+  经过测量的索引扫描。
 
 ## 历史说明
 

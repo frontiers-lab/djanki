@@ -279,6 +279,17 @@ maintained in [the feature survey](arch/mw-feature-survey.md).
   command emails confirmed, opted-in watchers for `revision.created` events with a
   `WatchlistNotice` dedupe table, excluding the author and hidden content. See
   [ADR 0036](arch/decisions/0036-watchlist-notifications.md).
+- MediaWiki bundled-extension parity (2026-12-13): the browser moderation surface
+  (delete/undelete/protect/revision suppression), Cite footnotes and
+  SyntaxHighlight in render-v1 with Rust parity, ConfirmEdit-style CAPTCHA,
+  config-driven title/username/spam blacklists, account renaming, Nuke mass
+  deletion, XML import/export, TemplateData, PageImages and CiteThisPage, an
+  interwiki prefix map with rendering and administration, file version history
+  and upload-new-version/delete/protect/move, raw watchlist editing and expiry,
+  grouped and live-polling recent changes, editor syntax overlay/find-replace and
+  a media lightbox, search namespace filters/highlighting/suggestions/opensearch,
+  Action API `formatversion`/MediaWiki error envelope/`assert`/`maxlag`, and
+  interwiki-aware rendering. See ADRs 0038–0054.
 
 ## Future goals (deferred)
 
@@ -286,13 +297,19 @@ The current release scope is complete. These are future goals, deferred or gated
 measurement; they are not commitments to the current release:
 
 - **Remaining Scribunto libraries** (`mw.html`) and full MediaWiki parser parity.
-  `mw.language`, `mw.site.stats`, the per-render CPU budget and tracking categories
-  are implemented; `mw.html` needs a sanitized raw-HTML channel (render-v2) and Rust
-  parity.
+  `mw.language`, `mw.site.stats`, the per-render CPU budget, tracking categories,
+  Cite footnotes and SyntaxHighlight are implemented; `mw.html` needs a sanitized
+  raw-HTML channel (render-v2) and Rust parity, and the remaining parser
+  constructs (references-in-templates edge cases, math, galleries,
+  `<nowiki>`/`<pre>`, heading anchors/TOC, section transclusion, richer table and
+  image attributes) remain.
 - **Full MediaWiki action-API parity** beyond the documented subset. The adapter
-  currently implements the modules listed in [the API docs](apps/api/index.md);
-  expanding it is a future goal.
-- **Non-class/id table attributes** and non-numeric image sizing.
+  now supports `formatversion=2` for parse/revisions and the MediaWiki error
+  envelope; the remaining modules (`compare`, `expandtemplates`, `purge`,
+  `import`/export actions, `revisiondelete`, feeds, login family), query props and
+  continuation coverage are future work.
+- **Non-class/id table attributes** and non-numeric image sizing, plus
+  server-side thumbnails/resizing and EXIF metadata.
 - **Go read/gateway tier.** A future goal to evaluate when profiling shows origin
   read QPS or framework CPU justifies it (ADR 0014).
 - **Core implementation-language rewrite.** A long-term future goal, not scheduled.
@@ -310,13 +327,15 @@ block the feature-complete status above:
 
 - Full oversight-style removal of hidden usernames from revision history remains
   deferred.
-- Revision suppression is a service flag (`suppress_revision`) with no REST,
-  MediaWiki or browser entry point; page-level `Page.is_suppressed` is read by
-  visibility rules but never written. A moderation surface for it is unscheduled.
 - Run `manage.py sync_user_rights` from cron if expiring group grants must stop
   granting exactly at their expiry rather than at the next login/rights change.
-- Change tags are implemented (ADR 0026); remaining work is grouped recent changes,
-  saved filter bookmarks and live updates.
+- Change tags are implemented (ADR 0026). Grouped recent changes and live polling
+  are now implemented (ADR 0049); saved filter bookmarks and highlighting rules
+  remain.
+- TemplateData is parsed, edited and exposed over REST, but the content editor's
+  template-insertion tool does not yet read parameter metadata (ADR 0052).
+- Search suggestions are deliberately bounded to a 500-title prefix/recent window
+  (ADR 0044); expanding recall needs a measured index scan.
 
 ## Historical note
 

@@ -125,17 +125,43 @@ See [API app](../apps/api/index.md) for request/response details.
 | POST | `/api/v1/pages/{id}/rollback` |
 | GET | `/special/log/<log_type>/?target=...&performer=...&days=...` (`delete`, `block`, `rights`, `upload`, `move`, `patrol`) |
 | GET | `/api/schema/`, `/api/docs/` |
+| GET/POST | `/delete/{title}` (browser deletion, CSRF, `base_revid`) |
+| GET/POST | `/undelete/{title}` (browser restore of a soft-deleted page) |
+| GET/POST | `/protect/{title}` (edit/move/create protection with expiry) |
+| POST | `/suppress/{revision_id}` (toggle revision visibility) |
+| GET | `/special/deleted-pages/` |
+| GET/POST | `/special/nuke/` (prefix preview and mass deletion) |
+| GET/POST | `/special/rename-user/` |
+| GET/POST | `/special/interwiki/` (alias `/wiki/Special:Interwiki`) |
+| GET | `/special/cite-this-page/?page=...&id=...` |
+| GET | `/special/export/` (MediaWiki XML export) |
+| GET/POST | `/special/import/` (restricted MediaWiki XML import) |
+| GET/POST | `/templatedata/{title}` (TemplateData viewer/editor) |
+| GET/POST | `/watchlist/raw/` (bulk watchlist editor) |
+| POST | `/watchlist/` with `action=clear` |
+| GET | `/recent-changes/?group=page&live=1` (grouped view and live polling) |
+| GET | `/recent-changes/updates/?since=...` (JSON update feed) |
+| GET/POST | `/api/v1/search/` with `namespace=`, `/api/v1/search/suggestions/`, `/api/v1/search/opensearch/` |
+| POST | `/api/v1/revisions/{lookup}/suppress` |
+| POST | `/api/v1/pages/nuke/` |
+| POST | `/api/v1/users/{id}/rename` |
+| GET/PUT/POST | `/api/v1/templates/{lookup}/templatedata` |
+| GET | `/api/v1/files/{id}/revisions/{revision_id}/download` |
 
 `{revid-or-slug}` accepts a decimal global revid or `p{page_id}-r{page_rev_number}`.
 
 ## Web UI
 
 The server-rendered UI covers page rendering, canonical redirects, main-slot editing,
-revision history, revision permalinks and diffs, recent changes, browser search, a home
-page, sign-in, sign-out and self-service registration, category and file-description
-pages, watchlist and upload. Wikitext and Markdown render through the
-render-v1/markdown-v1 contracts, including linked-image `<img>` rendering and
-thumbnails, and the MediaWiki compatibility routes above mirror the same actions.
+revision history, revision permalinks and diffs, recent changes (flat, grouped by page,
+and live-polling), browser search with namespace filters, highlighting and suggestions,
+a home page, sign-in, sign-out and self-service registration, category and
+file-description pages with version history and upload-new-version, watchlist, upload,
+browser moderation (delete/restore/protect/revision suppression), Nuke, account rename,
+interwiki administration, TemplateData, CiteThisPage, and XML export/import. Wikitext
+and Markdown render through the render-v1/markdown-v1 contracts, including linked-image
+`<img>` rendering, thumbnails, Cite footnotes and SyntaxHighlight blocks, and the
+MediaWiki compatibility routes above mirror the same actions.
 Paragraph locks, paragraph edits and merge-proposal review are available at
 `/paragraphs/{title}` (ADR 0013), with the REST API remaining the programmatic surface.
 
