@@ -36,26 +36,33 @@ def canonicalize(value, content_model: str) -> str:
     return value
 
 
+def canonicalize_main(value, content_model: str) -> str:
+    """Return canonical text for a main-slot value.
+
+    Text models store the string verbatim. A JSON main slot accepts either a
+    Python value or the editor's JSON source string, validates it by parsing, and
+    then re-serializes it canonically so identical documents hash identically.
+    """
+    if content_model == ContentModel.JSON:
+        parsed = value
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+            except (TypeError, ValueError) as exc:
+                raise ContentValidationError("Page content must be valid JSON") from exc
+        return canonicalize(parsed, ContentModel.JSON)
+    if not isinstance(value, str):
+        raise ContentValidationError("Text content must be a string")
+    return value
+
+
 def content_sha1(serialized: str) -> str:
     """Return the SHA-1 hex digest of UTF-8 encoded canonical text."""
     return hashlib.sha1(serialized.encode("utf-8")).hexdigest()
 
 
-def get_or_create_content(content_model: str, value) -> tuple[Content, bool]:
-    """Return an existing or newly created ``Content`` row.
-
-    Returns:
-        A ``(content, created)`` tuple. ``created`` is true when a new row was
-        inserted.
-
-    Raises:
-        ContentHashCollision: If an existing row with the same hash has different data.
-    """
-    if not isinstance(content_model, str) or not content_model.strip() or len(content_model) > 32:
-        raise ContentValidationError(
-            "content_model must be a non-empty identifier of 32 characters"
-        )
-    serialized = canonicalize(value, content_model)
+def _get_or_create_serialized(content_model: str, serialized: str) -> tuple[Content, bool]:
+    """Return an existing or newly created ``Content`` row for canonical text."""
     digest = content_sha1(serialized)
     size = len(serialized.encode("utf-8"))
 
@@ -79,6 +86,42 @@ def get_or_create_content(content_model: str, value) -> tuple[Content, bool]:
         if existing.data != serialized:
             raise ContentHashCollision(details={"content_model": content_model, "sha1": digest})
         return existing, False
+
+
+def get_or_create_content(content_model: str, value) -> tuple[Content, bool]:
+    """Return an existing or newly created ``Content`` row.
+
+    Returns:
+        A ``(content, created)`` tuple. ``created`` is true when a new row was
+        inserted.
+
+    Raises:
+        ContentHashCollision: If an existing row with the same hash has different data.
+    """
+    if not isinstance(content_model, str) or not content_model.strip() or len(content_model) > 32:
+        raise ContentValidationError(
+            "content_model must be a non-empty identifier of 32 characters"
+        )
+    return _get_or_create_serialized(content_model, canonicalize(value, content_model))
+
+
+def get_or_create_main_content(content_model: str, value) -> tuple[Content, bool]:
+    """Return the ``Content`` row for a main-slot value.
+
+    Unlike :func:`get_or_create_content`, this entry point understands the editor
+    contract: a JSON main slot receives its JSON source as a string, which is
+    validated and canonicalized before hashing. CSS and JavaScript are stored
+    verbatim.
+
+    Raises:
+        ContentValidationError: If the model is invalid or JSON input does not parse.
+        ContentHashCollision: If an existing row with the same hash has different data.
+    """
+    if not isinstance(content_model, str) or not content_model.strip() or len(content_model) > 32:
+        raise ContentValidationError(
+            "content_model must be a non-empty identifier of 32 characters"
+        )
+    return _get_or_create_serialized(content_model, canonicalize_main(value, content_model))
 
 
 def validate_properties(value) -> dict:

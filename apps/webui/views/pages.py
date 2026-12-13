@@ -21,7 +21,12 @@ from django.utils.translation import get_language, gettext
 from django.views.decorators.http import require_POST
 
 from apps.abuse.context import collect_abuse_warnings
-from apps.core.constants import ContentModel, SlotRole
+from apps.core.constants import (
+    CODE_CONTENT_MODELS,
+    MAIN_CONTENT_MODELS,
+    ContentModel,
+    SlotRole,
+)
 from apps.core.exceptions import (
     ContentValidationError,
     DomainError,
@@ -54,7 +59,7 @@ from apps.core.services.links import existing_render_titles
 from apps.core.services.moves import move_page
 from apps.core.services.interwiki import interwiki_render_map
 from apps.core.services.pages import create_page, delete_page, edit_page, restore_page
-from apps.core.services.parser import render_markdown_text, render_wikitext
+from apps.core.services.parser import render_code_text, render_markdown_text, render_wikitext
 from apps.core.services.protection import protect_page
 from apps.core.services.revisions import get_revision_state, resolve_revision
 from apps.core.services.tags import parse_tag_names
@@ -107,6 +112,7 @@ from apps.webui.forms import (
     TemplateDataForm,
     UndeletePageForm,
     UploadFileForm,
+    content_model_choices,
 )
 from apps.webui.links import (
     wiki_edit_url,
@@ -234,7 +240,7 @@ def page_view(request, title: str) -> HttpResponse:
     templatedata = None
     templatedata_error = ""
     render_source = main_slot.text
-    if page.namespace == TEMPLATE:
+    if page.namespace == TEMPLATE and main_slot.content_model not in CODE_CONTENT_MODELS:
         # TemplateData is inert metadata: parse it for the sidebar summary and keep
         # its JSON out of the rendered page and the template expander.
         try:
@@ -247,7 +253,11 @@ def page_view(request, title: str) -> HttpResponse:
         if templatedata is not None
         else {"description": "", "params": []}
     )
-    if page.namespace == MODULE:
+    if main_slot.content_model in CODE_CONTENT_MODELS:
+        # CSS, JavaScript and JSON are data, not prose: escape them verbatim and
+        # never expand templates, parse wikitext or run the HTML render filter.
+        content = render_code_text(main_slot.text, main_slot.content_model)
+    elif page.namespace == MODULE:
         # Module pages hold Lua source: never transclude, convert or render it.
         content = f"<pre><code>{escape(main_slot.text)}</code></pre>"
     else:
@@ -301,7 +311,7 @@ def page_view(request, title: str) -> HttpResponse:
             request.user,
             normalized_page_title,
         )
-    summary = plain_text_summary(content)
+    summary = "" if main_slot.content_model in CODE_CONTENT_MODELS else plain_text_summary(content)
     return render(
         request,
         "webui/page.html",
@@ -310,6 +320,7 @@ def page_view(request, title: str) -> HttpResponse:
             "page": page,
             "revision": revision,
             "content": content,
+            "content_model": main_slot.content_model,
             "media_map": media_map,
             "meta_description": summary,
             "meta_structured_data": article_json_ld(
@@ -369,7 +380,12 @@ def create_view(request) -> HttpResponse:
         return permission_denied(request, "edit")
 
     captcha_required = captcha_enabled() and request.user.is_anonymous
-    form = CreatePageForm(request.POST or None, captcha_required=captcha_required)
+    allow_code_models = can(request.user, "edit_content_model")
+    form = CreatePageForm(
+        request.POST or None,
+        captcha_required=captcha_required,
+        allow_code_models=allow_code_models,
+    )
     if (
         request.method == "POST"
         and form.is_valid()
@@ -397,7 +413,11 @@ def create_view(request) -> HttpResponse:
                 try:
                     resolution = resolve_title(normalized.full_title)
                 except PageNotFound:
-                    return HttpResponseRedirect(wiki_edit_url(normalized.full_title))
+                    edit_url = wiki_edit_url(normalized.full_title)
+                    selected_model = form.cleaned_data.get("content_model", "")
+                    if selected_model and selected_model != str(ContentModel.MARKDOWN):
+                        edit_url = f"{edit_url}?{urlencode({'model': selected_model})}"
+                    return HttpResponseRedirect(edit_url)
                 except (InvalidTitle, RedirectLoop) as exc:
                     raise Http404 from exc
                 canonical = _full_title(
@@ -446,7 +466,11 @@ def edit_view(request, title: str) -> HttpResponse:
     captcha_required = captcha_enabled() and request.user.is_anonymous
     if request.method == "GET":
         form = EditPageForm(
-            initial={"main": state[SlotRole.MAIN].text, "base_revid": revision.pk},
+            initial={
+                "main": state[SlotRole.MAIN].text,
+                "base_revid": revision.pk,
+                "content_model": content_model,
+            },
             captcha_required=captcha_required,
         )
         return _render_edit_form(
@@ -468,6 +492,24 @@ def edit_view(request, title: str) -> HttpResponse:
             content_model=content_model,
         )
 
+    posted_model = (request.POST.get("content_model") or "").strip()
+    if posted_model and posted_model != content_model:
+        form.add_error(
+            None,
+            gettext(
+                "The content model of an existing page cannot be changed; "
+                "create a new page with the desired model instead."
+            ),
+        )
+        return _render_edit_form(
+            request,
+            canonical_title,
+            form,
+            status=400,
+            captcha_question=captcha_question(request, required=captcha_required),
+            content_model=content_model,
+        )
+
     try:
         with collect_abuse_warnings() as warnings:
             edit_page(
@@ -475,6 +517,7 @@ def edit_view(request, title: str) -> HttpResponse:
                 author=request.user,
                 base_revid=form.cleaned_data["base_revid"],
                 main=form.cleaned_data["main"],
+                content_model=posted_model or None,
                 comment=form.cleaned_data["comment"],
                 minor=form.cleaned_data["minor"],
                 tags=parse_tag_names(form.cleaned_data.get("tags", "")),
@@ -537,7 +580,10 @@ def edit_preview_view(request, title: str) -> JsonResponse:
 
     page = None
     canonical_title = title
-    content_model: str = ContentModel.MARKDOWN
+    posted_model = request.POST.get("content_model") or ContentModel.MARKDOWN
+    content_model: str = (
+        posted_model if posted_model in MAIN_CONTENT_MODELS else ContentModel.MARKDOWN
+    )
     try:
         resolution = resolve_title(title)
     except PageNotFound:
@@ -559,6 +605,15 @@ def edit_preview_view(request, title: str) -> JsonResponse:
         if revision is not None:
             state = get_revision_state(revision)
             content_model = state[SlotRole.MAIN].content_model
+
+    if content_model in CODE_CONTENT_MODELS:
+        # Code previews are escaped source, never rendered as wikitext.
+        return JsonResponse(
+            {
+                "html": render_code_text(request.POST.get("main", ""), content_model),
+                "media": {},
+            }
+        )
 
     text = expand_templates(
         request.POST.get("main", ""),
@@ -1133,6 +1188,11 @@ def _render_edit_form(
     content_model: str = ContentModel.MARKDOWN,
 ) -> HttpResponse:
     """Render the content editor with its canonical title and supplied status."""
+    allow_code_models = can(request.user, "edit_content_model")
+    try:
+        content_model_label = str(ContentModel(content_model).label)
+    except ValueError:
+        content_model_label = content_model
     return render(
         request,
         "webui/edit.html",
@@ -1142,6 +1202,10 @@ def _render_edit_form(
             "page_exists": page_exists,
             "captcha_question": captcha_question,
             "content_model": content_model,
+            "content_model_label": content_model_label,
+            "is_code_model": content_model in CODE_CONTENT_MODELS,
+            "content_model_choices": content_model_choices(allow_code_models),
+            "allow_code_models": allow_code_models,
         },
         status=status,
     )
@@ -1292,35 +1356,42 @@ def _file_page_response(
     file_record = _file_record_for_title(normalized.full_title, deleted=False)
 
     main_slot = state[SlotRole.MAIN]
-    main_text = expand_templates(main_slot.text, user=request.user, context_title=canonical_title)
-    file_maps = render_file_maps(main_text)
-    variant = variant_for_request(request)
-    main_text = convert_markup(main_text, variant)
-    if main_slot.content_model == ContentModel.MARKDOWN:
-        content = render_markdown_text(
-            main_text,
-            image_map=file_maps.images,
-            thumbnail_map=file_maps.thumbnails,
-            media_map=file_maps.media,
-        )
+    viewer_map: dict[str, dict[str, str]] = {}
+    if main_slot.content_model in CODE_CONTENT_MODELS:
+        content = render_code_text(main_slot.text, main_slot.content_model)
     else:
-        content = render_wikitext(
-            main_text,
-            image_map=file_maps.images,
-            thumbnail_map=file_maps.thumbnails,
-            media_map=file_maps.media,
-            interwiki_map=interwiki_render_map(),
-            existing_titles=existing_render_titles(main_text),
+        main_text = expand_templates(
+            main_slot.text, user=request.user, context_title=canonical_title
         )
-    content = str(
-        apply_filters(
-            "render.html",
-            content,
-            page=page,
-            content_model=main_slot.content_model,
+        file_maps = render_file_maps(main_text)
+        viewer_map = file_maps.viewer
+        variant = variant_for_request(request)
+        main_text = convert_markup(main_text, variant)
+        if main_slot.content_model == ContentModel.MARKDOWN:
+            content = render_markdown_text(
+                main_text,
+                image_map=file_maps.images,
+                thumbnail_map=file_maps.thumbnails,
+                media_map=file_maps.media,
+            )
+        else:
+            content = render_wikitext(
+                main_text,
+                image_map=file_maps.images,
+                thumbnail_map=file_maps.thumbnails,
+                media_map=file_maps.media,
+                interwiki_map=interwiki_render_map(),
+                existing_titles=existing_render_titles(main_text),
+            )
+        content = str(
+            apply_filters(
+                "render.html",
+                content,
+                page=page,
+                content_model=main_slot.content_model,
+            )
         )
-    )
-    content = convert_html(content, variant)
+        content = convert_html(content, variant)
 
     properties = state[SlotRole.PROPERTIES].as_json()
     raw_file_info = properties.get("file")
@@ -1352,7 +1423,7 @@ def _file_page_response(
                 else ""
             ),
             "content": content,
-            "media_map": file_maps.viewer,
+            "media_map": viewer_map,
             "playback_type": player_type,
             "media_url": media_url,
             "page": page,
@@ -2009,9 +2080,16 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
         )
 
     captcha_required = captcha_enabled() and request.user.is_anonymous
+    allowed_models = {
+        key for key, _ in content_model_choices(can(request.user, "edit_content_model"))
+    }
     if request.method == "GET":
+        requested_model = (request.GET.get("model") or "").strip()
+        selected_model = (
+            requested_model if requested_model in allowed_models else str(ContentModel.MARKDOWN)
+        )
         form = EditPageForm(
-            initial={"main": "", "base_revid": 0},
+            initial={"main": "", "base_revid": 0, "content_model": selected_model},
             captcha_required=captcha_required,
         )
         return _render_edit_form(
@@ -2020,10 +2098,21 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
             form,
             page_exists=False,
             captcha_question=captcha_question(request, required=captcha_required),
+            content_model=selected_model,
         )
 
     form = EditPageForm(request.POST, captcha_required=captcha_required)
-    if not form.is_valid() or not validate_captcha_form(request, form, required=captcha_required):
+    selected_model = (request.POST.get("content_model") or "").strip() or str(ContentModel.MARKDOWN)
+    if selected_model not in allowed_models:
+        form.add_error(
+            None,
+            gettext("You cannot create a page with this content model."),
+        )
+    if (
+        not form.is_valid()
+        or not validate_captcha_form(request, form, required=captcha_required)
+        or selected_model not in allowed_models
+    ):
         return _render_edit_form(
             request,
             normalized.full_title,
@@ -2031,6 +2120,7 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
             status=400,
             page_exists=False,
             captcha_question=captcha_question(request, required=captcha_required),
+            content_model=selected_model,
         )
     try:
         with collect_abuse_warnings() as warnings:
@@ -2040,7 +2130,7 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
                 main_content=form.cleaned_data["main"],
                 author=request.user,
                 comment=form.cleaned_data["comment"],
-                content_model=ContentModel.MARKDOWN,
+                content_model=selected_model,
                 tags=parse_tag_names(form.cleaned_data.get("tags", "")),
                 request_ip=client_ip(request),
             )
@@ -2055,6 +2145,7 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
             status=429,
             page_exists=False,
             captcha_question=captcha_question(request, required=captcha_required),
+            content_model=selected_model,
         )
     except (ContentValidationError, InvalidTitle, TitleConflict, UnknownTag, InactiveTag) as exc:
         form.add_error(None, exc.message if hasattr(exc, "message") else str(exc))
@@ -2065,6 +2156,7 @@ def _missing_edit_view(request, title: str) -> HttpResponse:
             status=400,
             page_exists=False,
             captcha_question=captcha_question(request, required=captcha_required),
+            content_model=selected_model,
         )
     except PermissionDenied:
         return permission_denied(

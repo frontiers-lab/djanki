@@ -15,6 +15,9 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
+from django.utils.html import escape
+
+from apps.core.constants import CODE_CONTENT_MODEL_LABELS
 from apps.core.exceptions import ParserNotConfigured
 
 PARSER_CONTRACT_NAME = "wikitext-parser"
@@ -256,4 +259,24 @@ def render_markdown_text(
         image_map=image_map,
         thumbnail_map=thumbnail_map,
         media_map=media_map,
+    )
+
+
+def render_code_text(text: str, content_model: str) -> str:
+    """Render a code-model main slot as escaped code with a model label.
+
+    CSS, JavaScript and JSON main slots are never executed or parsed as wikitext.
+    The source is HTML-escaped, the language is attached as a ``language-*`` class
+    for optional client-side highlighting, and a visible label names the model.
+    The trusted injection path for ``Djanki:Common.css``/``Common.js`` reads the
+    stored text directly and does not call this function.
+    """
+    label = CODE_CONTENT_MODEL_LABELS.get(content_model, content_model.upper())
+    language = escape(content_model)
+    return (
+        f'<div class="code-view" data-content-model="{language}">'
+        f'<p class="code-view__model">{escape(label)}</p>'
+        f'<pre class="code-view__pre"><code class="language-{language}">'
+        f"{escape(text)}</code></pre>"
+        f"</div>"
     )

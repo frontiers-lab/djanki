@@ -29,6 +29,12 @@
         {{ form.title.errors }}
         <p class="field__hint">{% ui "If the title already exists, you will go to that page instead." %}</p>
       </div>
+      <div class="field">
+        {{ form.content_model.label_tag }}
+        {{ form.content_model }}
+        {{ form.content_model.errors }}
+        {% if form.content_model.help_text %}<p class="field__hint">{{ form.content_model.help_text }}</p>{% endif %}
+      </div>
       {% include "webui/_captcha.html" %}
       <div class="form-actions">
         <button class="button button--primary" type="submit">{% icon "arrow-right" %}{% ui "Continue to the editor" %}</button>

@@ -7,8 +7,41 @@ and [ADR index](../../arch/decisions/index.md).
 ## Content language
 
 The main slot's `content_model` defaults to `markdown` (ADR 0015). `wikitext`
-remains for MediaWiki compatibility; `edit_page` preserves the current model and
-`create_page` accepts an explicit textual model. Rendering dispatches on this field.
+remains for MediaWiki compatibility. `css`, `js` and `json` are code-like main
+models (ADR 0074): CSS/JavaScript are stored verbatim, JSON is parsed on every
+write and stored as canonical JSON text. `edit_page` preserves the current model
+and rejects a posted model change; `create_page` accepts any model in
+`MAIN_CONTENT_MODELS`. Selecting a code model at creation requires
+`core.edit_content_model`. Rendering dispatches on this field, and code models
+are escaped rather than parsed as wikitext.
+
+## Code and JSON main slots
+
+`MAIN_CONTENT_MODELS` in `apps/core/constants.py` is the authoritative set:
+`markdown`, `wikitext`, `text`, `json`, `css`, `js`. `CODE_CONTENT_MODELS`
+(`json`, `css`, `js`) is the code-like subset; `TEXTUAL_CONTENT_MODELS` is the
+prose subset.
+
+`services/content.py` exposes two write helpers. `get_or_create_content()` keeps
+the historical contract: a JSON value is a Python object that is serialized
+canonically. `get_or_create_main_content()` is the editor-facing contract: a JSON
+main slot receives its JSON source as a string, `canonicalize_main()` parses it,
+rejects invalid input with `ContentValidationError`, and stores canonical text.
+CSS and JavaScript are stored verbatim, so their source round-trips byte for
+byte.
+
+A page's main model is fixed at creation. `edit_page(content_model=...)` exists
+only to reject a mismatched model with a clear error. Creating a page with a
+code model requires `core.edit_content_model`; editing an existing code page is
+an ordinary edit. In the `Djanki` namespace the existing `core.edit_interface`
+gate still applies.
+
+Code slots are never parsed as prose. `render_code_text()` emits escaped
+`<pre><code>` with a model label; link and template projections skip code
+models; tracking-category expansion receives empty text for them. Search keeps
+the title but omits the source body and snippet. The trusted
+`Djanki:Common.css`/`Common.js` injection path reads the stored text directly and
+is unchanged. See [ADR 0074](../../arch/decisions/0074-codeeditor-content-models.md).
 
 ## Models
 
@@ -43,7 +76,7 @@ properties JSON.
 | --- | --- |
 | `services/blacklists.py` | `check_title_allowed`, `check_property_titles_allowed`, `check_content_allowed`, `is_username_blacklisted`, `extract_external_urls` — config-driven title/username/spam blacklists (ADR 0041) |
 | `services/rate_limits.py` | `check_rate_limit`, `load_rate_limits`, `rate_limits_exempt` — cache-backed per-action write limits (ADR 0061) |
-| `services/content.py` | `canonicalize`, `get_or_create_content`, `validate_properties`, `default_properties` |
+| `services/content.py` | `canonicalize`, `canonicalize_main`, `get_or_create_content`, `get_or_create_main_content`, `validate_properties`, `default_properties` |
 | `services/revisions.py` | `create_revision`, `get_revision_state`, `resolve_revision`, `edit_conflict` |
 | `services/pages.py` | `create_page`, `edit_page`, `delete_page`, `restore_page`, `suppress_revision` |
 | `services/nuke.py` | `nuke_preview`, `nuke_delete` — case-insensitive title-prefix mass deletion (ADR 0043) |

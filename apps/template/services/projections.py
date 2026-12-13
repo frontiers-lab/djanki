@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.core.constants import ContentModel, ProtectionLevel, SlotRole
+from apps.core.constants import CODE_CONTENT_MODELS, ContentModel, ProtectionLevel, SlotRole
 from apps.core.exceptions import InvalidTitle, PageNotFound, RedirectLoop
 from apps.core.models.page import Page
 from apps.core.models.protection import PageProtection
@@ -72,6 +72,9 @@ def enrich_tracking_categories(
 def _resolved_templates(revision: Revision) -> dict[int, tuple[str, str]]:
     """Resolve distinct template and module targets in a revision to their pages."""
     main = get_revision_state(revision)[SlotRole.MAIN]
+    if main.content_model in CODE_CONTENT_MODELS:
+        # CSS, JavaScript and JSON are data; never parse them as wikitext.
+        return {}
     text = strip_templatedata(main.text)
     if main.content_model == ContentModel.MARKDOWN:
         targets = parse_markdown_facts(text).template_targets

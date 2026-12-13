@@ -453,6 +453,24 @@ def test_database_backend_passes_the_v1_search_contract(user):
         backend.reset()
 
 
+def test_code_pages_are_searchable_by_title_but_not_by_source(user):
+    """CSS/JS/JSON bodies are not indexed as prose; the title stays searchable."""
+    page = create_page(
+        title="Code Search Target",
+        main_content=".unique_code_selector { margin: 0; }",
+        author=user,
+        content_model="css",
+    ).value
+
+    document = SearchDocument.objects.get(page=page)
+    assert document.title == "Code Search Target"
+    assert document.snippet_text == ""
+    assert ".unique_code_selector" not in document.searchable_text
+    assert not search_documents(query="unique_code_selector", user=user).exists()
+    assert search_documents(query="Code Search Target", user=user).get().page_id == page.pk
+    assert rebuild_search_index(check_only=True) == 0
+
+
 def test_contract_is_engine_neutral():
     """A different in-memory implementation passes the same conformance suite."""
     assert check_search_conformance(InMemorySearchBackend()) == []

@@ -2242,11 +2242,14 @@ class MediaWikiActionView(APIView):
                 if revision.bot:
                     row["bot"] = ""
             if "content" in rvprops:
+                # ``contentmodel`` is reported in both format versions so a client
+                # can see that a page's main slot is CSS, JS, JSON or text. Only
+                # formatversion=2 moves the body from ``*`` to ``content``.
+                row["contentmodel"] = (
+                    main.content.content_model if main is not None else ContentModel.WIKITEXT
+                )
                 if values.get("formatversion") == 2:
                     row["content"] = main.content.data if main is not None else ""
-                    row["contentmodel"] = (
-                        main.content.content_model if main is not None else ContentModel.WIKITEXT
-                    )
                 else:
                     row["*"] = main.content.data if main is not None else ""
             if "tags" in rvprops:
