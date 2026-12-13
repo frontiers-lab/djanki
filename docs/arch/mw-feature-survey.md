@@ -197,9 +197,9 @@ implementation section of the design.
 | Feature | Djanki before | After |
 | --- | --- | --- |
 | Unified operation log | Implemented | Implemented |
-| Dedicated log types (`delete`, `protect`, `block`, `rights`, `upload`, `move`) | Filter by event only | Event filters; dedicated per-type pages are gaps |
+| Dedicated log types (`delete`, `protect`, `block`, `rights`, `upload`, `move`) | Filter by event only | Implemented: `/special/log/<type>/` with target/performer/day filters, plus the protection log |
 | Log search by performer/target/time | Target/time filters | Target/time/event filters |
-| Revision patrol log | **Gap** | Operation log event `page.patrolled` |
+| Revision patrol log | **Gap** | Implemented at `/special/log/patrol/` |
 | Abuse filter / spam blacklist | Out of scope | Out of scope |
 | CheckUser | Out of scope (privacy subsystem) | Out of scope |
 
@@ -242,7 +242,7 @@ MediaWiki core's user-facing special pages and Djanki's coverage:
 | `Special:ListUsers` | `/special/users/` |
 | `Special:ActiveUsers` | `/special/active-users/` |
 | `Special:Block` / `Unblock` / `BlockList` | `/special/block/`, `/special/unblock/`, `/special/blocks/` |
-| `Special:Log` | `/special/log/` |
+| `Special:Log` | `/special/log/` and `/special/log/<type>/` |
 | `Special:ListFiles`, `NewFiles`, `UnusedFiles`, etc. | `/special/files/`, `/special/new-files/`, ... |
 | `Special:WhatLinksHere`, `WantedPages`, ... | `/special/what-links-here/`, ... |
 | `Special:Random`, `Statistics`, `Version`, `AllPages`, ... | Implemented |

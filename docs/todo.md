@@ -246,6 +246,11 @@ the small follow-ups that remain unscheduled. Development guides are in
   `apps/core/services/hooks_helpers.py`. Service-boundary emission wiring is the
   remaining phase. See
   [ADR 0030](arch/decisions/0030-typed-hook-completion.md).
+- Dedicated operation-log pages (2026-12-13): `/special/log/<type>/` for delete,
+  block, rights, upload, move and patrol, with target/performer/day filters, a shared
+  tab strip, event-cell links from the unified log, and visibility rules that hide
+  deleted/suppressed targets and IP block rows from callers without the matching
+  rights. See [ADR 0032](arch/decisions/0032-dedicated-log-pages.md).
 
 ## Future goals (deferred)
 
@@ -275,14 +280,11 @@ measurement; they are not commitments to the current release:
 Small, unscheduled follow-ups. They are documented in the app docs/ADRs and do not
 block the feature-complete status above:
 
-- Rate-limit style soft (edit-only) IP blocks (ADR 0012).
-- Protection expiry notifications and a dedicated protection-log search/special page
-  (ADR 0009; cascading protection is implemented).
-- Run `manage.py sync_user_rights` from cron if expiring group grants must stop
-  granting exactly at their expiry rather than at the next login/rights change.
 - Partial blocks, talk-page block exceptions beyond `allowusertalk`, and block
   hide-user refinements (noemail, allowusertalk, hideuser and block-ID lift are
   implemented or in flight; see ADR 0029).
+- Run `manage.py sync_user_rights` from cron if expiring group grants must stop
+  granting exactly at their expiry rather than at the next login/rights change.
 - Change tags are implemented (ADR 0026); remaining work is log-row interleaving,
   grouped recent changes, saved filter bookmarks and live updates.
 - Watchlist email notifications (needs a notification subsystem).

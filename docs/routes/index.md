@@ -116,6 +116,7 @@ See [API app](../apps/api/index.md) for request/response details.
 | GET/POST | `/special/unblock/` |
 | GET/POST | `/special/bot-passwords/` (alias `/wiki/Special:BotPasswords`) |
 | GET | `/special/protection-log/?page=...&action=...&level=...&expiry=...&performer=...` |
+| GET | `/special/log/<log_type>/?target=...&performer=...&days=...` (`delete`, `block`, `rights`, `upload`, `move`, `patrol`) |
 | GET | `/api/schema/`, `/api/docs/` |
 
 `{revid-or-slug}` accepts a decimal global revid or `p{page_id}-r{page_rev_number}`.
