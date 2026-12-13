@@ -37,7 +37,7 @@ def test_footer_switch_activates_the_traditional_catalogue():
     assert response.status_code == 302
     assert response["Location"] == "/recent-changes/"
     body = client.get("/recent-changes/").content.decode()
-    assert '<html lang="zh-hant">' in body
+    assert '<html lang="zh-hant" dir="ltr">' in body
     assert "頁面操作" in body
     assert '<option value="zh-hant" selected>' in body
 
@@ -49,7 +49,7 @@ def test_regional_switch_keeps_the_regional_code():
     client.post("/i18n/setlang/", {"language": "zh-tw", "next": "/recent-changes/"})
     body = client.get("/recent-changes/").content.decode()
 
-    assert '<html lang="zh-tw">' in body
+    assert '<html lang="zh-tw" dir="ltr">' in body
     assert "頁面操作" in body
     assert "台灣正體" in body
     assert '<option value="zh-tw" selected>' in body
@@ -75,7 +75,7 @@ def test_preferences_persist_the_regional_variant(user):
     assert client.session["_language"] == "zh-hk"
     assert get_preferences(user).language == "zh-hk"
     body = client.get("/preferences/").content.decode()
-    assert '<html lang="zh-hk">' in body
+    assert '<html lang="zh-hk" dir="ltr">' in body
     assert "偏好設置" in body
     assert '<option value="zh-hk" selected>' in body
 

@@ -151,11 +151,15 @@ def _absolute(request: HttpRequest, name: str, **kwargs) -> str:
 
 
 def _apply_session_preferences(request: HttpRequest, preferences: UserPreferences) -> None:
-    """Copy language and timezone preferences into the session."""
+    """Copy language, direction and timezone preferences into the session."""
     if preferences.language:
         request.session["_language"] = preferences.language
     else:
         request.session.pop("_language", None)
+    if preferences.text_direction:
+        request.session["_text_direction"] = preferences.text_direction
+    else:
+        request.session.pop("_text_direction", None)
     if preferences.timezone:
         request.session["djanki_timezone"] = preferences.timezone
         timezone.activate(ZoneInfo(preferences.timezone))
@@ -172,6 +176,7 @@ def _profile_forms(preferences: UserPreferences) -> dict[str, object]:
                 "real_name": preferences.user.real_name,
                 "signature": preferences.signature,
                 "language": preferences.language,
+                "text_direction": preferences.text_direction,
                 "timezone": preferences.timezone,
             }
         ),
@@ -673,6 +678,7 @@ def _handle_preferences_post(request, section, user, preferences) -> Any:
                     user,
                     signature=form.cleaned_data["signature"],
                     language=form.cleaned_data["language"],
+                    text_direction=form.cleaned_data["text_direction"],
                     timezone=form.cleaned_data["timezone"],
                 )
             except InvalidPreferences as exc:

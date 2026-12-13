@@ -153,7 +153,8 @@ Breakpoints and what changes at each:
 | 64rem | the sidebar becomes a drawer | below this the navigation column would crowd the reading measure |
 | 75rem | the outline moves back into the right margin | below this a 14rem column would eat the measure |
 
-Alignment: reading text is left-aligned. Utility pages use a wider 72rem column
+Alignment: reading text starts at the inline start — left in a left-to-right
+document, right when `<html dir="rtl">`. Utility pages use a wider 72rem column
 because tables and filters need horizontal room; the prose measure never widens.
 
 ## Components, and why each one exists
@@ -308,6 +309,31 @@ Preferences. Page prose, captions and `-{...}-` conversion rules are converted f
 display, while link targets, attributes and stored revisions are not. Dates use the
 unambiguous `Y-m-d H:i` shape so a localized month name never changes the reading
 rhythm, and language-sensitive numerals use `tabular-nums`.
+
+### Right-to-left layout
+
+Direction is a property of the interface, not of page prose. The shell renders
+`<html lang="…" dir="rtl">` when the active interface language is RTL or when a
+reader chooses an override in Preferences. A `?text_direction=rtl` query
+parameter previews the mirrored shell without changing the language catalogue.
+
+The layout needs few directional rules because it is written with logical
+properties: the sidebar moves to the right, the header actions swap ends, the
+margin outline changes columns, and dropdown panels anchor to the opposite edge.
+The exceptions are deliberate and scoped to `[dir="rtl"]`:
+
+| Surface | Rule |
+| --- | --- |
+| Search field | The icon and submit button swap inline ends; the padding swap has a phone-width variant. |
+| Blockquote | The 3px inline-start rule moves to the right, so the rounded corners swap. |
+| Icons | Arrows, exit, undo, external-link, list and random symbols mirror through `icon--directional`; search, user, close, theme and chevron symbols do not. |
+| Source and code | The source textarea, syntax overlay, prose `code`/`pre`, diff and URL/email/tel inputs stay left-to-right because their content is machine-readable. |
+| Tables | Header and body cells align to the inline start; numeric cells align to the inline end. |
+| Print | Reading text follows RTL; source blocks stay LTR. |
+
+Every rule is scoped to `[dir="rtl"]`, so the existing left-to-right layout is
+unchanged. No RTL language is advertised until its catalogue exists; adding the
+code to `LANGUAGES` is then the only change needed.
 
 ## Extension seams
 

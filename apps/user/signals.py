@@ -20,3 +20,7 @@ def apply_login_state(sender, request, user, **kwargs) -> None:
         request.session["_language"] = preferences.language
     if preferences.timezone:
         request.session["djanki_timezone"] = preferences.timezone
+    if preferences.text_direction:
+        request.session["_text_direction"] = preferences.text_direction
+    else:
+        request.session.pop("_text_direction", None)

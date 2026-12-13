@@ -25,6 +25,13 @@ class UserPreferences(models.Model):
     # Internationalisation. Empty means "follow the site default".
     language = models.CharField(max_length=16, blank=True, default="")
     timezone = models.CharField(max_length=64, blank=True, default="")
+    # Empty follows the interface language; ``ltr``/``rtl`` override it.
+    text_direction = models.CharField(
+        max_length=8,
+        blank=True,
+        default="",
+        help_text="Empty follows the interface language; ltr or rtl overrides it.",
+    )
 
     # User profile. ``real_name`` and ``email`` stay on ``WikiUser``.
     signature = models.CharField(max_length=255, blank=True, default="")

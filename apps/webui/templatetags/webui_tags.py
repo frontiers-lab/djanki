@@ -8,6 +8,16 @@ from django.utils.html import format_html
 
 register = template.Library()
 
+DIRECTIONAL_ICONS = frozenset(
+    {"arrow-left", "arrow-right", "external-link", "list", "log-out", "random", "undo"}
+)
+"""Icons whose meaning depends on the reading direction.
+
+Right-to-left CSS mirrors this class, so a "next" arrow still points forward and
+an exit arrow still points out of the page. Non-directional symbols (search,
+user, close, the theme icons) keep their orientation.
+"""
+
 
 @register.simple_tag
 def icon(name: str, css_class: str = "") -> str:
@@ -16,10 +26,15 @@ def icon(name: str, css_class: str = "") -> str:
     Symbols live in ``webui/_icons.html``; the markup is a single ``<use>``
     reference so an icon costs one small element per use. Icons are decorative
     by default — the surrounding link or button supplies the accessible name.
+    Directional icons also carry ``icon--directional`` so ``djanki.css`` can
+    mirror them under ``dir="rtl"`` without changing the symbol itself.
     """
+    classes = "icon icon--directional" if name in DIRECTIONAL_ICONS else "icon"
+    if css_class:
+        classes = f"{classes} {css_class}"
     return format_html(
-        '<svg class="icon {}" aria-hidden="true" focusable="false"><use href="#i-{}"></use></svg>',
-        css_class,
+        '<svg class="{}" aria-hidden="true" focusable="false"><use href="#i-{}"></use></svg>',
+        classes,
         name,
     )
 

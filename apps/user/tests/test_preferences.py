@@ -36,6 +36,18 @@ def test_update_preferences_validates_language_timezone_and_bounds(plain_user):
         update_preferences(plain_user, rc_limit=1000)
 
 
+def test_update_preferences_validates_text_direction(plain_user):
+    """Only ``ltr``, ``rtl`` and the automatic empty value are accepted."""
+    with pytest.raises(InvalidPreferences):
+        update_preferences(plain_user, text_direction="sideways")
+
+    update_preferences(plain_user, text_direction="rtl")
+    assert get_preferences(plain_user).text_direction == "rtl"
+
+    update_preferences(plain_user, text_direction="")
+    assert get_preferences(plain_user).text_direction == ""
+
+
 def test_update_preferences_persists_valid_values(plain_user):
     """Valid values are stored and reflected in the view defaults."""
     update_preferences(

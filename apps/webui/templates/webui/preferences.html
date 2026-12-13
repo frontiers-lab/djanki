@@ -53,6 +53,7 @@
             <div class="field">{{ profile_form.real_name.label_tag }}{{ profile_form.real_name }}{{ profile_form.real_name.errors }}</div>
             <div class="field">{{ profile_form.signature.label_tag }}{{ profile_form.signature }}{{ profile_form.signature.errors }}<p class="field__hint">{{ profile_form.signature.help_text }}</p></div>
             <div class="field">{{ profile_form.language.label_tag }}{{ profile_form.language }}{{ profile_form.language.errors }}<p class="field__hint">{% ui "The language of buttons, menus and messages, not of page content." %}</p></div>
+            <div class="field">{{ profile_form.text_direction.label_tag }}{{ profile_form.text_direction }}{{ profile_form.text_direction.errors }}<p class="field__hint">{{ profile_form.text_direction.help_text }}</p></div>
             <div class="field">
               <div class="field__label-row">
                 {{ profile_form.timezone.label_tag }}

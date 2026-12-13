@@ -29,7 +29,7 @@ also require flipping `is_active`.
 `UserPreferences` stores typed options rather than a JSON blob:
 
 - profile: `signature` (`real_name` stays on `WikiUser`)
-- interface: `language`, `timezone`
+- interface: `language`, `text_direction`, `timezone`
 - email: `email_allow`, `email_allow_new_users`
 - watchlist: `watch_on_edit`, `watch_on_create`, `watchlist_days`,
   `watchlist_limit`, `watchlist_hide_minor`, `watchlist_hide_bots`,
@@ -58,6 +58,13 @@ watchlist seen without a prior preferences visit.
 query allow-list and CSS class with `InvalidPreferences`. Bookmarks are owner-scoped
 and are not part of the typed `UserPreferences` row; see
 [ADR 0067](../../arch/decisions/0067-recent-changes-filters-and-bookmarks.md).
+
+`InvalidPreferences`. Language, text direction and timezone are copied into the
+session at login and on save, so `LocaleMiddleware`, the web shell and
+`UserTimezoneMiddleware` read the session instead of issuing a query per request.
+`text_direction` is empty (follow the language), `ltr` or `rtl`; it is exposed as
+the `dir` attribute by `apps.webui.context_processors.page_meta`. See
+[ADR 0072](../../arch/decisions/0072-rtl-layout.md).
 
 ## User rights and grants
 
