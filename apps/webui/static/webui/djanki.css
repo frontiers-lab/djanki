@@ -1812,6 +1812,95 @@
     overflow-wrap: anywhere;
   }
 
+  .rc-filters__toggles {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s4);
+  }
+
+  .rc-filters__toggles .checkbox .icon {
+    color: var(--ink-2);
+  }
+
+  .rc-groups {
+    display: grid;
+    gap: var(--s4);
+  }
+
+  .rc-group {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+  }
+
+  .rc-group__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s3);
+    padding: var(--s3) var(--s4);
+    border-block-end: 1px solid var(--rule);
+    background: var(--surface-2);
+  }
+
+  .rc-group__title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    min-width: 0;
+  }
+
+  .rc-group__more {
+    border-block-start: 1px solid var(--rule);
+  }
+
+  .rc-group__more > summary {
+    cursor: pointer;
+    padding: var(--s2) var(--s4);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    list-style: none;
+  }
+
+  .rc-group__more > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .rc-group__more > summary::before {
+    content: "+";
+    display: inline-grid;
+    place-items: center;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-inline-end: var(--s2);
+    border: 1px solid var(--rule-2);
+    border-radius: 50%;
+    font-size: var(--text-xs);
+    line-height: 1;
+  }
+
+  .rc-group__more[open] > summary::before {
+    content: "−";
+  }
+
+  .rc-group .table tr:last-child {
+    border-block-end: 0;
+  }
+
+  .rc-live-notice {
+    align-items: center;
+  }
+
+  .rc-live-notice .notice__text {
+    flex: 1;
+  }
+
   /* --- Badges / chips --------------------------------------------------- */
 
   .chip,

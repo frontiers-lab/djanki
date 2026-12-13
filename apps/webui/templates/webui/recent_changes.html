@@ -4,7 +4,11 @@
 {% block title %}{% ui "Recent changes" %} — Djanki{% endblock %}
 
 {% block content %}
-<div class="page-column">
+<div class="page-column"
+     data-rc-live-root
+     data-rc-updates-url="{% url 'wiki-recent-changes-updates' %}"
+     data-rc-since="{{ live_since }}"
+     data-rc-message-new="{% ui 'New changes are available.' %}">
   <header class="doc-head">
     <h1 class="doc-title">{% ui "Recent changes" %}</h1>
     <p class="doc-subtitle">{% ui "What the wiki changed lately, newest first." %}</p>
@@ -83,6 +87,17 @@
         </fieldset>
       </details>
 
+      <div class="rc-filters__toggles">
+        <label class="checkbox">
+          <input type="checkbox" name="group" value="page"{% if group_by_page %} checked{% endif %}>
+          {% icon "list" %}{% ui "Group by page" %}
+        </label>
+        <label class="checkbox">
+          <input type="checkbox" name="live" value="1" data-rc-live{% if live_enabled %} checked{% endif %}>
+          {% icon "refresh" %}{% ui "Live updates" %}
+        </label>
+      </div>
+
       <div class="rc-filters__actions">
         {% if active_filter_count %}
           <a class="button button--link" href="{% url 'wiki-recent-changes' %}">{% ui "Clear filters" %}</a>
@@ -99,8 +114,60 @@
     </div>
   {% endif %}
 
-  {% if rows %}
-    <p class="muted">{{ page_obj.paginator.count }} {% ui "changes" %}</p>
+  <div class="notice notice--attention rc-live-notice" data-rc-live-notice role="status" hidden>
+    <span class="notice__icon" aria-hidden="true">{% icon "bell" %}</span>
+    <span class="notice__text" data-rc-live-notice-text></span>
+    <button class="button button--small button--primary" type="button" data-rc-live-refresh>{% ui "Refresh" %}</button>
+  </div>
+  <span class="visually-hidden" role="status" aria-live="polite" data-rc-live-status></span>
+
+  {% if has_results %}
+    <p class="muted">
+      {{ total_rows }} {% ui "changes" %}
+      {% if group_by_page %}· {{ page_obj.paginator.count }} {% ui "groups" %}{% endif %}
+    </p>
+  {% endif %}
+
+  {% if group_by_page %}
+    {% if groups %}
+      <div class="rc-groups">
+        {% for group in groups %}
+          <section class="rc-group" aria-labelledby="rc-group-{{ forloop.counter }}">
+            <header class="rc-group__head">
+              <div class="rc-group__title">
+                {% if group.page_url %}
+                  <a id="rc-group-{{ forloop.counter }}" class="rc-page" href="{{ group.page_url }}">{{ group.title }}</a>
+                {% else %}
+                  <span id="rc-group-{{ forloop.counter }}" class="rc-page">{{ group.title }}</span>
+                {% endif %}
+                <span class="chip">{{ group.count }} {% ui "changes" %}</span>
+              </div>
+              <time class="rc-time" datetime="{{ group.timestamp|date:'c' }}">{{ group.timestamp|date:"Y-m-d H:i" }}</time>
+            </header>
+            <div class="table-wrap">
+              <table class="table table--responsive rc-table">
+                <tbody>
+                  {% include "webui/_recent_change_rows.html" with rows=group.rows %}
+                </tbody>
+              </table>
+            </div>
+            {% if group.has_more %}
+              <details class="rc-group__more">
+                <summary>{% ui "Show all %(count)s changes" count=group.count %}</summary>
+                <div class="table-wrap">
+                  <table class="table table--responsive rc-table">
+                    <tbody>
+                      {% include "webui/_recent_change_rows.html" with rows=group.remaining_rows %}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            {% endif %}
+          </section>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% elif rows %}
     <div class="table-card">
       <div class="table-wrap">
         <table class="table table--responsive rc-table">
@@ -114,88 +181,14 @@
             </tr>
           </thead>
           <tbody>
-            {% for row in rows %}
-              <tr>
-                <td class="rc-time" data-label="{% ui 'Time' %}">
-                  {% if row.revision_url %}
-                    <a href="{{ row.revision_url }}"><time datetime="{{ row.timestamp|date:'c' }}">{{ row.timestamp|date:"Y-m-d H:i" }}</time></a>
-                  {% else %}
-                    <time datetime="{{ row.timestamp|date:'c' }}">{{ row.timestamp|date:"Y-m-d H:i" }}</time>
-                  {% endif %}
-                  <span class="rc-links">
-                    {% if row.diff_url %}<a href="{{ row.diff_url }}">{% ui "diff" %}</a>{% endif %}
-                    {% if row.history_url %}<a href="{{ row.history_url }}">{% ui "hist" %}</a>{% endif %}
-                    {% if row.log_type_url %}<a href="{{ row.log_type_url }}">{% ui "log" %}</a>{% endif %}
-                  </span>
-                </td>
-                <td data-label="{% ui 'Page' %}">
-                  {% if row.page_url %}
-                    <a class="rc-page{% if row.watched %} is-watched{% endif %}" href="{{ row.page_url }}">{{ row.page_title }}</a>
-                  {% else %}
-                    <span class="rc-page">{{ row.page_title }}</span>
-                  {% endif %}
-                  <span class="rc-badges">
-                    {% if row.is_log %}
-                      {% if row.log_type_url %}
-                        <a class="chip chip--tag" href="{{ row.log_type_url }}">{{ row.log_type_label }}</a>
-                      {% elif row.log_type_label %}
-                        <span class="chip chip--tag">{{ row.log_type_label }}</span>
-                      {% endif %}
-                      <span class="chip">{{ row.log_action }}</span>
-                    {% else %}
-                      {% if row.is_new %}<span class="chip chip--brand">{% ui "new" %}</span>{% endif %}
-                      {% if row.minor %}<span class="chip">{% ui "minor" %}</span>{% endif %}
-                      {% if row.bot %}<span class="chip">{% ui "bot" %}</span>{% endif %}
-                      {% if not row.patrolled %}<span class="chip chip--attention">{% ui "unpatrolled" %}</span>{% endif %}
-                    {% endif %}
-                    {% for tag in row.tags %}<a class="chip chip--tag" href="{% url 'wiki-recent-changes' %}?tag={{ tag|urlencode }}">{{ tag }}</a>{% endfor %}
-                  </span>
-                </td>
-                <td class="is-numeric is-nowrap" data-label="{% ui 'Δ bytes' %}">
-                  {% if row.is_log %}
-                    <span class="faint">—</span>
-                  {% else %}
-                    <span class="{% if row.byte_change > 0 %}is-positive{% elif row.byte_change < 0 %}is-negative{% endif %}">{{ row.byte_change|signed_bytes }}</span>
-                  {% endif %}
-                </td>
-                <td class="is-nowrap" data-label="{% ui 'Editor' %}">
-                  {% if row.author_name %}
-                    <a href="{% user_contributions_url row.author_name %}">{{ row.author_name }}</a>
-                    {% if not row.author_is_ip %}
-                      <a class="faint" href="{% user_talk_url row.author_name %}">{% ui "talk" %}</a>
-                    {% endif %}
-                  {% else %}
-                    <span class="faint">{% ui "Unknown" %}</span>
-                  {% endif %}
-                </td>
-                <td class="rc-summary" data-label="{% ui 'Summary' %}">
-                  {% if row.comment %}{{ row.comment }}{% elif row.is_log %}<span class="faint">{{ row.log_action }}</span>{% else %}<span class="faint">{% ui "No edit summary" %}</span>{% endif %}
-                  {% if row.details_text %}<span class="rc-details faint">{{ row.details_text }}</span>{% endif %}
-                  {% if not row.is_log %}
-                    {% if can_patrol and not row.patrolled %}
-                      <form class="inline-form" method="post" action="{% url 'wiki-patrol-revision' revision_id=row.revision_id %}">
-                        {% csrf_token %}
-                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                        <button class="button button--link" type="submit">{% ui "mark patrolled" %}</button>
-                      </form>
-                    {% endif %}
-                    {% if row.can_rollback and row.rollback_title %}
-                      <form class="inline-form" method="post" action="{% url 'wiki-rollback' title=row.rollback_title %}">
-                        {% csrf_token %}
-                        <input type="hidden" name="base_revid" value="{{ row.revision_id }}">
-                        <input type="hidden" name="user" value="{{ row.rollback_user }}">
-                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                        <button class="button button--link" type="submit">{% ui "rollback" %}</button>
-                      </form>
-                    {% endif %}
-                  {% endif %}
-                </td>
-              </tr>
-            {% endfor %}
+            {% include "webui/_recent_change_rows.html" with rows=rows %}
           </tbody>
         </table>
       </div>
     </div>
+  {% endif %}
+
+  {% if has_results %}
     {% ui "Newer" as prev_label %}
     {% ui "Older" as next_label %}
     {% include "webui/_pager.html" with prev_label=prev_label next_label=next_label query_suffix=page_query %}

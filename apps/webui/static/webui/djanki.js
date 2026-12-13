@@ -732,6 +732,174 @@
   }
 
   /* ---------------------------------------------------------------------- *
+   * Recent changes: live updates
+   * ---------------------------------------------------------------------- */
+
+  var RC_POLL_MS = 30000;
+  var liveStates = [];
+  var liveVisibilityBound = false;
+
+  /** Stop one live poller's interval. */
+  function stopLivePolling(state) {
+    if (state.timer !== null) {
+      window.clearInterval(state.timer);
+      state.timer = null;
+    }
+    state.busy = false;
+  }
+
+  /** Show the "new changes" notice above the stream. */
+  function showLiveNotice(state, count) {
+    if (!state.notice) {
+      return;
+    }
+    state.notice.hidden = false;
+    if (state.noticeText) {
+      state.noticeText.textContent = state.message + " (" + count + ")";
+    }
+    if (state.status) {
+      state.status.textContent = state.message;
+    }
+  }
+
+  /** Hide the notice, for example when the reader turns live updates off. */
+  function hideLiveNotice(state) {
+    if (state.notice) {
+      state.notice.hidden = true;
+    }
+  }
+
+  /** Build the updates URL from the current filters plus the last seen time. */
+  function liveUpdatesUrl(state) {
+    var url = new URL(state.endpoint, window.location.href);
+    var params = new URLSearchParams(window.location.search);
+    params.delete("page");
+    params.delete("group");
+    params.delete("since");
+    params.delete("live");
+    if (state.since) {
+      params.set("since", state.since);
+    }
+    params.forEach(function (value, key) {
+      url.searchParams.set(key, value);
+    });
+    return url.toString();
+  }
+
+  /** Poll once for rows newer than the last seen timestamp. */
+  function pollLiveUpdates(state) {
+    if (document.hidden || state.busy || !state.root.isConnected) {
+      return;
+    }
+    state.busy = true;
+    fetch(liveUpdatesUrl(state), {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    })
+      .then(function (response) {
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+        return response.json();
+      })
+      .then(function (data) {
+        if (data && data.latest) {
+          state.since = data.latest;
+        }
+        var count = data && data.rows ? data.rows.length : 0;
+        if (count > 0) {
+          showLiveNotice(state, count);
+        }
+      })
+      .catch(function () {
+        stopLivePolling(state);
+        if (state.status) {
+          state.status.textContent = "";
+        }
+      })
+      .then(function () {
+        state.busy = false;
+      });
+  }
+
+  /** Start polling until the tab is hidden or the reader turns it off. */
+  function startLivePolling(state) {
+    stopLivePolling(state);
+    if (document.hidden || !state.root.isConnected) {
+      return;
+    }
+    hideLiveNotice(state);
+    pollLiveUpdates(state);
+    state.timer = window.setInterval(function () {
+      pollLiveUpdates(state);
+    }, RC_POLL_MS);
+  }
+
+  /** Wire every recent-changes page that offers the live toggle. */
+  function initRecentChangesLive() {
+    liveStates = liveStates.filter(function (state) {
+      return state.root.isConnected;
+    });
+    document.querySelectorAll("[data-rc-live-root]").forEach(function (root) {
+      if (root.getAttribute("data-rc-live-bound") === "1") {
+        return;
+      }
+      var toggle = root.querySelector("[data-rc-live]");
+      var endpoint = root.getAttribute("data-rc-updates-url");
+      if (!toggle || !endpoint) {
+        return;
+      }
+      root.setAttribute("data-rc-live-bound", "1");
+      var state = {
+        root: root,
+        toggle: toggle,
+        endpoint: endpoint,
+        since: root.getAttribute("data-rc-since") || "",
+        message: root.getAttribute("data-rc-message-new") || "New changes are available.",
+        notice: root.querySelector("[data-rc-live-notice]"),
+        noticeText: root.querySelector("[data-rc-live-notice-text]"),
+        status: root.querySelector("[data-rc-live-status]"),
+        timer: null,
+        busy: false,
+      };
+      var refresh = root.querySelector("[data-rc-live-refresh]");
+      if (refresh) {
+        refresh.addEventListener("click", function () {
+          window.location.reload();
+        });
+      }
+      toggle.addEventListener("change", function () {
+        if (toggle.checked) {
+          startLivePolling(state);
+        } else {
+          stopLivePolling(state);
+          hideLiveNotice(state);
+        }
+      });
+      liveStates.push(state);
+      if (toggle.checked) {
+        startLivePolling(state);
+      }
+    });
+
+    if (!liveVisibilityBound) {
+      document.addEventListener("visibilitychange", function () {
+        liveStates = liveStates.filter(function (state) {
+          return state.root.isConnected;
+        });
+        liveStates.forEach(function (state) {
+          if (document.hidden) {
+            stopLivePolling(state);
+          } else if (state.toggle.checked) {
+            startLivePolling(state);
+          }
+        });
+      });
+      liveVisibilityBound = true;
+    }
+  }
+
+  /* ---------------------------------------------------------------------- *
    * Boot
    * ---------------------------------------------------------------------- */
 
@@ -741,6 +909,7 @@
     initEditor();
     initPropertyRows();
     initDropzones();
+    initRecentChangesLive();
   }
 
   /** One-time shell features. */

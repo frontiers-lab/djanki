@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ipaddress
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Mapping
@@ -75,6 +76,12 @@ LOG_ACTION_BY_EVENT: dict[str, str] = {
 
 MAX_LIMIT = 500
 """Upper bound for one page of merged rows, matching the REST and browser limits."""
+
+GROUPED_PREVIEW_ROWS = 5
+"""Rows shown for each page group before the ``details`` disclosure expands it."""
+
+GROUPED_SCAN_LIMIT = 2000
+"""Newest merged rows inspected when grouping; keeps grouped pagination bounded."""
 
 BLOCK_EVENTS = LOG_TYPE_EVENTS["block"]
 """Block log events; hidden from callers without the block right."""
@@ -186,6 +193,69 @@ class RecentChangesPage:
     paginator: RecentChangesPagination
     number: int
     per_page: int
+
+    @property
+    def has_previous(self) -> bool:
+        """Return whether a lower page number exists."""
+        return self.number > 1
+
+    @property
+    def has_next(self) -> bool:
+        """Return whether a higher page number exists."""
+        return self.number < self.paginator.num_pages
+
+    @property
+    def has_other_pages(self) -> bool:
+        """Return whether the result spans more than one page."""
+        return self.paginator.num_pages > 1
+
+    @property
+    def previous_page_number(self) -> int:
+        """Return the previous page number."""
+        return self.number - 1
+
+    @property
+    def next_page_number(self) -> int:
+        """Return the next page number."""
+        return self.number + 1
+
+
+@dataclass(frozen=True)
+class RecentChangeGroup:
+    """Rows sharing one page or log target, ordered by their newest row.
+
+    ``rows`` is the preview slice shown without interaction; ``remaining`` is the
+    rest, rendered inside a ``details`` disclosure. ``count`` covers every scanned
+    row in the group, so it can be larger than the preview.
+    """
+
+    key: tuple[object, ...]
+    title: str
+    namespace: int
+    page_id: int | None
+    target_type: str
+    target_id: int | None
+    timestamp: datetime
+    sort_key: tuple[datetime, int, int]
+    count: int
+    rows: tuple[RecentChangeRow, ...]
+    remaining: tuple[RecentChangeRow, ...]
+
+
+@dataclass(frozen=True)
+class RecentChangesGroupPage:
+    """One page of grouped recent changes with a Django-``Page``-like surface.
+
+    Pagination counts groups (``paginator.count``), not rows, while
+    ``total_rows`` keeps the number of matching changes for display.
+    """
+
+    groups: tuple[RecentChangeGroup, ...]
+    paginator: RecentChangesPagination
+    number: int
+    per_page: int
+    total_rows: int
+    truncated: bool = False
 
     @property
     def has_previous(self) -> bool:
@@ -592,4 +662,117 @@ def merge_recent_changes(
         paginator=pagination,
         number=number,
         per_page=per_page,
+    )
+
+
+def _group_key(row: RecentChangeRow) -> tuple[object, ...]:
+    """Return the page or log-target identity a row is grouped under.
+
+    Page-backed rows (revisions and page/revision log targets) group by
+    ``page_id`` so an edit and a move of one page share a group. Other targets
+    group by their log target id, falling back to namespace and title for IP
+    rows, which carry no id.
+    """
+    if row.page_id is not None:
+        return ("page", row.page_id)
+    if row.target_id is not None:
+        return (row.target_type or row.kind, row.target_id)
+    return (row.target_type or row.kind, row.namespace, row.title)
+
+
+def group_recent_change_rows(
+    rows: Iterable[RecentChangeRow],
+    *,
+    preview: int = GROUPED_PREVIEW_ROWS,
+) -> list[RecentChangeGroup]:
+    """Group merged rows by page/target and order groups newest first.
+
+    The group order is the order of each group's newest row, using the same
+    ``RecentChangeRow.sort_key`` as the flat stream, so grouping never reorders
+    time. Within a group rows stay newest first: the first ``preview`` rows are
+    the always-visible slice and the rest go into the disclosure.
+    """
+    preview = max(0, int(preview))
+    buckets: dict[tuple[object, ...], list[RecentChangeRow]] = {}
+    for row in rows:
+        buckets.setdefault(_group_key(row), []).append(row)
+
+    groups: list[RecentChangeGroup] = []
+    for key, members in buckets.items():
+        members.sort(key=lambda item: item.sort_key, reverse=True)
+        newest = members[0]
+        groups.append(
+            RecentChangeGroup(
+                key=key,
+                title=newest.title,
+                namespace=newest.namespace,
+                page_id=newest.page_id,
+                target_type=newest.target_type,
+                target_id=newest.target_id,
+                timestamp=newest.timestamp,
+                sort_key=newest.sort_key,
+                count=len(members),
+                rows=tuple(members[:preview]),
+                remaining=tuple(members[preview:]),
+            )
+        )
+    groups.sort(key=lambda group: group.sort_key, reverse=True)
+    return groups
+
+
+def group_recent_changes(
+    user,
+    filters: RecentChangesFilters,
+    groups_per_page: int,
+    page: int,
+    *,
+    include_revisions: bool = True,
+    include_logs: bool = True,
+    preview: int = GROUPED_PREVIEW_ROWS,
+    scan_limit: int = GROUPED_SCAN_LIMIT,
+) -> RecentChangesGroupPage:
+    """Group the visible merged stream and page over groups, not rows.
+
+    Only the newest ``scan_limit`` merged rows are inspected, which bounds the
+    read cost while keeping the group order exact: a group whose newest row is
+    below the cut cannot rank above any group seen inside the window. Group
+    counts and previews are therefore relative to that newest window;
+    ``truncated`` reports when matching rows exist below it. Filters, byte deltas
+    and watch annotations come from the same selectors as the flat merge.
+    """
+    per_page = max(1, min(int(groups_per_page), MAX_LIMIT))
+    requested = _bounded_page(page)
+    revision_queryset = _revision_queryset(user, filters) if include_revisions else None
+    log_queryset = _log_queryset(user, filters) if include_logs else None
+    revision_count = revision_queryset.count() if revision_queryset is not None else 0
+    log_count = log_queryset.count() if log_queryset is not None else 0
+    total_rows = revision_count + log_count
+
+    merged: list[RecentChangeRow] = []
+    if revision_queryset is not None:
+        merged.extend(
+            revision_rows(
+                user,
+                filters,
+                limit=scan_limit,
+                with_byte_change=True,
+                with_watched=True,
+                queryset=revision_queryset,
+            )
+        )
+    if log_queryset is not None:
+        merged.extend(log_rows(user, filters, limit=scan_limit, queryset=log_queryset))
+    merged.sort(key=lambda row: row.sort_key, reverse=True)
+    groups = group_recent_change_rows(merged[:scan_limit], preview=preview)
+
+    pagination = RecentChangesPagination(len(groups), per_page)
+    number = min(requested, pagination.num_pages)
+    start = (number - 1) * per_page
+    return RecentChangesGroupPage(
+        groups=tuple(groups[start : start + per_page]),
+        paginator=pagination,
+        number=number,
+        per_page=per_page,
+        total_rows=total_rows,
+        truncated=total_rows > scan_limit,
     )
