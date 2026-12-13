@@ -254,6 +254,18 @@ BUILTIN_SPECS: tuple[HookSpec, ...] = (
         parameters=_OPERATION_PARAMETERS,
     ),
     HookSpec(
+        name="file.deleted",
+        kind=HookKind.ACTION,
+        description="A file and its description page were soft-deleted.",
+        parameters=_OPERATION_PARAMETERS,
+    ),
+    HookSpec(
+        name="file.restored",
+        kind=HookKind.ACTION,
+        description="A soft-deleted file and its description page were restored.",
+        parameters=_OPERATION_PARAMETERS,
+    ),
+    HookSpec(
         name="interface.message_saved",
         kind=HookKind.ACTION,
         description="An interface message override was projected from a page revision.",

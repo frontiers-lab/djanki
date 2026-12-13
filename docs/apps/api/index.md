@@ -44,6 +44,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | GET | `/api/v1/files/{id}/` | Download a file as an attachment |
 | GET | `/api/v1/files/{id}/inline/` | Serve an allowlisted raster image inline |
 | GET | `/api/v1/files/{id}/revisions/` | File upload history |
+| GET | `/api/v1/files/{id}/revisions/{revision_id}/download` | Download one retained upload version (deleted files require the deleted-content right) |
 | POST | `/api/v1/files/{id}/move` | Move a file and its description page (page-move/edit permissions) |
 | GET | `/api/v1/recent-changes/?tag=NAME` | Paginated newest-first summaries of visible page revisions, optionally filtered by change tag |
 | GET/POST | `/api/v1/tags/` | List the change-tag registry (`name`/`active` filters) or define/update a tag |

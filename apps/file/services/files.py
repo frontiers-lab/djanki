@@ -27,10 +27,11 @@ from apps.core.exceptions import (
 from apps.core.hooks import emit_operation
 from apps.core.models.title_binding import TitleBinding
 from apps.core.namespaces import FILE as FILE_NAMESPACE
-from apps.core.permissions import can, require
+from apps.core.permissions import can, can_view_deleted, require
+from apps.core.selectors import find_deleted_page
 from apps.core.services.content import default_properties
 from apps.core.services.moves import move_page
-from apps.core.services.pages import create_page
+from apps.core.services.pages import create_page, delete_page, restore_page
 from apps.core.services.results import WriteResult
 from apps.core.services.tags import validated_tag_names
 from apps.core.titles import normalize_title
@@ -301,9 +302,165 @@ def file_for_read(*, file_id: int, user: object) -> File:
         raise FileNotFound(details={"file_id": file_id}) from exc
 
 
-def file_revision_history(file_record: File) -> QuerySet[FileRevision]:
-    """Return a file's immutable metadata revisions, newest first."""
-    return file_record.revisions.select_related("uploaded_by").order_by("-revision_number")
+def file_revision_history(file_record: File, *, limit: int | None = None) -> QuerySet[FileRevision]:
+    """Return a file's immutable metadata revisions, newest first.
+
+    ``limit`` bounds the queryset for browser listings; the REST history endpoint
+    leaves it unset and paginates the full history.
+    """
+    queryset = file_record.revisions.select_related("uploaded_by").order_by("-revision_number")
+    if limit is not None:
+        queryset = queryset[:limit]
+    return queryset
+
+
+def file_revision_for_read(*, file_id: int, revision_id: int, user: object) -> FileRevision:
+    """Return one revision for download after applying the caller's read policy.
+
+    Live files follow the ordinary read right. A revision of a soft-deleted file
+    stays inspectable only for callers who may review deleted content, matching
+    how deleted page revisions are hidden from readers.
+    """
+    if not can(user, "read"):
+        raise PermissionDenied("You may not read files")
+    revision = (
+        FileRevision.objects.select_related("file").filter(pk=revision_id, file_id=file_id).first()
+    )
+    if revision is None:
+        raise FileNotFound(details={"file_id": file_id, "revision_id": revision_id})
+    if revision.file.is_deleted and not can_view_deleted(user):
+        raise FileNotFound(details={"file_id": file_id, "revision_id": revision_id})
+    return revision
+
+
+def delete_file(
+    *,
+    file_id: int,
+    performer,
+    reason: str = "",
+    base_revid: int | None = None,
+) -> WriteResult[None]:
+    """Soft-delete a file and its description page, keeping every revision.
+
+    The binary and its ``FileRevision`` rows are retained so an administrator can
+    inspect and restore the upload. The description page is removed through
+    :func:`apps.core.services.pages.delete_page`, which applies page protection,
+    block and ``core.delete_page`` checks and releases the title bindings. A file
+    without a description page only needs the delete right. Reusing
+    ``core.delete_page`` avoids seeding a second permission that would change the
+    documented group sizes.
+    """
+    require(performer, "delete")
+    with transaction.atomic():
+        try:
+            file_record = File.objects.select_for_update().get(pk=file_id)
+        except File.DoesNotExist as exc:
+            raise FileNotFound(details={"file_id": file_id}) from exc
+        if file_record.is_deleted:
+            return WriteResult(None)
+
+        page = description_page(file_record.title)
+        if page is not None:
+            if base_revid is None or page.current_revision_id != base_revid:
+                raise FileConflict(
+                    details={
+                        "base_revision": base_revid,
+                        "current_revision": page.current_revision_id,
+                    }
+                )
+            delete_page(
+                page_id=page.pk,
+                author=performer,
+                base_revid=base_revid,
+                reason=reason,
+            )
+
+        file_record.is_deleted = True
+        file_record.save(update_fields=["is_deleted"])
+        emit_operation(
+            "file.deleted",
+            target_type="file",
+            target_id=file_record.pk,
+            actor=performer,
+            target_title=file_record.title,
+            reason=reason,
+            details={
+                "revision_id": file_record.current_revision_id,
+                "description_page_id": page.pk if page is not None else None,
+            },
+        )
+    return WriteResult(None)
+
+
+def restore_file(
+    *,
+    file_id: int,
+    performer,
+    reason: str = "",
+    base_revid: int | None = None,
+) -> WriteResult[File]:
+    """Restore a soft-deleted file and, when present, its description page.
+
+    The file title must be free (no other live ``File`` may hold it), and a
+    description page is restored through :func:`restore_page`, which rebuilds its
+    title and file-usage projections. ``base_revid`` is the description page's
+    displayed revision id; it is ignored for a legacy file that never had a page.
+    """
+    require(performer, "restore")
+    try:
+        with transaction.atomic():
+            try:
+                file_record = File.objects.select_for_update().get(pk=file_id)
+            except File.DoesNotExist as exc:
+                raise FileNotFound(details={"file_id": file_id}) from exc
+            if not file_record.is_deleted:
+                return WriteResult(file_record)
+
+            if (
+                File.objects.filter(
+                    namespace=FILE_NAMESPACE,
+                    title=file_record.title,
+                    is_deleted=False,
+                )
+                .exclude(pk=file_record.pk)
+                .exists()
+            ):
+                raise FileConflict(details={"title": file_record.title})
+
+            binding = find_deleted_page(file_record.title, FILE_NAMESPACE)
+            page = binding.page if binding is not None else None
+            if page is not None:
+                if base_revid is None or page.current_revision_id != base_revid:
+                    raise FileConflict(
+                        details={
+                            "base_revision": base_revid,
+                            "current_revision": page.current_revision_id,
+                        }
+                    )
+                restore_page(
+                    page_id=page.pk,
+                    author=performer,
+                    base_revid=base_revid,
+                    reason=reason,
+                )
+
+            file_record.is_deleted = False
+            file_record.save(update_fields=["is_deleted"])
+            emit_operation(
+                "file.restored",
+                target_type="file",
+                target_id=file_record.pk,
+                actor=performer,
+                target_title=file_record.title,
+                reason=reason,
+                details={
+                    "revision_id": file_record.current_revision_id,
+                    "description_page_id": page.pk if page is not None else None,
+                },
+            )
+            return WriteResult(file_record)
+    except IntegrityError as exc:
+        raise FileConflict(details={"title": file_record.title}) from exc
 
 
 def image_render_maps(text: str) -> tuple[dict[str, str], dict[str, dict[str, str]]]:

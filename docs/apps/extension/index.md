@@ -51,9 +51,10 @@ imports no models and performs no permission checks.
 The existing lifecycle actions (`page.created`, `page.edited`, `page.moved`,
 `page.deleted`, `page.restored`, `page.protected`, `page.patrolled`,
 `user.blocked`, `user.unblocked`, `user.rights_changed`, `file.uploaded`,
-`file.moved`, `interface.message_saved` and the normalized `operation`) remain
-unchanged for backwards compatibility. Before-hooks and after-hooks are additive:
-a service may emit both `page.delete` (before) and `page.deleted` (after).
+`file.moved`, `file.deleted`, `file.restored`, `interface.message_saved` and the
+normalized `operation`) remain unchanged for backwards compatibility. Before-hooks
+and after-hooks are additive: a service may emit both `page.delete` (before) and
+`page.deleted` (after).
 
 Phase E2 wires every core service boundary. A veto from a before-action is
 translated at the service edge so callers see a domain error: `HookVetoed`
@@ -84,6 +85,8 @@ specific to the event.
 | `user.rights_changed` | `apps/user/services/rights.py:change_user_rights` | generic envelope |
 | `file.uploaded` | `apps/file/services/files.py:upload_file` | generic envelope |
 | `file.moved` | `apps/file/services/files.py:move_file` | generic envelope |
+| `file.deleted` | `apps/file/services/files.py:delete_file` | generic envelope |
+| `file.restored` | `apps/file/services/files.py:restore_file` | generic envelope |
 | `interface.message_saved` | `apps/interface/services/projection.py` (direct `emit`) | generic envelope, no operation-log row |
 | `revision.after_create` | `apps/core/services/revisions.py:create_revision` | typed payload |
 | `page.delete`, `page.restore` | `apps/core/services/pages.py:delete_page` / `restore_page` | typed payload |

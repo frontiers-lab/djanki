@@ -9,8 +9,11 @@
     <h1 class="doc-title">{{ title }}</h1>
     <p class="doc-subtitle">{% ui "File description page" %}</p>
     <div class="doc-actions">
-      {% if file %}
+      {% if file and not file_deleted %}
         <a class="button button--primary" href="{{ download_url }}">{% icon "download" %}{% ui "Download" %}</a>
+      {% endif %}
+      {% if file and can_upload and not file_deleted %}
+        <a class="button" href="{{ version_upload_url }}">{% icon "upload" %}{% ui "Upload a new version" %}</a>
       {% endif %}
       {% if has_page and can_edit %}
         <a class="button" href="{{ edit_url }}">{% icon "edit" %}{% ui "Edit" %}</a>
@@ -24,6 +27,9 @@
       {% endif %}
       {% if has_page and can_delete %}
         <a class="button button--danger" href="{{ delete_url }}">{% icon "trash" %}{% ui "Delete" %}</a>
+      {% endif %}
+      {% if file_deleted and can_restore %}
+        <a class="button" href="{{ restore_url }}">{% icon "history" %}{% ui "Restore" %}</a>
       {% endif %}
       {% if not has_page and can_create %}
         <a class="button button--primary" href="{{ create_url }}">{% icon "plus" %}{% ui "Create description" %}</a>
@@ -44,7 +50,17 @@
     </div>
   </header>
 
-  {% if not file %}
+  {% if file_deleted %}
+    <div class="notice notice--danger" role="alert">
+      <span class="notice__icon" aria-hidden="true">{% icon "trash" %}</span>
+      <span class="notice__text">
+        <span class="notice__title">{% ui "This file has been deleted" %}</span>
+        {% ui "Its upload versions remain available for review and restoration." %}
+      </span>
+    </div>
+  {% endif %}
+
+  {% if not file and not file_deleted %}
     <div class="notice notice--attention">
       <span class="notice__icon" aria-hidden="true">{% icon "alert" %}</span>
       <span class="notice__text">
@@ -68,6 +84,54 @@
           <dt>{% ui "Checksum" %}</dt><dd><code>{{ file.sha1 }}</code></dd>
         </dl>
       </div>
+    </section>
+  {% endif %}
+
+  {% if revision_rows %}
+    <section class="card">
+      <div class="card__header"><h2 class="card__title">{% ui "File versions" %}</h2></div>
+      <div class="table-wrap">
+        <table class="table table--responsive">
+          <thead>
+            <tr>
+              <th scope="col">{% ui "Version" %}</th>
+              <th scope="col">{% ui "Uploaded" %}</th>
+              <th scope="col">{% ui "Uploader" %}</th>
+              <th scope="col" class="is-numeric">{% ui "Size" %}</th>
+              <th scope="col">{% ui "Type" %}</th>
+              <th scope="col">{% ui "Comment" %}</th>
+              <th scope="col">{% ui "File" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in revision_rows %}
+              <tr>
+                <td class="is-nowrap" data-label="{% ui 'Version' %}">
+                  {{ row.revision.revision_number }}
+                  {% if row.is_current %}<span class="chip chip--success">{% ui "Current" %}</span>{% endif %}
+                </td>
+                <td class="is-nowrap" data-label="{% ui 'Uploaded' %}">
+                  <time datetime="{{ row.revision.uploaded_at|date:'c' }}">{{ row.revision.uploaded_at|date:"Y-m-d H:i" }}</time>
+                </td>
+                <td data-label="{% ui 'Uploader' %}">
+                  {% if row.revision.uploaded_by %}{{ row.revision.uploaded_by.get_username }}{% else %}<span class="faint">{% ui "Unknown" %}</span>{% endif %}
+                </td>
+                <td class="is-numeric is-nowrap" data-label="{% ui 'Size' %}">{{ row.revision.size|filesizeformat }}</td>
+                <td data-label="{% ui 'Type' %}">{{ row.revision.mime_type }}</td>
+                <td data-label="{% ui 'Comment' %}">
+                  {% if row.revision.comment %}{{ row.revision.comment }}{% else %}<span class="faint">{% ui "No comment" %}</span>{% endif %}
+                </td>
+                <td data-label="{% ui 'File' %}">
+                  <a href="{{ row.download_url }}">{% ui "Download" %}</a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if has_more_revisions %}
+        <p class="muted">{% ui "Showing the newest 50 versions; the REST revision history lists the rest." %}</p>
+      {% endif %}
     </section>
   {% endif %}
 
@@ -105,7 +169,7 @@
     </section>
   {% endif %}
 
-  {% if not has_page %}
+  {% if not has_page and not file_deleted %}
     <p class="muted">{% ui "Pages show this file by linking to it with its File: title." %}</p>
   {% endif %}
 </div>
