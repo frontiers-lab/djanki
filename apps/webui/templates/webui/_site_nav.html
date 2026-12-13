@@ -113,18 +113,14 @@
             {% icon "shield" %}<span>{% ui "Special pages" %}</span>
           </a>
         </li>
-        <li>
-          <a class="site-nav__link" href="{% url 'wiki-notifications' %}"
-            {% if request.resolver_match.url_name == 'wiki-notifications' %}aria-current="page"{% endif %}>
-            {% icon "bell" %}<span>{% translate "Notifications" %}{% if unread_notification_count %} ({{ unread_notification_count }}){% endif %}</span>
-          </a>
-        </li>
-        <li>
-          <a class="site-nav__link" href="{% url 'wiki-contributions' username=user.username %}"
-            {% if request.resolver_match.url_name == 'wiki-contributions' %}aria-current="page"{% endif %}>
-            {% icon "user" %}<span>{% ui "My contributions" %}</span>
-          </a>
-        </li>
+        {% if user.is_authenticated %}
+          <li>
+            <a class="site-nav__link" href="{% url 'wiki-notifications' %}"
+              {% if request.resolver_match.url_name == 'wiki-notifications' %}aria-current="page"{% endif %}>
+              {% icon "bell" %}<span>{% translate "Notifications" %}{% if unread_notification_count %} ({{ unread_notification_count }}){% endif %}</span>
+            </a>
+          </li>
+        {% endif %}
         <li>
           <a class="site-nav__link" href="{% url 'wiki-special-page-info' %}"
             {% if request.resolver_match.url_name == 'wiki-special-page-info' %}aria-current="page"{% endif %}>

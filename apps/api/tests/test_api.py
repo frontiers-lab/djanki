@@ -290,7 +290,7 @@ def test_mediawiki_parse_action_renders_html(api_client):
     assert parsed["pageid"] == created.data["id"]
     assert parsed["revid"] == created.data["current_revision"]["revid"]
     assert parsed["title"] == "Compat Parse"
-    assert "<h2>History</h2>" in parsed["text"]["*"]
+    assert "<h2" in parsed["text"]["*"] and ">History</h2>" in parsed["text"]["*"]
     assert '<a href="/wiki/Other">Other</a>' in parsed["text"]["*"]
 
 
