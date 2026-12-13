@@ -3156,3 +3156,35 @@ msgstr "此分类已隐藏：不会显示在成员页面底部。"
 #: apps/interface/contracts/messages.json
 msgid "One category per row. A blank row joins a new category; remove a row to leave one. The optional sort key controls where the page appears in the category listing."
 msgstr "每行一个分类。填写空行可加入新分类；移除行则退出该分类。可选排序键控制页面在分类列表中的位置。"
+
+#: apps/interface/contracts/messages.json
+msgid "Change tags"
+msgstr "更改标签"
+
+#: apps/interface/contracts/messages.json
+msgid "Change tag name"
+msgstr "更改标签名称"
+
+#: apps/interface/contracts/messages.json
+msgid "Comma-separated tag names; unknown or inactive tags are rejected."
+msgstr "以逗号分隔的标签名；未知或未启用的标签会被拒绝。"
+
+#: apps/interface/contracts/messages.json
+msgid "For example: mw-undo, rollback"
+msgstr "例如：mw-undo, rollback"
+
+#: apps/interface/contracts/messages.json
+msgid "For example: upload, mw-replace"
+msgstr "例如：upload, mw-replace"
+
+#: apps/interface/contracts/messages.json
+msgid "Tag"
+msgstr "标签"
+
+#: apps/core/exceptions.py
+msgid "Unknown change tag"
+msgstr "未知的更改标签"
+
+#: apps/core/exceptions.py
+msgid "Change tag is not active"
+msgstr "更改标签未启用"

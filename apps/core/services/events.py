@@ -8,6 +8,7 @@ to a broker.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from apps.core.constants import ContentModel
@@ -60,8 +61,12 @@ def revision_created_payload(
     comment: str,
     minor: bool,
     bot: bool,
+    tags: Sequence[str] | None = None,
 ) -> dict[str, Any]:
-    """Return the ``revision.created`` payload consumed by indexers and readers."""
+    """Return the ``revision.created`` payload consumed by indexers and readers.
+
+    ``tags`` is additive within event version 1: older consumers ignore the field.
+    """
     return {
         "page_id": page_id,
         "revision_id": revision_id,
@@ -75,6 +80,7 @@ def revision_created_payload(
         "comment": comment,
         "minor": minor,
         "bot": bot,
+        "tags": list(tags or []),
     }
 
 

@@ -89,6 +89,12 @@
           {{ form.comment.errors }}
           <p class="field__hint">{% ui "One line, shown in the history and in recent changes." %}</p>
         </div>
+        <div class="field">
+          {{ form.tags.label_tag }}
+          {{ form.tags }}
+          {{ form.tags.errors }}
+          {% if form.tags.help_text %}<p class="field__hint">{{ form.tags.help_text }}</p>{% endif %}
+        </div>
         <div class="field field--checkbox">
           <label>
             {{ form.minor }}

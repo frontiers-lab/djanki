@@ -47,6 +47,19 @@ class EditPageForm(forms.Form):
             }
         ),
     )
+    tags = forms.CharField(
+        label=_("Change tags"),
+        required=False,
+        max_length=255,
+        help_text=_("Comma-separated tag names; unknown or inactive tags are rejected."),
+        widget=forms.TextInput(
+            attrs={
+                "class": "input",
+                "placeholder": _("For example: mw-undo, rollback"),
+                "autocomplete": "off",
+            }
+        ),
+    )
 
 
 class CreatePageForm(forms.Form):
@@ -265,6 +278,19 @@ class UploadFileForm(forms.Form):
         required=False,
         max_length=500,
         widget=forms.TextInput(attrs={"class": "input"}),
+    )
+    tags = forms.CharField(
+        label=_("Change tags"),
+        required=False,
+        max_length=255,
+        help_text=_("Comma-separated tag names; unknown or inactive tags are rejected."),
+        widget=forms.TextInput(
+            attrs={
+                "class": "input",
+                "placeholder": _("For example: upload, mw-replace"),
+                "autocomplete": "off",
+            }
+        ),
     )
 
 

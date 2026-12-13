@@ -185,9 +185,13 @@ The old inline fields (`is_blocked`, `block_page`, `block_date_start`,
 | `core.Page` | `edit_page`, `move_page`, `protect_page`, `suppress_page` |
 | `file.File` | `upload_file`, plus Django's built-in `delete_file`; `move_file` is declared for compatibility but deprecated — renames use `core.move_page` + `core.edit_page` |
 | `user.WikiUser` | `block_user`, `unblock_user`, `change_user_rights`, `send_email`, `bot` |
+| `core.ChangeTag` | `manage_change_tags`, `apply_change_tags` |
 
 Django also creates the standard `add_*`, `change_*`, `delete_*`, `view_*`
-permissions. Page deletion uses the built-in `core.delete_page`.
+permissions. Page deletion uses the built-in `core.delete_page`. `core.ChangeTag`
+owns `manage_change_tags` (define/activate tags) and `apply_change_tags` (tag a
+revision or operation); sysops hold both, while `user`, `autoconfirmed` and `bot`
+hold only the apply right.
 
 ## Groups
 
@@ -195,11 +199,11 @@ permissions. Page deletion uses the built-in `core.delete_page`.
 
 | Group | Permissions |
 | --- | --- |
-| `user` | read, edit, move |
+| `user` | read, edit, move, apply_change_tags |
 | `autoconfirmed` | user + send_email, upload_file |
-| `sysop` | read, edit, move, delete, protect, patrol, autopatrol, import, export, block, unblock, change_user_rights |
+| `sysop` | read, edit, move, delete, protect, patrol, autopatrol, import, export, block, unblock, change_user_rights, manage_change_tags, apply_change_tags |
 | `interface-admin` | read, edit, move, edit_interface, edit_content_model |
-| `bot` | read, edit, autopatrol, bot |
+| `bot` | read, edit, autopatrol, apply_change_tags, bot |
 | `suppress` | read, suppress_page |
 | `bureaucrat` | read, change_user_rights |
 

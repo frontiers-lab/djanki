@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from django.db import transaction
 from django.utils import timezone
 
@@ -14,6 +16,7 @@ from apps.core.models.protection import PageProtection, ProtectionLog
 from apps.core.permissions import require
 from apps.core.services.revisions import edit_conflict
 from apps.core.services.results import WriteResult
+from apps.core.services.tags import validated_tag_names
 
 
 def protect_page(
@@ -25,12 +28,14 @@ def protect_page(
     reason: str = "",
     expires_at=None,
     cascade: bool = False,
+    tags: Sequence[str] | None = None,
 ) -> WriteResult[Page]:
     """Update structured page protection rows and append a change log.
 
     ``protection`` maps an action (``edit``/``move``/``delete``/``create``) to a level
     (``open``/``autoconfirmed``/``sysop``). ``expires_at`` applies to every action in
-    the request; ``None`` means indefinite.
+    the request; ``None`` means indefinite. ``tags`` are recorded on the operation-log
+    details because protection writes no revision.
     """
     if not isinstance(protection, dict):
         raise ContentValidationError("protection must be an object")
@@ -53,6 +58,7 @@ def protect_page(
         require(author, "protect", page)
         if base_revid is not None and page.current_revision_id != base_revid:
             raise edit_conflict(base_revid=base_revid, page=page)
+        tag_names = validated_tag_names(tags, actor=author)
 
         for action, level in protection.items():
             existing = (
@@ -129,6 +135,7 @@ def protect_page(
                     "protection": protection,
                     "cascade": cascade,
                     "expires_at": expires_at.isoformat() if expires_at is not None else None,
+                    "tags": tag_names,
                 },
             )
         page.save(update_fields=["updated_at"])

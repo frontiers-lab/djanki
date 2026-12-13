@@ -44,10 +44,16 @@ from apps.core.models.revision import Revision
 from apps.core.models.slot import RevisionSlot
 from apps.core.namespaces import CATEGORY, namespaces_info
 from apps.core.permissions import can, can_review_suppressed
-from apps.core.selectors import active_primary_bindings_prefetch, page_history, visible_pages
+from apps.core.selectors import (
+    active_primary_bindings_prefetch,
+    page_history,
+    revision_tags_prefetch,
+    visible_pages,
+)
 from apps.core.services.parser import render_markdown_text, render_wikitext
 from apps.core.services.patrol import patrol_revision
 from apps.core.services.revisions import get_revision_state, resolve_revision
+from apps.core.services.tags import revision_tag_names
 from apps.core.titles import normalize_title
 from apps.core.services.titles import resolve_title
 from apps.file.services.files import image_url_map
@@ -112,6 +118,7 @@ def history_view(request, title: str) -> HttpResponse:
         {
             "revision": revision,
             "revision_url": reverse("wiki-revision", kwargs={"lookup": revision.pk}),
+            "tags": revision_tag_names(revision),
         }
         for revision in page_obj
     ]
@@ -246,6 +253,7 @@ def _revision_rows(revisions) -> list[dict]:
                 "byte_change": getattr(revision, "byte_change", 0),
                 "is_new": revision.parent_revision_id is None,
                 "watched": bool(getattr(revision, "watched", False)),
+                "tags": revision_tag_names(revision),
             }
         )
     return rows
@@ -264,6 +272,7 @@ def recent_changes_view(request) -> HttpResponse:
     hide_myself = _flag_param(request, "hidemyself", defaults["hide_myself"])
     hide_patrolled = _flag_param(request, "hidepatrolled", defaults["hide_patrolled"])
     user_filter = (request.GET.get("user") or "").strip()
+    tag_filter = (request.GET.get("tag") or "").strip()
     since_last = (
         request.GET.get("since") == "last"
         and request.user.is_authenticated
@@ -284,6 +293,8 @@ def recent_changes_view(request) -> HttpResponse:
             | Q(author_name__iexact=user_filter)
             | Q(author_ip=user_filter)
         )
+    if tag_filter:
+        queryset = queryset.filter(revision_tags__tag__name=tag_filter).distinct()
     if hide_minor:
         queryset = queryset.filter(minor=False)
     if hide_bots:
@@ -300,7 +311,8 @@ def recent_changes_view(request) -> HttpResponse:
         queryset = queryset.filter(created_at__gt=defaults["last_visit"])
 
     queryset = _annotate_byte_change(queryset).prefetch_related(
-        active_primary_bindings_prefetch("page__title_bindings")
+        active_primary_bindings_prefetch("page__title_bindings"),
+        revision_tags_prefetch(),
     )
     if request.user.is_authenticated:
         queryset = queryset.annotate(
@@ -326,6 +338,7 @@ def recent_changes_view(request) -> HttpResponse:
             bool(hide_myself),
             bool(hide_patrolled),
             bool(user_filter),
+            bool(tag_filter),
             bool(namespace_ids),
         ]
     )
@@ -346,6 +359,7 @@ def recent_changes_view(request) -> HttpResponse:
                 "limit": limit,
                 "namespace": ",".join(str(value) for value in namespace_ids),
                 "user": user_filter,
+                "tag": tag_filter,
                 "hide_minor": hide_minor,
                 "hide_bots": hide_bots,
                 "hide_anons": hide_anons,
@@ -429,7 +443,8 @@ def watchlist_view(request) -> HttpResponse:
     if hide_bots:
         queryset = queryset.filter(bot=False)
     queryset = _annotate_byte_change(queryset).prefetch_related(
-        active_primary_bindings_prefetch("page__title_bindings")
+        active_primary_bindings_prefetch("page__title_bindings"),
+        revision_tags_prefetch(),
     )
     page_obj = Paginator(queryset.order_by("-created_at", "-pk"), limit).get_page(
         request.GET.get("page")

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from django.db import transaction
 from django.utils import timezone
@@ -27,6 +27,7 @@ from apps.core.services.events import (
     revision_created_payload,
 )
 from apps.core.services.patrol import author_is_autopatrolled
+from apps.core.services.tags import apply_revision_tags
 from apps.core.services.titles import sync_title_bindings
 from apps.core.services.results import WriteResult
 
@@ -87,16 +88,22 @@ def create_revision(
     base_revid: int | None = None,
     ip: str | None = None,
     additional_slots: dict[str, Content] | None = None,
+    tags: Sequence[str] | None = None,
 ) -> WriteResult[Revision]:
     """Create a complete revision and update the page's current pointer.
 
     The revision always has both ``main`` and ``properties`` slots and may carry
     additional named slots. Callers pass reusable ``Content`` objects; unchanged
-    slots should reuse the current content.
+    slots should reuse the current content. Optional ``tags`` are applied in the
+    same transaction, so an unknown, inactive or unauthorised tag rolls the whole
+    revision back.
 
     Raises:
         EditConflict: If ``base_revid`` does not match the page's current revision.
         ContentValidationError: If the properties content is not JSON.
+        UnknownTag: If a tag name is not registered.
+        InactiveTag: If a tag is inactive.
+        PermissionDenied: If the author may not apply tags.
     """
     if properties_content.content_model != ContentModel.JSON:
         raise ContentValidationError("The properties slot must use the JSON content model")
@@ -150,6 +157,8 @@ def create_revision(
         page.revision_count = next_number
         page.save(update_fields=["current_revision", "revision_count", "updated_at"])
 
+        applied_tags = apply_revision_tags(revision, tags, author)
+
         properties = properties_content.as_json()
         sync_title_bindings(
             page=page,
@@ -183,6 +192,7 @@ def create_revision(
                 comment=comment,
                 minor=minor,
                 bot=bot,
+                tags=[tag.name for tag in applied_tags],
             ),
         )
 

@@ -13,8 +13,8 @@ from tests.factories import make_page, make_revision
 pytestmark = pytest.mark.django_db
 
 # Calibrated budgets (include auth/session bookkeeping queries).
-PAGE_LIST_QUERIES = 6
-PAGE_HISTORY_QUERIES = 4
+PAGE_LIST_QUERIES = 7
+PAGE_HISTORY_QUERIES = 5
 TITLE_RESOLVE_QUERIES = 4
 CATEGORY_MEMBERS_QUERIES = 4
 

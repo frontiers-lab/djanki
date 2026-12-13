@@ -27,6 +27,8 @@ remains for MediaWiki compatibility; `edit_page` preserves the current model and
 | `ParagraphLock` | Exclusive paragraph editing lock anchored to paragraph content |
 | `MergeProposal` | Auto-generated paragraph merge result pending editorial review |
 | `MergeProposalItem` | One paragraph change inside a proposal, with its review decision |
+| `ChangeTag` | Site-managed tag definition: unique slug, display name, description, active flag |
+| `RevisionTag` | One tag applied to one revision, with the applying actor and time |
 | `OutboxEvent` | Transactional outbox row with a versioned delivery envelope |
 
 A revision always has exactly two slots. Unchanged slots reuse the previous `Content`
@@ -49,6 +51,7 @@ properties JSON.
 | `services/locks.py` | `claim_paragraph_lock`, `release_paragraph_lock`, `active_paragraph_locks`, `locked_paragraph_conflicts` |
 | `services/proposals.py` | `submit_paragraph_edit`, `decide_merge_proposal`, `apply_merge_proposal`, `withdraw_merge_proposal` |
 | `services/patrol.py` | `patrol_revision`, `author_is_autopatrolled` — revision patrol |
+| `services/tags.py` | `resolve_tags`, `define_change_tag`, `set_change_tag_active`, `apply_revision_tags`, `remove_revision_tags`, `seed_builtin_change_tags` — change tags (ADR 0026) |
 | `services/parser.py` | `parse_wikitext`, `parse_markdown_facts`, `parse_cache`, `render_wikitext`, `WikitextParser` protocol — the parser boundary |
 | `services/events.py` | `record_event`, payload builders — transactional outbox recording |
 | `services/outbox.py` | `relay_outbox`, `resolve_sink`, `log_sink` — outbox delivery |
@@ -83,6 +86,29 @@ synchronously inside the domain transaction in priority order, and a hook failur
 rolls back the write. `apps.special` subscribes to the normalized `operation`
 event to persist the unified operation log. Read/render boundaries also expose
 `interface.text`, `render.html` and `search.query` filters (ADR 0020).
+
+## Change tags
+
+`ChangeTag` is the site-managed registry (unique slug `name`, optional
+`display_name`/`description`, `active`, and the defining actor). `RevisionTag`
+applies one tag to one revision with a `(revision, tag)` unique constraint and an
+applying-actor snapshot. Built-in tags (`rollback`, `mw-undo`, `mw-manual-revert`,
+`mw-replace`, `mw-blank`) are seeded by migration `0012`; a reverse migration
+removes only those names, and `manage.py seed_change_tags` reruns the same
+idempotent helper.
+
+`services/tags.py` owns the write path. `resolve_tags(names, actor=...)` validates
+registry existence and (for application) active state and the
+`core.apply_change_tags` permission, raising `unknown_tag` / `inactive_tag`.
+`define_change_tag` and `set_change_tag_active` require
+`core.manage_change_tags`. Page create/edit/move accept optional `tags` and write
+`RevisionTag` rows inside the same transaction as slots; an invalid tag rolls the
+whole revision back. Delete, restore and protection changes write no revision, so
+they validate tags and record the names under `details.tags` in the operation log;
+uploads do the same. `revision.created` carries an additive `tags` array. The
+built-in `rollback`, undo and manual-revert implementations can therefore tag the
+revision they create without a second write. Tag deletion with existing
+applications is deliberately deferred (`RevisionTag.tag` is `PROTECT`).
 
 ## Revision patrol
 
@@ -186,6 +212,8 @@ New domain errors: `paragraph_locked` (409), `merge_proposal_not_found` (404),
   revisions.
 - `rebuild_link_bindings [--check]` — rebuild `LinkBinding` and
   `ExternalLinkBinding` rows from every current revision and report drift.
+- `seed_change_tags` — idempotently create the built-in change tags. The same
+  helper runs in migration `0012_change_tags`.
 - `gc_content [--check] [--batch-size N]` — delete `Content` rows that no revision
   slot references and report reclaimed bytes. Referenced rows are never touched
   (`RevisionSlot.content` is `on_delete=PROTECT`).
@@ -203,6 +231,8 @@ uv run pytest apps/core/tests -q
 
 Tests cover slot invariants, content deduplication, stale `base_revid` rollback,
 titles/aliases and release history, moves/redirects/swaps, delete/restore, structured
-protection and expiry, blocked editors, and rebuild idempotency. Paragraph machinery
+protection and expiry, blocked editors, rebuild idempotency, and change tags
+(application, permission denial, inactive/unknown rollback and operation-log
+details). Paragraph machinery
 is covered by `test_paragraph_merge.py` (segmentation + diff3), `test_paragraph_locks.py`
 (lock lifecycle) and `test_merge_edits.py` (submission, review, application).

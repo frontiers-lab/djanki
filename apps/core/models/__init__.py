@@ -10,9 +10,11 @@ from .protection import PageProtection, ProtectionLog
 from .revision import Revision
 from .site import SiteConfig
 from .slot import RevisionSlot
+from .tag import ChangeTag, RevisionTag
 from .title_binding import TitleBinding
 
 __all__ = [
+    "ChangeTag",
     "Content",
     "ExternalLinkBinding",
     "LinkBinding",
@@ -25,6 +27,7 @@ __all__ = [
     "ProtectionLog",
     "Revision",
     "RevisionSlot",
+    "RevisionTag",
     "SiteConfig",
     "TitleBinding",
 ]

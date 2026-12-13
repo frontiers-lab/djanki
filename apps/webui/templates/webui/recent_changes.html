@@ -50,6 +50,10 @@
         <label class="field__label" for="rc-user">{% ui "User" %}</label>
         <input class="input" id="rc-user" name="user" value="{{ filters.user }}" placeholder="{% ui 'Username or IP address' %}">
       </div>
+      <div class="field">
+        <label class="field__label" for="rc-tag">{% ui "Tag" %}</label>
+        <input class="input" id="rc-tag" name="tag" value="{{ filters.tag }}" placeholder="{% ui 'Change tag name' %}">
+      </div>
     </div>
 
     <div class="rc-filters__footer">
@@ -120,6 +124,7 @@
                     {% if row.revision.minor %}<span class="chip">{% ui "minor" %}</span>{% endif %}
                     {% if row.revision.bot %}<span class="chip">{% ui "bot" %}</span>{% endif %}
                     {% if not row.revision.patrolled %}<span class="chip chip--attention">{% ui "unpatrolled" %}</span>{% endif %}
+                    {% for tag in row.tags %}<a class="chip chip--tag" href="{% url 'wiki-recent-changes' %}?tag={{ tag|urlencode }}">{{ tag }}</a>{% endfor %}
                   </span>
                 </td>
                 <td class="is-numeric is-nowrap" data-label="{% ui 'Δ bytes' %}">

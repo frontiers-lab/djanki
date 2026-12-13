@@ -48,8 +48,8 @@ broader navigation and non-numeric image sizing remain.
 | `/special/block/` / `/special/unblock/` | `special_users.block_view` / `unblock_view` | Place or lift a block |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
 | `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, license/description metadata, rendered body, categories and download link; a file with no page keeps the facts view |
-| `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks |
-| `/edit/{title}` | `pages.edit_view` | Edit only the main slot with a summary and minor flag; creates a new Markdown page when the title is missing |
+| `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks and change-tag chips |
+| `/edit/{title}` | `pages.edit_view` | Edit only the main slot with a summary, minor flag and comma-separated change tags; creates a new Markdown page when the title is missing |
 | `/properties/{title}` | `pages.properties_view` | Edit aliases, categories and infobox key/value rows; File pages also edit license, description, author and source |
 | `/move/{title}` | `pages.move_view` | Rename/swap a page, with an optional redirect; category moves revise member properties |
 | `/paragraphs/{title}` | `paragraphs.paragraphs_view` | Paragraph list, lock state and pending merge proposals |
@@ -63,7 +63,7 @@ broader navigation and non-numeric image sizing remain.
 | `/search/` | `navigation.search_view` | Search form and paginated current-revision results |
 | `/watchlist/` | `navigation.watchlist_view` | Recent changes to the signed-in user's watched pages |
 | `/watchlist/pages/` | `navigation.watchlist_pages_view` | Plain list of watched pages |
-| `/upload/` | `pages.upload_view` | Upload a file with optional license, description, author, source and categories, then open its description page |
+| `/upload/` | `pages.upload_view` | Upload a file with optional license, description, author, source, categories and change tags, then open its description page |
 | `/wiki/Category:{name}` | `navigation.category_view` | Category description and visible member pages |
 | `/watch/{title}` | `pages.watch_view` | POST: add/remove the page from the watchlist |
 
@@ -77,10 +77,13 @@ suppressed pages follow the same read-permission rules as the REST API.
 - History and search paginate at 50 rows; recent changes and the watchlist use the
   signed-in reader's preference limit (bounded to 1–500) and fall back to 50 for
   anonymous readers.
-- Recent changes understands `days`, `limit`, `namespace`, `user`, `hideminor`,
-  `hidebots`, `hideanons`, `hideliu`, `hidemyself`, `hidepatrolled` and `since=last`.
-  Rows carry diff/history links, byte deltas, new/minor/bot/patrolled flags,
-  user/talk/contributions links and watchlist emphasis.
+- Recent changes understands `days`, `limit`, `namespace`, `user`, `tag`,
+  `hideminor`, `hidebots`, `hideanons`, `hideliu`, `hidemyself`, `hidepatrolled`
+  and `since=last`. Rows carry diff/history links, byte deltas,
+  new/minor/bot/patrolled flags, change-tag chips, user/talk/contributions links
+  and watchlist emphasis. History rows also show tag chips.
+- Edit, create and upload forms accept comma-separated change tags. Unknown or
+  inactive tags re-render the form with the domain error and write nothing.
 - Preferences are stored in `apps.user.models.UserPreferences`; the timezone is
   activated by `apps.user.middleware.UserTimezoneMiddleware` from the session.
 - `/preferences/?section=sessions` renders active devices and recent auth events from

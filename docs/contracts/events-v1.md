@@ -36,7 +36,8 @@ is the contract.
 ### `revision.created` (version 1)
 
 Emitted by `create_revision`, which every page create, edit, paragraph merge, move,
-restore and paragraph-proposal application goes through.
+restore and paragraph-proposal application goes through. Change tags applied by
+`create_revision` are written in the same transaction and appear in `tags`.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -52,6 +53,7 @@ restore and paragraph-proposal application goes through.
 | `comment` | `string` | Edit summary. |
 | `minor` | `boolean` | Minor edit flag. |
 | `bot` | `boolean` | Bot edit flag. |
+| `tags` | `array<string>` | Applied change tag names, in application order. Additive within version 1; always present and empty when no tags were applied. |
 
 ### `page.deleted` / `page.restored` (version 1)
 

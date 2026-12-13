@@ -90,6 +90,18 @@ class AdditionalSlotSerializer(serializers.Serializer):
     content = serializers.JSONField()
 
 
+class TagNameListField(serializers.ListField):
+    """A list of change tag names shared by the page write serializers."""
+
+    child = serializers.CharField(max_length=64)
+
+    def __init__(self, **kwargs):
+        """Default to optional and allow an empty list."""
+        kwargs.setdefault("required", False)
+        kwargs.setdefault("allow_empty", True)
+        super().__init__(**kwargs)
+
+
 class CreatePageSerializer(serializers.Serializer):
     """Input for creating a page and its first revision."""
 
@@ -104,6 +116,7 @@ class CreatePageSerializer(serializers.Serializer):
         default=dict,
     )
     comment = serializers.CharField(required=False, allow_blank=True, default="")
+    tags = TagNameListField()
 
 
 class EditPageSerializer(serializers.Serializer):
@@ -119,6 +132,7 @@ class EditPageSerializer(serializers.Serializer):
     comment = serializers.CharField(required=False, allow_blank=True, default="")
     minor = serializers.BooleanField(required=False, default=False)
     bot = serializers.BooleanField(required=False, default=False)
+    tags = TagNameListField()
 
     def validate(self, attrs):
         """Require at least one changed slot."""
@@ -132,6 +146,7 @@ class DeletePageSerializer(serializers.Serializer):
 
     base_revid = serializers.IntegerField()
     reason = serializers.CharField(required=False, allow_blank=True, default="")
+    tags = TagNameListField()
 
 
 class RestorePageSerializer(serializers.Serializer):
@@ -139,6 +154,7 @@ class RestorePageSerializer(serializers.Serializer):
 
     base_revid = serializers.IntegerField()
     reason = serializers.CharField(required=False, allow_blank=True, default="")
+    tags = TagNameListField()
 
 
 class MovePageSerializer(serializers.Serializer):
@@ -151,6 +167,7 @@ class MovePageSerializer(serializers.Serializer):
     conflict_policy = serializers.ChoiceField(
         choices=["fail", "swap"], required=False, default="fail"
     )
+    tags = TagNameListField()
 
 
 class ProtectPageSerializer(serializers.Serializer):
@@ -161,3 +178,4 @@ class ProtectPageSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True, default="")
     expires_at = serializers.DateTimeField(required=False, allow_null=True, default=None)
     cascade = serializers.BooleanField(required=False, default=False)
+    tags = TagNameListField()

@@ -43,7 +43,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | GET | `/api/v1/files/{id}/inline/` | Serve an allowlisted raster image inline |
 | GET | `/api/v1/files/{id}/revisions/` | File upload history |
 | POST | `/api/v1/files/{id}/move` | Move a file and its description page (page-move/edit permissions) |
-| GET | `/api/v1/recent-changes/` | Paginated newest-first summaries of visible page revisions |
+| GET | `/api/v1/recent-changes/?tag=NAME` | Paginated newest-first summaries of visible page revisions, optionally filtered by change tag |
 | GET | `/api/v1/pages/{id}/` | Page metadata |
 | DELETE | `/api/v1/pages/{id}/` | Soft-delete |
 | POST | `/api/v1/pages/{id}/edit` | Create a revision |
@@ -111,6 +111,10 @@ Page responses include:
 - `protections` — full structured protection rows (level, expiry, setter, reason)
 - `categories` — active category titles
 
+Revision responses (`current_revision`, history rows and revision detail) include
+`tags`, the applied change tag names. Recent changes prefetch the tag relation and
+accept `?tag=NAME`; an unknown tag simply returns an empty feed.
+
 ## Write contract
 
 Every edit, move, delete, restore and protection mutation requires `base_revid`.
@@ -126,9 +130,16 @@ A mismatch returns `409 edit_conflict` and the database is unchanged.
   },
   "additional_slots": {
     "footer": {"content_model": "text", "content": "Page footer"}
-  }
+  },
+  "tags": ["rollback"]
 }
 ```
+
+Page creation, editing, moving, deleting, restoring and protecting accept an
+optional `tags` array. Tags are validated and written in the same transaction as the
+revision (or recorded in operation-log details when the action writes no revision);
+an unknown or inactive tag returns `400 unknown_tag` / `inactive_tag` and leaves the
+database unchanged. Applying tags requires `core.apply_change_tags`.
 
 Page creation and editing accept `additional_slots`. Each additional slot maps a role
 name to `{"content_model": "...", "content": ...}`; unchanged slots are reused or
@@ -217,13 +228,20 @@ Domain errors: 409 `paragraph_locked`, 404 `merge_proposal_not_found`, 409
 ## MediaWiki compatibility
 
 `/api.php` supports a deliberately small
-`action=query/parse/edit/move/delete/undelete/protect/upload/watch/options/userrights/block/unblock/patrol`
+`action=query/parse/edit/move/delete/undelete/protect/upload/watch/options/userrights/block/unblock/patrol/maniptags`
 subset. Queries use GET; edits, moves and user-management actions use POST and
 require `baserevid` where applicable. Namespace prefixes from the
 current namespace registry are recognized. Requests are translated to the same core
 services as REST; unsupported actions and properties are not emulated. Success uses
 MediaWiki-style response objects, while errors keep Djanki's standard error envelope.
 The domain model remains independent of MediaWiki response shapes.
+
+`action=edit`, `move`, `delete`, `undelete`, `protect` and `upload` accept a
+pipe-separated `tags` parameter. The adapter calls the same tag-aware services, so
+unknown/inactive tags fail the action. `action=maniptags` (POST) takes `revid` plus
+`tags`/`addtags` and/or `removetags`, calls `apply_revision_tags` /
+`remove_revision_tags`, requires `core.apply_change_tags`, and returns the revision's
+effective tag names.
 
 `action=delete` and `action=undelete` are POST-only, take `title` plus optional
 `baserevid`/`reason`, and call `delete_page` / `restore_page`; the service enforces
@@ -259,8 +277,9 @@ as an alternative to `title`. `allpages` returns active primary titles ordered b
 namespace and title (with `aplimit`); `search` uses the search service with
 `srsearch`/`srlimit` and returns page ids, titles and snippets; `recentchanges`
 returns newest-first edit rows (`rclimit`) with revid, old_revid, user, timestamp,
-comment, flags and patrol state, and accepts `rchide`/`rcshow` (`minor`, `bot`,
-`anons`, `liu`, `patrolled`, `myself`), `rcnamespace` and `rcuser`; `prefixsearch`
+comment, flags, patrol state and `tags`; it accepts `rchide`/`rcshow` (`minor`,
+`bot`, `anons`, `liu`, `patrolled`, `myself`, plus change-tag names), `rctag` /
+`tagfilter`, `rcnamespace` and `rcuser`; `prefixsearch`
 matches active titles by normalized prefix (`pssearch`/`pslimit`); `watchlist` lists
 the signed-in caller's watched pages (`wllimit`); `allusers` accepts `augroup`,
 `auprefix` and `auprop=groups|editcount|registration`; `allcategories` enumerates
@@ -297,7 +316,7 @@ redirects; `fileusage` lists visible pages that use the file (aliases count towa
 the primary title); `categories` on a File title reads its description page and the
 `missing` marker is returned when the file has no description page. With
 `prop=revisions`, `rvlimit`
-(1–500, default 10) and `rvprop=ids|timestamp|user|comment|size|flags|content`
+(1–500, default 10) and `rvprop=ids|timestamp|user|comment|size|flags|content|tags`
 select the returned fields; revisions are newest first, suppressed revisions are
 hidden without the delete/suppress review rights, and `content` is returned under
 the classic `"*"` key. Unknown props or rvprops are a `400` instead of being

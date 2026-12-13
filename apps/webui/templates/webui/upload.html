@@ -106,6 +106,12 @@
           {{ form.comment }}
           {{ form.comment.errors }}
         </div>
+        <div class="field">
+          {{ form.tags.label_tag }}
+          {{ form.tags }}
+          {{ form.tags.errors }}
+          {% if form.tags.help_text %}<p class="field__hint">{{ form.tags.help_text }}</p>{% endif %}
+        </div>
         <div class="form-actions">
           <button class="button button--primary" type="submit">{% icon "upload" %}{% ui "Upload file" %}</button>
           <a class="button button--quiet" href="{% url 'wiki-home' %}">{% ui "Cancel" %}</a>

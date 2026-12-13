@@ -26,6 +26,8 @@ PERMISSION_MAP = {
     "unblock": "user.unblock_user",
     "change_user_rights": "user.change_user_rights",
     "send_email": "user.send_email",
+    "manage_change_tags": "core.manage_change_tags",
+    "apply_change_tags": "core.apply_change_tags",
 }
 
 MW_RIGHTS = {
@@ -48,6 +50,9 @@ MW_RIGHTS = {
     "bot": "user.bot",
     "editinterface": "core.edit_interface",
     "editcontentmodel": "core.edit_content_model",
+    "managechangetags": "core.manage_change_tags",
+    "applychangetags": "core.apply_change_tags",
+    "changetags": "core.apply_change_tags",
 }
 
 

@@ -50,6 +50,7 @@
                     {% if row.revision.bot %}<span class="chip">{% ui "bot" %}</span>{% endif %}
                     {% if row.revision.patrolled %}<span class="chip chip--success">{% ui "patrolled" %}</span>{% else %}<span class="chip chip--attention" title="{% ui 'unpatrolled' %}">{% ui "unpatrolled" %}</span>{% endif %}
                     {% if row.revision.suppressed %}<span class="chip chip--danger">{% ui "suppressed" %}</span>{% endif %}
+                    {% for tag in row.tags %}<a class="chip chip--tag" href="{% url 'wiki-recent-changes' %}?tag={{ tag|urlencode }}">{{ tag }}</a>{% endfor %}
                   </span>
                 </td>
                 <td class="is-numeric is-nowrap" data-label="{% ui 'Revision' %}">

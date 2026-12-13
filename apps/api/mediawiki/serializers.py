@@ -27,6 +27,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
             "block",
             "unblock",
             "patrol",
+            "maniptags",
         ]
     )
     format = serializers.ChoiceField(choices=["json"], required=False)
@@ -42,6 +43,11 @@ class MediaWikiActionSerializer(serializers.Serializer):
     to_title = serializers.CharField(required=False)
     noredirect = serializers.BooleanField(required=False, default=False)
     reason = serializers.CharField(required=False, allow_blank=True, default="")
+    tags = serializers.CharField(required=False, allow_blank=True, default="")
+    addtags = serializers.CharField(required=False, allow_blank=True, default="")
+    removetags = serializers.CharField(required=False, allow_blank=True, default="")
+    rctag = serializers.CharField(required=False, allow_blank=True, default="")
+    tagfilter = serializers.CharField(required=False, allow_blank=True, default="")
     protections = serializers.CharField(required=False, allow_blank=True, default="")
     expiry = serializers.CharField(required=False, allow_blank=True, default="")
     filename = serializers.CharField(required=False, allow_blank=False, max_length=255)
@@ -143,7 +149,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
         }
     )
     SUPPORTED_RVPROPS = frozenset(
-        {"ids", "timestamp", "user", "comment", "size", "flags", "content"}
+        {"ids", "timestamp", "user", "comment", "size", "flags", "content", "tags"}
     )
     SUPPORTED_INPROPS = frozenset({"url", "protection"})
     SUPPORTED_METAS = frozenset({"siteinfo", "userinfo"})
@@ -258,6 +264,12 @@ class MediaWikiActionSerializer(serializers.Serializer):
             raise serializers.ValidationError({"file": "This field is required."})
         if attrs["action"] == "protect":
             attrs["protection_set"] = self._parse_protections(attrs["protections"])
+        if attrs["action"] == "maniptags" and not (
+            attrs["tags"].strip() or attrs["addtags"].strip() or attrs["removetags"].strip()
+        ):
+            raise serializers.ValidationError(
+                {"tags": "maniptags requires tags, addtags or removetags."}
+            )
         if attrs["action"] in {"protect", "userrights", "block"}:
             attrs["expiry_at"] = self._parse_expiry(attrs["expiry"])
         required_fields = {
@@ -275,6 +287,7 @@ class MediaWikiActionSerializer(serializers.Serializer):
             "block": ("user",),
             "unblock": ("user",),
             "patrol": ("revid",),
+            "maniptags": ("revid",),
         }[attrs["action"]]
         missing = [field for field in required_fields if field not in attrs]
         if missing:
