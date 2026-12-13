@@ -1,0 +1,45 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Purge" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "Purge" %}</h1>
+    <p class="doc-subtitle">
+      {% ui "Rebuild a page's rendered output and report the cache state." %}
+    </p>
+  </header>
+
+  <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Choose a page" %}</h2></div>
+    <div class="card__body">
+      <form class="stack-form" method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button class="button button--primary" type="submit">{% ui "Purge" %}</button>
+      </form>
+    </div>
+  </section>
+
+  {% if error %}
+    <div class="message message--error">{{ error }}</div>
+  {% endif %}
+
+  {% if page %}
+    <section class="card">
+      <div class="card__header"><h2 class="card__title">{% ui "Result" %}</h2></div>
+      <div class="card__body">
+        <p>
+          {% blocktranslate with title=page_title %}The current revision of {{ title }} was re-rendered.{% endblocktranslate %}
+        </p>
+        <p class="muted">
+          {% ui "Djanki does not keep a persistent page render cache yet, so there was no cached entry to invalidate. The page will be rendered again on the next read." %}
+        </p>
+        <p>
+          <a class="button" href="{% url 'wiki-page' title=page_title %}">{% ui "Open the page" %}</a>
+        </p>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

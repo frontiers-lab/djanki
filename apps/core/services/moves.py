@@ -29,7 +29,7 @@ from apps.core.services.content import (
     copy_properties,
     get_or_create_content,
 )
-from apps.core.services.pages import create_page, edit_page
+from apps.core.services.pages import create_page, delete_page, edit_page
 from apps.core.services.rate_limits import check_rate_limit, rate_limits_exempt
 from apps.core.services.results import WriteResult
 from apps.core.services.tags import parse_tag_names
@@ -347,5 +347,211 @@ def move_page(
                 old_primary=old_norm.display,
                 new_primary=new_norm.display,
                 redirect_page=redirect_page,
+            )
+        )
+
+
+@dataclass
+class MergeHistoryResult:
+    """The destination and source pages after a history merge."""
+
+    page: Page
+    source_page: Page
+    revisions_moved: int
+    cutoff_revision: Revision
+
+
+HISTORY_MERGE_TEMP_OFFSET = 1_000_000_000
+"""A number above any realistic per-page revision number.
+
+Source revisions are parked at this offset in the destination page before the
+originals are shifted and the moved revisions receive their final low numbers.
+Using a far-away sentinel avoids a transient ``(page, page_rev_number)`` unique
+constraint collision in the middle of the atomic renumbering.
+"""
+
+
+def _revision_is_older(left: Revision, right: Revision) -> bool:
+    """Return whether ``left`` precedes ``right`` in creation order.
+
+    ``created_at`` is the user-visible history order; the primary key breaks a tie
+    for revisions created in the same clock tick (for example in a test or a batch
+    import).
+    """
+    return (left.created_at, left.pk) < (right.created_at, right.pk)
+
+
+def merge_history(
+    *,
+    source_page_id: int,
+    destination_page_id: int,
+    cutoff_revid: int,
+    author,
+    base_revid: int,
+    reason: str = "",
+) -> WriteResult[MergeHistoryResult]:
+    """Merge the source page's older revisions into the destination history.
+
+    This is the documented safe subset of MediaWiki's ``Special:MergeHistory``.
+    Revisions from the source page whose ``page_rev_number`` is at or below the
+    cutoff are re-parented onto the destination page: their rows receive the
+    destination's lowest revision numbers, the destination's existing revisions
+    shift up, and the parent links are rebuilt across the combined chain. The
+    destination's current revision and content are not changed.
+
+    The subset has two constraints that keep the history coherent:
+
+    * the cutoff must be older than the source's current revision, so the source
+      keeps a current revision and can be soft-deleted through ``delete_page``;
+    * every moved revision must be older than the destination's oldest revision,
+      so the destination's current revision remains the newest point in its own
+      history.
+
+    ``base_revid`` is the destination's displayed current revision. The source is
+    soft-deleted after its history moves, and one ``page.merge_history``
+    operation-log row records the move.
+
+    Raises:
+        ContentValidationError: If the pages, cutoff or revision ordering are invalid.
+        EditConflict: If ``base_revid`` is not the destination's current revision.
+        PageNotFound: If either page does not exist.
+        PermissionDenied: If the caller lacks delete rights on the source or edit
+            rights on the destination, or either page is deleted, suppressed or
+            has a suppressed current revision.
+    """
+    if base_revid is None:
+        raise ContentValidationError("base_revid is required")
+    if source_page_id == destination_page_id:
+        raise ContentValidationError("Source and destination must be different pages")
+
+    with transaction.atomic():
+        locked = {
+            page.pk: page
+            for page in Page.objects.select_for_update()
+            .filter(pk__in=[source_page_id, destination_page_id])
+            .order_by("id")
+        }
+        source = locked.get(source_page_id)
+        destination = locked.get(destination_page_id)
+        if source is None:
+            raise PageNotFound(details={"page_id": source_page_id})
+        if destination is None:
+            raise PageNotFound(details={"page_id": destination_page_id})
+
+        require(author, "delete", source)
+        require(author, "edit", destination)
+        if source.is_deleted or destination.is_deleted:
+            raise PermissionDenied("Cannot merge the history of a deleted page")
+        if source.is_suppressed or destination.is_suppressed:
+            raise PermissionDenied("Cannot merge the history of a suppressed page")
+        if not can_reuse_current_content(author, source) or not can_reuse_current_content(
+            author, destination
+        ):
+            raise PermissionDenied("Cannot merge a page with a suppressed current revision")
+
+        destination_current = destination.current_revision
+        if destination_current is None:
+            raise EditConflict("The destination page has no current revision")
+        if destination.current_revision_id != base_revid:
+            raise edit_conflict(base_revid=base_revid, page=destination)
+
+        source_current = source.current_revision
+        if source_current is None:
+            raise ContentValidationError("The source page has no current revision")
+        try:
+            cutoff = Revision.objects.get(pk=cutoff_revid, page=source)
+        except Revision.DoesNotExist as exc:
+            raise ContentValidationError(
+                "The cutoff revision does not belong to the source page"
+            ) from exc
+        if cutoff.page_rev_number >= source_current.page_rev_number:
+            raise ContentValidationError(
+                "The cutoff must be older than the source page's current revision"
+            )
+
+        selected = list(
+            source.revisions.filter(page_rev_number__lte=cutoff.page_rev_number).order_by(
+                "page_rev_number"
+            )
+        )
+        if not selected:
+            raise ContentValidationError("There are no source revisions to merge")
+
+        destination_oldest = destination.revisions.order_by("page_rev_number").first()
+        if destination_oldest is not None and not _revision_is_older(
+            selected[-1], destination_oldest
+        ):
+            raise ContentValidationError(
+                "Every merged revision must be older than the destination's oldest revision"
+            )
+
+        source_title = source.primary_title or ""
+        destination_title = destination.primary_title or ""
+        destination_originals = list(destination.revisions.order_by("page_rev_number"))
+        moved_count = len(selected)
+
+        # Park the moved rows on the destination with sentinel numbers so they do
+        # not collide with any destination number or with each other.
+        for offset, revision in enumerate(selected, start=1):
+            revision.page = destination
+            revision.page_rev_number = HISTORY_MERGE_TEMP_OFFSET + offset
+            revision.save(update_fields=["page", "page_rev_number"])
+
+        # Shift the destination's originals upward, highest first, so each target
+        # number is free when the row is written.
+        for revision in sorted(
+            destination_originals, key=lambda item: item.page_rev_number, reverse=True
+        ):
+            revision.page_rev_number = revision.page_rev_number + moved_count
+            revision.save(update_fields=["page_rev_number"])
+
+        # Give the moved revisions the low numbers, oldest first.
+        for revision_number, revision in enumerate(selected, start=1):
+            revision.page_rev_number = revision_number
+            revision.save(update_fields=["page_rev_number"])
+
+        # Rebuild the parent chain across the merged history so ``diff=prev`` and
+        # history consumers see one continuous sequence.
+        previous: Revision | None = None
+        for revision in destination.revisions.order_by("page_rev_number"):
+            parent_id = previous.pk if previous is not None else None
+            if revision.parent_revision_id != parent_id:
+                revision.parent_revision_id = parent_id
+                revision.save(update_fields=["parent_revision"])
+            previous = revision
+
+        destination.revision_count = destination.revisions.count()
+        destination.save(update_fields=["revision_count", "updated_at"])
+        # The source keeps its ``revision_count`` (its last revision number), so a
+        # later restore can still allocate a non-colliding number even though the
+        # moved prefix left a gap.
+        delete_page(
+            page_id=source.pk,
+            author=author,
+            base_revid=source_current.pk,
+            reason=reason or f"Merged history into {destination_title or destination.pk}",
+        )
+
+        emit_operation(
+            "page.merge_history",
+            target_type="page",
+            target_id=destination.pk,
+            actor=author,
+            target_title=destination_title,
+            reason=reason,
+            details={
+                "source_page_id": source.pk,
+                "source_title": source_title,
+                "revisions_moved": moved_count,
+                "cutoff_revid": cutoff.pk,
+                "source_deleted": True,
+            },
+        )
+        return WriteResult(
+            MergeHistoryResult(
+                page=destination,
+                source_page=source,
+                revisions_moved=moved_count,
+                cutoff_revision=cutoff,
             )
         )

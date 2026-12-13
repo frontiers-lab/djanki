@@ -52,7 +52,7 @@ properties JSON.
 | `services/titles.py` | `sync_title_bindings`, `resolve_title`, `rebuild_title_bindings` |
 | `services/links.py` | `sync_link_bindings`, `rebuild_link_bindings` |
 | `services/gc.py` | `gc_unreferenced_content` |
-| `services/moves.py` | `move_page` (rename, redirect, swap) |
+| `services/moves.py` | `move_page` (rename, redirect, swap), `merge_history` (re-parent a source prefix onto a destination, then delete the source; ADR 0058) |
 | `services/paragraphs.py` | `split_paragraph_segments`, `join_segments`, `apply_paragraph_ops`, `three_way_merge`, `hunks_from_ops` |
 | `services/locks.py` | `claim_paragraph_lock`, `release_paragraph_lock`, `active_paragraph_locks`, `locked_paragraph_conflicts` |
 | `services/proposals.py` | `submit_paragraph_edit`, `decide_merge_proposal`, `apply_merge_proposal`, `withdraw_merge_proposal` |

@@ -1266,6 +1266,151 @@ class UnblockForm(forms.Form):
     )
 
 
+MAX_EXPAND_TEMPLATES_INPUT = 200_000
+"""Largest wikitext body Special:ExpandTemplates accepts.
+
+The transclusion service already bounds template count, output size and wall
+clock time; this cap stops a single request from uploading an unreasonable body
+before expansion starts.
+"""
+
+
+class MergeHistoryLookupForm(forms.Form):
+    """Ask for the source and destination pages whose histories to inspect."""
+
+    source = forms.CharField(
+        label=_("Source page"),
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+        help_text=_("The page whose older revisions will move."),
+    )
+    destination = forms.CharField(
+        label=_("Destination page"),
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+        help_text=_("The page that keeps its current content and receives the history."),
+    )
+
+
+class MergeHistoryForm(forms.Form):
+    """Confirm a history merge and the source revision that ends it."""
+
+    source = forms.CharField(
+        label=_("Source page"),
+        max_length=255,
+        widget=forms.HiddenInput,
+    )
+    destination = forms.CharField(
+        label=_("Destination page"),
+        max_length=255,
+        widget=forms.HiddenInput,
+    )
+    cutoff_revid = forms.IntegerField(
+        label=_("Move revisions up to"),
+        min_value=1,
+        widget=forms.HiddenInput,
+    )
+    base_revid = forms.IntegerField(
+        label=_("Destination revision"),
+        min_value=1,
+        widget=forms.HiddenInput,
+    )
+    reason = forms.CharField(
+        label=_("Reason"),
+        required=False,
+        max_length=500,
+        widget=forms.TextInput(attrs={"class": "input"}),
+    )
+
+
+class ComparePagesForm(forms.Form):
+    """Ask for two pages or revisions to compare side by side."""
+
+    page1 = forms.CharField(
+        label=_("First page"),
+        required=False,
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+    )
+    page2 = forms.CharField(
+        label=_("Second page"),
+        required=False,
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+    )
+    rev1 = forms.CharField(
+        label=_("First revision"),
+        required=False,
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+        help_text=_("A revid or p{page_id}-r{number} slug; overrides the first page."),
+    )
+    rev2 = forms.CharField(
+        label=_("Second revision"),
+        required=False,
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+        help_text=_("A revid or p{page_id}-r{number} slug; overrides the second page."),
+    )
+
+    def clean(self):
+        """Require one page or revision on each side when either side is supplied."""
+        cleaned = super().clean() or {}
+        if not any(cleaned.get(field) for field in ("page1", "page2", "rev1", "rev2")):
+            return cleaned
+        if not (cleaned.get("page1") or cleaned.get("rev1")):
+            raise forms.ValidationError(_("Provide the first page or revision."))
+        if not (cleaned.get("page2") or cleaned.get("rev2")):
+            raise forms.ValidationError(_("Provide the second page or revision."))
+        return cleaned
+
+
+class ExpandTemplatesForm(forms.Form):
+    """Collect wikitext and an optional context title for expansion."""
+
+    text = forms.CharField(
+        label=_("Wikitext"),
+        required=False,
+        strip=False,
+        widget=forms.Textarea(
+            attrs={
+                "class": "textarea textarea--source",
+                "rows": 14,
+                "spellcheck": "false",
+                "autocomplete": "off",
+            }
+        ),
+        help_text=_("Templates are expanded for display only; nothing is saved."),
+    )
+    title = forms.CharField(
+        label=_("Context title (optional)"),
+        required=False,
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+        help_text=_("Used by page-dependent magic words such as PAGENAME."),
+    )
+
+    def clean_text(self) -> str:
+        """Reject bodies larger than the expansion tool's input cap."""
+        text = self.cleaned_data.get("text", "")
+        if len(text) > MAX_EXPAND_TEMPLATES_INPUT:
+            raise forms.ValidationError(
+                _("The wikitext exceeds the %(limit)d-character expansion limit.")
+                % {"limit": MAX_EXPAND_TEMPLATES_INPUT}
+            )
+        return text
+
+
+class PurgeForm(forms.Form):
+    """Ask which page's rendered output should be rebuilt."""
+
+    title = forms.CharField(
+        label=_("Page title"),
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+    )
+
+
 class InterwikiPrefixForm(forms.Form):
     """Add or update one interwiki prefix and its URL template."""
 

@@ -1,0 +1,92 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Merge history" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "Merge history" %}</h1>
+    <p class="doc-subtitle">
+      {% ui "Move a source page's older revisions into a destination page without changing the destination's current content." %}
+    </p>
+  </header>
+
+  {% if error %}
+    <div class="message message--error">{{ error }}</div>
+  {% endif %}
+
+  <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Choose pages" %}</h2></div>
+    <div class="card__body">
+      <form class="stack-form" method="get">
+        {{ lookup.as_p }}
+        <button class="button button--primary" type="submit">{% ui "Load histories" %}</button>
+      </form>
+    </div>
+  </section>
+
+  {% if source and destination %}
+    <section class="card">
+      <div class="card__header">
+        <h2 class="card__title">{% ui "Move revisions" %}</h2>
+      </div>
+      <div class="card__body">
+        <p class="section__lede">
+          {% blocktranslate with source=source_title destination=destination_title revid=destination.current_revision_id %}Revisions of {{ source }} at or before the chosen revision move into {{ destination }}. The destination keeps its current revision (revision {{ revid }}).{% endblocktranslate %}
+        </p>
+        <p class="muted">
+          {% ui "Only revisions older than the source's current revision can move. Every moved revision must also be older than the destination's oldest revision, so the destination's current revision stays the newest point in its history. The source page is soft-deleted after the merge." %}
+        </p>
+
+        <form class="stack-form" method="post">
+          {% csrf_token %}
+          {% if merge_form %}
+            {% if merge_form.errors %}<div class="message message--error">{{ merge_form.errors }}</div>{% endif %}
+          {% endif %}
+          <input type="hidden" name="source" value="{{ source_title }}">
+          <input type="hidden" name="destination" value="{{ destination_title }}">
+          <input type="hidden" name="base_revid" value="{{ destination.current_revision_id }}">
+
+          <table class="table">
+            <thead>
+              <tr>
+                <th>{% ui "Move up to" %}</th>
+                <th>{% ui "Revision" %}</th>
+                <th>{% ui "Author" %}</th>
+                <th>{% ui "Comment" %}</th>
+                <th>{% ui "Created" %}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for revision in revisions %}
+                <tr>
+                  <td>
+                    <input type="radio" name="cutoff_revid" value="{{ revision.pk }}" required
+                           aria-label="{% blocktranslate with number=revision.page_rev_number %}Move revisions up to revision {{ number }}{% endblocktranslate %}">
+                  </td>
+                  <td><a href="{% url 'wiki-revision' lookup=revision.pk %}">#{{ revision.page_rev_number }}</a></td>
+                  <td>{{ revision.author_name|default:revision.author.username|default:"—" }}</td>
+                  <td>{{ revision.comment|default:"—" }}</td>
+                  <td>{{ revision.created_at }}</td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="5">{% ui "This source page has no revisions older than its current revision." %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+
+          <label class="field">
+            <span class="field__label">{% ui "Reason" %}</span>
+            <input class="input" type="text" name="reason" maxlength="500">
+          </label>
+
+          <button class="button button--primary" type="submit" {% if not revisions %}disabled{% endif %}>
+            {% ui "Merge history" %}
+          </button>
+        </form>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

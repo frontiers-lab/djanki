@@ -85,6 +85,11 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/special/export/` | `special.special_export_view` | GET form (titles, prefix, namespace, all-revisions) that streams a MediaWiki XML export of readable pages (ADR 0054) |
 | `/special/import/` | `special.special_import_view` | Upload a restricted MediaWiki XML file, choose conflict policy and dry-run, and review per-page outcomes; `core.import_data` required (ADR 0054) |
 | `/special/replace-text/` | `special.special_replace_text_view` | Preview and apply literal or regex replacements across current page text, with namespace/category filters, dry run and per-page results; `core.edit_page` required (ADR 0066) |
+| `/special/merge-history/` | `special.special_merge_history_view` | Merge a source page's older revisions into a destination history; `core.delete_page` plus destination edit required (ADR 0058) |
+| `/special/compare-pages/` | `special.special_compare_pages_view` | Side-by-side main-slot diff of two pages or revisions (ADR 0058) |
+| `/special/expand-templates/` | `special.special_expand_templates_view` | POST-only template expansion preview; nothing is saved (ADR 0058) |
+| `/special/purge/` | `special.special_purge_view` | Re-render a page and report the render-cache state; no persistent cache exists yet (ADR 0058) |
+| `/special/api-help/` | `special.special_api_help_view` | Readable list of the implemented `/api.php` modules plus the `/api/docs/` link (ADR 0058) |
 | `/wiki/{title}` | `pages.page_view` | Read a page, canonicalize titles, `?oldid=` permalink, `?diff=` unified diff, and show its categories; a Category page separates subcategories and member pages |
 | `/wiki/File:{name}` | `pages.page_view` (file branch) | File facts, bounded version history with per-version downloads, license/description metadata, rendered body, categories and download link; moderators can inspect a deleted file and restore it |
 | `/history/{title}` | `navigation.history_view` | Paginated revision history with permalinks and change-tag chips |
@@ -344,6 +349,39 @@ given source page through active `LinkBinding` projections.
   regenerate (password + current TOTP code). Every response carrying the secret or
   recovery codes uses `Cache-Control: no-store`; no secret is stored in the session,
   a message or an auth event.
+
+## Tool special pages
+
+Five editor/debugging tools share the special-page shell and add no model or
+permission; see [ADR 0058](../../arch/decisions/0058-special-tool-pages.md).
+
+- `Special:MergeHistory` at `/special/merge-history/` requires `core.delete_page`
+  to open. A GET with `source` and `destination` lists the source revisions older
+  than its current revision; a CSRF-protected POST submits `cutoff_revid`,
+  `base_revid` and a reason to `merge_history()`. The service moves the chosen
+  prefix to the front of the destination history, renumbers and re-parents the
+  revisions atomically, leaves the destination's current content untouched, and
+  soft-deletes the source. Moved revisions must be older than the destination's
+  oldest revision and the cutoff must be older than the source's current
+  revision; violations render a validation error. The route is linked from the
+  special index only for callers with `core.delete_page`.
+- `Special:ComparePages` at `/special/compare-pages/` accepts `page1`/`page2` or
+  explicit `rev1`/`rev2` revids or slugs. It checks read permission and revision
+  visibility on both sides and renders the main-slot unified diff from
+  `diff_revisions()` as two aligned columns.
+- `Special:ExpandTemplates` at `/special/expand-templates/` is a POST form that
+  calls `expand_templates_with_tracking()` and shows the expanded wikitext and
+  tracking categories. It saves nothing, applies the normal template budgets and
+  caps input at 200,000 characters.
+- `Special:Purge` at `/special/purge/` re-renders the page's current revision and
+  discards the output. Djanki has no persistent page render cache yet, so the
+  response says there was no cached entry to invalidate and the page will be
+  rebuilt on the next read.
+- `Special:ApiHelp` at `/special/api-help/` links `/api/docs/` and lists the
+  accepted `action` choices, query props, revision props, image props, meta
+  modules, list modules and tag props derived from `MediaWikiActionSerializer`.
+  The MediaWiki-style `/wiki/Special:...` aliases redirect to these routes, and
+  `Special:Purge` preserves its query string.
 
 ## Presentation
 

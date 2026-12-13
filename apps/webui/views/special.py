@@ -22,9 +22,10 @@ from django.utils import timezone
 from django.utils.translation import gettext
 
 from apps.interface.services.messages import ui
-from apps.core.constants import SlotRole
+from apps.core.constants import ContentModel, SlotRole
 from apps.core.exceptions import (
     ContentValidationError,
+    DomainError,
     InvalidRevisionSlug,
     InvalidTitle,
     PageNotFound,
@@ -34,19 +35,24 @@ from apps.core.exceptions import (
 )
 from apps.core.models.link_binding import LinkBinding
 from apps.core.models.page import Page
+from apps.core.models.revision import Revision
 from apps.core.models.site import SiteConfig
 from apps.core.namespaces import CATEGORY, namespace_name, namespaces_info
 from apps.core.permissions import can, can_review_suppressed
-from apps.core.selectors import visible_pages
+from apps.core.selectors import page_history, visible_pages
+from apps.core.services.diff import diff_revisions
 from apps.core.titles import normalize_title
 from apps.core.services.interwiki import (
     add_interwiki_prefix,
     delete_interwiki_prefix,
     get_interwiki_prefix,
+    interwiki_render_map,
     list_interwiki_prefixes,
     update_interwiki_prefix,
 )
+from apps.core.services.moves import merge_history
 from apps.core.services.nuke import nuke_delete, nuke_preview
+from apps.core.services.parser import render_markdown_text, render_wikitext
 from apps.core.services.replace_text import preview_text, replace_text
 from apps.core.services.revisions import get_revision_state, resolve_revision
 from apps.core.services.titles import resolve_title
@@ -72,14 +78,27 @@ from apps.special.services.listings import (
 from apps.special.services.maintenance import MAINTENANCE_ACTIONS
 from apps.special.services.operations import record_operation
 from apps.special.services.visibility import apply_visibility
+from apps.api.mediawiki.serializers import MediaWikiActionSerializer
+from apps.file.services.files import image_render_maps
 from apps.template.models.binding import TemplateBinding
+from apps.template.services.transclusion import (
+    expand_templates,
+    expand_templates_with_tracking,
+)
 from apps.webui.forms import (
+    ComparePagesForm,
+    ExpandTemplatesForm,
     ExportForm,
     ImportForm,
     InterwikiPrefixForm,
+    MergeHistoryForm,
+    MergeHistoryLookupForm,
     NukeForm,
+    PurgeForm,
     ReplaceTextForm,
 )
+from apps.webui.templatetags.webui_tags import diff_rows
+from common.zh_variant import convert_markup, variant_for_request
 
 PAGE_SIZE = 50
 """Rows per page in the generic listing view."""
@@ -779,3 +798,353 @@ def special_interwiki_view(request) -> HttpResponse:
             "can_manage": can_manage,
         },
     )
+
+
+def _readable_page(user, title: str) -> Page | None:
+    """Resolve ``title`` to a page the caller may read, or return ``None``."""
+    try:
+        page = resolve_title(title).page
+    except (InvalidTitle, PageNotFound, RedirectLoop):
+        return None
+    if page.is_deleted or not can(user, "read", page):
+        return None
+    return page
+
+
+def special_merge_history_view(request) -> HttpResponse:
+    """Merge a source page's older history into a destination page.
+
+    ``GET`` with ``source`` and ``destination`` shows the source's movable
+    revisions (every revision older than its current one). ``POST`` moves the
+    chosen prefix through :func:`apps.core.services.moves.merge_history`, which
+    re-parents the revisions, keeps the destination's current content and
+    soft-deletes the source. Both the delete right and edit rights are enforced
+    by the service; the view requires ``core.delete_page`` up front so a reader
+    cannot probe source histories.
+    """
+    if not can(request.user, "read"):
+        return HttpResponseForbidden(ui("You may not read this wiki."))
+    if not can(request.user, "delete"):
+        return HttpResponseForbidden(ui("You may not merge page histories."))
+
+    source: Page | None = None
+    destination: Page | None = None
+    revisions: list[Revision] = []
+    lookup = MergeHistoryLookupForm()
+    merge_form = None
+    error: str | None = None
+    status = 200
+
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    if request.method == "POST":
+        merge_form = MergeHistoryForm(request.POST)
+        source = _readable_page(request.user, request.POST.get("source", ""))
+        destination = _readable_page(request.user, request.POST.get("destination", ""))
+        if source is None or destination is None:
+            merge_form.add_error(None, gettext("Both pages must exist and be readable."))
+            status = 404
+        elif merge_form.is_valid():
+            try:
+                result = merge_history(
+                    source_page_id=source.pk,
+                    destination_page_id=destination.pk,
+                    cutoff_revid=int(merge_form.cleaned_data["cutoff_revid"]),
+                    author=request.user,
+                    base_revid=int(merge_form.cleaned_data["base_revid"]),
+                    reason=merge_form.cleaned_data.get("reason", ""),
+                ).value
+            except PermissionDenied:
+                return HttpResponseForbidden(ui("You may not merge page histories."))
+            except DomainError as exc:
+                merge_form.add_error(None, exc.message)
+                status = exc.http_status
+            else:
+                messages.success(
+                    request,
+                    gettext("Merged %(count)d revisions into %(title)s.")
+                    % {
+                        "count": result.revisions_moved,
+                        "title": _cite_display_title(result.page),
+                    },
+                )
+                return redirect(
+                    reverse("wiki-history", kwargs={"title": _cite_display_title(result.page)})
+                )
+    else:
+        lookup = MergeHistoryLookupForm(request.GET or None)
+        if request.GET and lookup.is_valid():
+            source = _readable_page(request.user, lookup.cleaned_data["source"])
+            destination = _readable_page(request.user, lookup.cleaned_data["destination"])
+            if source is None or destination is None:
+                error = gettext("Both pages must exist and be readable.")
+
+    if source is not None:
+        # The source's current revision always stays put; only older revisions
+        # are movable, so the source can still be soft-deleted afterwards.
+        # Suppressed rows stay out of the listing unless the caller may review
+        # them, matching the history view.
+        show_suppressed = can_review_suppressed(request.user)
+        revisions = [
+            revision
+            for revision in reversed(list(page_history(source)))
+            if revision.pk != source.current_revision_id
+            and (show_suppressed or not revision.suppressed)
+        ]
+
+    return render(
+        request,
+        "webui/special/merge_history.html",
+        {
+            "lookup": lookup,
+            "merge_form": merge_form,
+            "source": source,
+            "destination": destination,
+            "source_title": _cite_display_title(source) if source is not None else "",
+            "destination_title": (
+                _cite_display_title(destination) if destination is not None else ""
+            ),
+            "revisions": revisions,
+            "error": error,
+        },
+        status=status,
+    )
+
+
+def _side_by_side_rows(unified: str) -> list[dict[str, str]]:
+    """Split a unified diff into old and new columns.
+
+    Removed lines appear only in the old column, added lines only in the new
+    column, and hunk headers/context appear in both so the two sides stay aligned.
+    """
+    rows: list[dict[str, str]] = []
+    for row in diff_rows(unified):
+        kind = row["kind"]
+        text = row["text"]
+        rows.append(
+            {
+                "kind": kind,
+                "old": "" if kind == "add" else text,
+                "new": "" if kind == "del" else text,
+            }
+        )
+    return rows
+
+
+def _compare_revision(user, page_title: str, revision_lookup: str) -> Revision:
+    """Resolve one comparison side to a readable, non-suppressed revision.
+
+    Raises:
+        ValueError: With a user-facing message when the side does not resolve or
+            the caller may not read it.
+    """
+    revision: Revision | None
+    if revision_lookup:
+        try:
+            revision = resolve_revision(revision_lookup)
+        except (InvalidRevisionSlug, RevisionNotFound) as exc:
+            raise ValueError(gettext("That revision does not exist.")) from exc
+    else:
+        try:
+            page = resolve_title(page_title).page
+        except (InvalidTitle, PageNotFound, RedirectLoop) as exc:
+            raise ValueError(gettext("No page has that title.")) from exc
+        revision = page.current_revision
+    if revision is None:
+        raise ValueError(gettext("The selected page has no revision."))
+
+    page = revision.page
+    if page.is_deleted or not can(user, "read", page):
+        raise ValueError(gettext("No page has that title."))
+    if revision.deleted:
+        raise ValueError(gettext("That revision is not available."))
+    if revision.suppressed and not can_review_suppressed(user):
+        raise ValueError(gettext("That revision is not available."))
+    return revision
+
+
+def special_compare_pages_view(request) -> HttpResponse:
+    """Compare two pages or revisions side by side.
+
+    Each side is a title (its current revision) or an explicit revid/slug. The
+    page renders the main-slot unified diff produced by
+    :func:`apps.core.services.diff.diff_revisions` as two aligned columns, and
+    checks read permission and revision visibility for both sides.
+    """
+    if not can(request.user, "read"):
+        return HttpResponseForbidden(ui("You may not read this wiki."))
+
+    form = ComparePagesForm(request.GET or None)
+    context: dict[str, object] = {
+        "form": form,
+        "rows": [],
+        "old_revision": None,
+        "new_revision": None,
+        "old_title": "",
+        "new_title": "",
+        "error": None,
+    }
+    if not request.GET:
+        return render(request, "webui/special/compare_pages.html", context)
+
+    status = 200
+    if not form.is_valid():
+        context["error"] = gettext("Choose two pages or revisions to compare.")
+        status = 400
+    else:
+        cleaned = form.cleaned_data
+        try:
+            old_revision = _compare_revision(
+                request.user, cleaned.get("page1", ""), cleaned.get("rev1", "")
+            )
+            new_revision = _compare_revision(
+                request.user, cleaned.get("page2", ""), cleaned.get("rev2", "")
+            )
+        except ValueError as exc:
+            context["error"] = str(exc)
+            status = 404
+        else:
+            diff = diff_revisions(old_revision, new_revision)
+            main_slot = diff["slots"].get(SlotRole.MAIN, {})
+            unified = convert_markup(main_slot.get("unified", ""), variant_for_request(request))
+            context.update(
+                {
+                    "old_revision": old_revision,
+                    "new_revision": new_revision,
+                    "old_title": _cite_display_title(old_revision.page),
+                    "new_title": _cite_display_title(new_revision.page),
+                    "rows": _side_by_side_rows(unified),
+                }
+            )
+    return render(request, "webui/special/compare_pages.html", context, status=status)
+
+
+def special_expand_templates_view(request) -> HttpResponse:
+    """Expand templates in submitted wikitext without writing a revision.
+
+    The form is a POST-only write-shaped action even though it persists nothing,
+    so drafts are not placed in URLs. Expansion is bounded by the transclusion
+    service's expansion, output-size and wall-clock budgets and by the form's
+    input-size cap.
+    """
+    if not can(request.user, "read"):
+        return HttpResponseForbidden(ui("You may not read this wiki."))
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    form = ExpandTemplatesForm(request.POST or None)
+    expanded = None
+    status = 200
+    if request.method == "POST":
+        if form.is_valid():
+            expanded = expand_templates_with_tracking(
+                form.cleaned_data.get("text", ""),
+                user=request.user,
+                context_title=form.cleaned_data.get("title") or None,
+            )
+        else:
+            status = 400
+    return render(
+        request,
+        "webui/special/expand_templates.html",
+        {"form": form, "expanded": expanded},
+        status=status,
+    )
+
+
+def _rerender_page(page: Page, user) -> None:
+    """Rebuild a page's current rendered output and discard it.
+
+    Djanki has no persistent page render cache yet (only the per-transaction
+    parser memo and the interface-message cache), so "purging" is a best-effort
+    re-render that proves the current revision still renders and warms any
+    implementation-level memo. The result is intentionally not stored.
+    """
+    revision = page.current_revision
+    if revision is None:
+        return
+    main_slot = get_revision_state(revision)[SlotRole.MAIN]
+    text = expand_templates(
+        main_slot.text,
+        user=user,
+        context_title=_cite_display_title(page),
+    )
+    images, _media_map = image_render_maps(text)
+    if main_slot.content_model == ContentModel.MARKDOWN:
+        render_markdown_text(text, image_map=images)
+    elif main_slot.content_model == ContentModel.WIKITEXT:
+        render_wikitext(text, image_map=images, interwiki_map=interwiki_render_map())
+
+
+def special_purge_view(request) -> HttpResponse:
+    """Re-render one page and report that no persistent render cache exists.
+
+    A ``POST`` resolves the page, rebuilds its rendered output through the same
+    parser and template path as a read, and discards it. There is no page render
+    cache to invalidate yet, which the response states explicitly.
+    """
+    if not can(request.user, "read"):
+        return HttpResponseForbidden(ui("You may not read this wiki."))
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    form = PurgeForm(request.POST or None)
+    page: Page | None = None
+    status = 200
+    if request.method == "POST":
+        if form.is_valid():
+            try:
+                page = resolve_title(form.cleaned_data["title"]).page
+            except (InvalidTitle, PageNotFound, RedirectLoop):
+                page = None
+            if page is None or page.is_deleted or not can(request.user, "read", page):
+                return render(
+                    request,
+                    "webui/special/purge.html",
+                    {"form": form, "page": None, "error": gettext("No page has that title.")},
+                    status=404,
+                )
+            _rerender_page(page, request.user)
+        else:
+            status = 400
+    return render(
+        request,
+        "webui/special/purge.html",
+        {
+            "form": form,
+            "page": page,
+            "page_title": _cite_display_title(page) if page is not None else "",
+            "error": None,
+        },
+        status=status,
+    )
+
+
+def _api_help_context() -> dict[str, object]:
+    """Return the declared MediaWiki action API modules for Special:ApiHelp.
+
+    The lists come from ``MediaWikiActionSerializer`` so this page cannot drift
+    from the adapter's actual accepted actions, query props, list modules and
+    meta modules.
+    """
+    action_field = MediaWikiActionSerializer().fields["action"]
+    choices = getattr(action_field, "choices", {})
+    return {
+        "actions": sorted(str(choice) for choice in choices),
+        "props": sorted(MediaWikiActionSerializer.SUPPORTED_PROPS),
+        "revision_props": sorted(MediaWikiActionSerializer.SUPPORTED_RVPROPS),
+        "image_info_props": sorted(MediaWikiActionSerializer.SUPPORTED_INPROPS),
+        "page_image_props": sorted(MediaWikiActionSerializer.SUPPORTED_PIPROPS),
+        "meta_modules": sorted(MediaWikiActionSerializer.SUPPORTED_METAS),
+        "list_modules": sorted(MediaWikiActionSerializer.SUPPORTED_LISTS),
+        "tag_props": sorted(MediaWikiActionSerializer.SUPPORTED_TGPROPS),
+        "docs_url": reverse("api-docs"),
+    }
+
+
+def special_api_help_view(request) -> HttpResponse:
+    """Render a readable summary of the implemented MediaWiki action API."""
+    if not can(request.user, "read"):
+        return HttpResponseForbidden(ui("You may not read this wiki."))
+    return render(request, "webui/special/api_help.html", _api_help_context())
