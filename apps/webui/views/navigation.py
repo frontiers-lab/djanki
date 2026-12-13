@@ -69,6 +69,7 @@ from apps.user.services.watchlist import watchlist_pages
 from apps.interface.services.messages import ui
 from apps.webui.links import wiki_edit_url, wiki_history_url
 from apps.property.selectors import category_members
+from apps.search.services.highlight import highlight
 from apps.search.services.index import (
     SearchSuggestion,
     search_documents,
@@ -542,6 +543,8 @@ def search_view(request) -> HttpResponse:
                 {
                     "document": document,
                     "snippet": search_snippet(document, query),
+                    "title_html": highlight(document.title, query),
+                    "snippet_html": highlight(search_snippet(document, query), query),
                     "page_url": reverse(
                         "wiki-page",
                         kwargs={

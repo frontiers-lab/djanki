@@ -9,12 +9,22 @@ from rest_framework.views import APIView
 
 from apps.core.namespaces import is_known_namespace, namespace_name
 from apps.search.models import SearchDocument
+from apps.search.services.highlight import highlight
 from apps.search.services.index import (
+    OPENSEARCH_DEFAULT_LIMIT,
+    OPENSEARCH_MAX_LIMIT,
     SearchSuggestion,
     search_documents,
+    search_opensearch,
     search_snippet,
     search_suggestions,
 )
+
+
+def full_title(namespace: int, title: str) -> str:
+    """Return a display title with its namespace prefix when it has one."""
+    prefix = namespace_name(namespace)
+    return f"{prefix}:{title}" if prefix else title
 
 
 def parse_namespace_ids(raw: str) -> list[int]:
@@ -37,9 +47,10 @@ def parse_namespace_ids(raw: str) -> list[int]:
 
 def suggestion_url(suggestion: SearchSuggestion) -> str:
     """Return the site-relative page URL for a suggested title."""
-    prefix = namespace_name(suggestion.namespace)
-    title = f"{prefix}:{suggestion.title}" if prefix else suggestion.title
-    return reverse("wiki-page", kwargs={"title": title})
+    return reverse(
+        "wiki-page",
+        kwargs={"title": full_title(suggestion.namespace, suggestion.title)},
+    )
 
 
 class SearchQuerySerializer(serializers.Serializer):
@@ -55,19 +66,42 @@ class SearchQuerySerializer(serializers.Serializer):
 
 
 class SearchResultSerializer(serializers.ModelSerializer):
-    """A page hit with a plain-text contextual excerpt."""
+    """A page hit with a plain-text contextual excerpt and its marked-up form."""
 
     page_id = serializers.IntegerField(read_only=True)
     revision_id = serializers.IntegerField(source="source_revision_id", read_only=True)
     snippet = serializers.SerializerMethodField()
+    snippet_html = serializers.SerializerMethodField()
 
     class Meta:
         model = SearchDocument
-        fields = ["page_id", "title", "revision_id", "snippet", "updated_at"]
+        fields = ["page_id", "title", "revision_id", "snippet", "snippet_html", "updated_at"]
 
     def get_snippet(self, obj) -> str:
         """Return a plain-text excerpt around the current query."""
         return search_snippet(obj, self.context["query"])
+
+    def get_snippet_html(self, obj) -> str:
+        """Return the escaped excerpt with query terms wrapped in ``<mark>``."""
+        return highlight(search_snippet(obj, self.context["query"]), self.context["query"])
+
+
+class OpenSearchQuerySerializer(serializers.Serializer):
+    """Query input for the MediaWiki-style opensearch endpoint."""
+
+    q = serializers.CharField(min_length=1, max_length=255, trim_whitespace=True)
+    namespace = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    limit = serializers.IntegerField(
+        required=False,
+        default=OPENSEARCH_DEFAULT_LIMIT,
+        min_value=1,
+        max_value=OPENSEARCH_MAX_LIMIT,
+    )
+
+    def validate(self, attrs: dict) -> dict:
+        """Parse the optional comma-separated namespace filter."""
+        attrs["namespaces"] = parse_namespace_ids(attrs.get("namespace", ""))
+        return attrs
 
 
 class SearchSuggestionSerializer(serializers.Serializer):
@@ -135,4 +169,37 @@ class SearchSuggestionsView(APIView):
                     for suggestion in suggestions
                 ],
             }
+        )
+
+
+class SearchOpenSearchView(APIView):
+    """Return MediaWiki's opensearch array shape for browser search boxes."""
+
+    serializer_class = OpenSearchQuerySerializer
+
+    @extend_schema(
+        operation_id="api_search_opensearch",
+        parameters=[OpenSearchQuerySerializer],
+        responses=serializers.ListField(child=serializers.JSONField()),
+    )
+    def get(self, request):
+        """Return ``[query, titles, descriptions, urls]`` for a query."""
+        serializer = OpenSearchQuerySerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        query = serializer.validated_data["q"]
+        hits = search_opensearch(
+            query=query,
+            user=request.user,
+            limit=serializer.validated_data["limit"],
+            namespaces=serializer.validated_data["namespaces"] or None,
+        )
+        titles = [full_title(hit.namespace, hit.title) for hit in hits]
+        urls = [reverse("wiki-page", kwargs={"title": title}) for title in titles]
+        return Response(
+            [
+                query,
+                titles,
+                [hit.description for hit in hits],
+                urls,
+            ]
         )

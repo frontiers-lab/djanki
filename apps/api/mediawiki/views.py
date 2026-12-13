@@ -53,7 +53,11 @@ from apps.core.services.tags import (
     revision_tag_names,
 )
 from apps.core.services.titles import resolve_title
-from apps.search.services.index import search_documents, search_snippet
+from apps.search.services.index import (
+    search_documents,
+    search_opensearch,
+    search_snippet,
+)
 from apps.special.models import OperationLog
 from apps.special.services.operations import DELETE_EVENTS
 from apps.special.services.operations import LOG_TYPE_EVENTS as RECENT_LOG_TYPE_EVENTS
@@ -143,8 +147,10 @@ class MediaWikiActionView(APIView):
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
         action = values["action"]
-        if is_get and action not in ("query", "parse"):
+        if is_get and action not in ("query", "parse", "opensearch"):
             raise serializers.ValidationError("Write actions require POST.")
+        if action == "opensearch" and not is_get:
+            raise serializers.ValidationError("action=opensearch requires GET.")
         if action == "query":
             if values.get("list_set"):
                 return self._list_query(request, values)
@@ -153,6 +159,8 @@ class MediaWikiActionView(APIView):
             return self._query(request, values)
         if action == "parse":
             return self._parse(request, values)
+        if action == "opensearch":
+            return self._opensearch(request, values)
         if action == "edit":
             return self._edit(request, values)
         if action == "delete":
@@ -654,6 +662,27 @@ class MediaWikiActionView(APIView):
                 }
             }
         )
+
+    def _opensearch(self, request, values: dict) -> Response:
+        """Return MediaWiki's positional opensearch array for a title query.
+
+        ``search`` is required, ``limit`` defaults to 10 and is capped at 20, and
+        an omitted ``namespace`` searches every searchable namespace. Hits use
+        the same read and visibility predicates as search, so deleted,
+        suppressed, ``MediaWiki``-namespace and unreadable pages never appear.
+        The shape is ``[query, titles, descriptions, urls]`` with site-relative
+        page URLs.
+        """
+        query = values["search"].strip()
+        hits = search_opensearch(
+            query=query,
+            user=request.user,
+            limit=values["limit"],
+            namespaces=values["opensearch_namespaces"],
+        )
+        titles = [_full_title(hit.title, hit.namespace) for hit in hits]
+        urls = [reverse("wiki-page", kwargs={"title": title}) for title in titles]
+        return Response([query, titles, [hit.description for hit in hits], urls])
 
     def _meta_query(self, request, values: dict) -> Response:
         """Return siteinfo and/or userinfo metadata."""

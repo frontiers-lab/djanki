@@ -37,6 +37,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | GET | `/api/v1/operations/` | Paginated operations filtered by event, target and time |
 | GET | `/api/v1/search/?q=...` | Search current page titles, text and properties; optional `namespace=0,4` filters ids |
 | GET | `/api/v1/search/suggestions/?q=...` | Up to five close active titles for a did-you-mean link |
+| GET | `/api/v1/search/opensearch/?q=...` | MediaWiki-style `[query, titles, descriptions, urls]` array (`namespace`, `limit` ≤ 20) |
 | POST | `/api/v1/bot-credentials/` | Issue a one-time bot secret (self-service with `user.bot`, otherwise user-rights permission) |
 | DELETE | `/api/v1/bot-credentials/{uuid}/` | Revoke a bot secret |
 | POST | `/api/v1/files/` | Upload or version a file (multipart); optional `description`, `license`, `author`, `source`, `categories` create the description page |
@@ -90,7 +91,7 @@ only edits wikitext pages and creates new pages as wikitext.
 | POST | `/api/v1/pages/{id}/merge-proposals/{pid}/decide/` | Adopt/reject paragraphs |
 | POST | `/api/v1/pages/{id}/merge-proposals/{pid}/apply/` | Land adopted paragraphs as a revision |
 | POST | `/api/v1/pages/{id}/merge-proposals/{pid}/withdraw/` | Withdraw a pending proposal |
-| GET/POST | `/api.php` | MediaWiki-compatible `query`/`parse` and write actions |
+| GET/POST | `/api.php` | MediaWiki-compatible `query`/`parse`/`opensearch` and write actions |
 
 `/api/v1/operations/` accepts optional `event`, `target_type`, `target_id`,
 `target_title`, `since`, and `until` filters; `since` and `until` are inclusive
@@ -124,8 +125,21 @@ namespace registry; an invalid or unknown id is a `400` with a `namespace`
 field error. Suggestions return
 `{"query": ..., "suggestions": [{"title": ..., "url": ...}]}`, where `url` is a
 site-relative page path including the namespace prefix. Both endpoints require
-`core.read` and omit deleted, suppressed and `MediaWiki`-namespace pages. See
-[ADR 0044](../../arch/decisions/0044-search-namespace-and-suggestions.md).
+`core.read` and omit deleted, suppressed and `MediaWiki`-namespace pages. Search
+results keep the raw `snippet` and add an additive `snippet_html` field that
+escapes the excerpt and wraps query terms in `<mark>`; content never contributes
+markup. See
+[ADR 0044](../../arch/decisions/0044-search-namespace-and-suggestions.md) and
+[ADR 0050](../../arch/decisions/0050-search-highlighting-and-opensearch.md).
+
+`GET /api/v1/search/opensearch/?q=...` returns the same positional array as
+MediaWiki `action=opensearch`: `[query, [titles], [descriptions], [urls]]`.
+`namespace` optionally limits the search to one registered namespace id and
+`limit` defaults to 10 with a maximum of 20. Both invalid values are `400`
+field errors. Results use active primary titles from the visible index, rank
+prefix matches first, de-duplicate by `(namespace, case-folded title)` and omit
+deleted, suppressed and `MediaWiki`-namespace pages. Descriptions are plain-text
+body excerpts, or empty for a title-only match.
 
 Page responses include:
 
@@ -301,13 +315,22 @@ Domain errors: 409 `paragraph_locked`, 404 `merge_proposal_not_found`, 409
 ## MediaWiki compatibility
 
 `/api.php` supports a deliberately small
-`action=query/parse/edit/move/delete/undelete/protect/upload/watch/options/userrights/block/unblock/patrol/maniptags/rollback`
+`action=query/parse/opensearch/edit/move/delete/undelete/protect/upload/watch/options/userrights/block/unblock/patrol/maniptags/rollback`
 subset. Queries use GET; edits, moves and user-management actions use POST and
 require `baserevid` where applicable. Namespace prefixes from the
 current namespace registry are recognized. Requests are translated to the same core
 services as REST; unsupported actions and properties are not emulated. Success uses
 MediaWiki-style response objects, while errors keep Djanki's standard error envelope.
 The domain model remains independent of MediaWiki response shapes.
+
+`action=opensearch` is GET-only. It takes the required `search` term, an optional
+`limit` (default 10, maximum 20) and an optional `namespace` id, and returns
+MediaWiki's bare positional array `[query, [titles], [descriptions], [urls]]`
+with full titles and site-relative page URLs. An unknown namespace, an
+out-of-range or non-numeric limit, or a missing search term is a `400`; a POST is
+rejected. Titles come from the visible search index, so read permission, deleted
+pages, suppressed pages and the `MediaWiki` namespace are all honoured. See
+[ADR 0050](../../arch/decisions/0050-search-highlighting-and-opensearch.md).
 
 `action=edit`, `move`, `delete`, `undelete`, `protect` and `upload` accept a
 pipe-separated `tags` parameter. The adapter calls the same tag-aware services, so

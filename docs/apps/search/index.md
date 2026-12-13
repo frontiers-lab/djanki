@@ -14,6 +14,10 @@ metadata and plain-text excerpts, not an external search engine or FTS ranking.
   namespace ids; non-numeric or unregistered ids are a `400` validation error.
   `GET /api/v1/search/suggestions/?q=...` returns up to five close titles with
   site-relative page URLs for a did-you-mean link.
+- `GET /api/v1/search/opensearch/?q=...` returns MediaWiki's positional
+  `[query, titles, descriptions, urls]` array; `namespace` is optional and
+  `limit` defaults to 10 with a maximum of 20. MediaWiki clients use
+  `action=opensearch` with the same parameters instead.
 - Search requires `core.read` and omits deleted/suppressed pages from results;
   indexed rows are retained for rebuild consistency.
 - The web UI at `/search/` offers a namespace select and preserves the filter in
@@ -23,6 +27,37 @@ metadata and plain-text excerpts, not an external search engine or FTS ranking.
   pass `--check` to report drift without writing.
 - Search uses current revisions only; historical content and file metadata are not
   included.
+
+## Highlighting
+
+`apps.search.services.highlight.highlight(text, query)` returns safe HTML for a
+search hit: the source text is escaped first, then case-insensitive matches for
+each whitespace-split query token are wrapped in `<mark>`. Terms shorter than
+two characters, common English stopwords, duplicate tokens and tokens beyond
+the count/length caps (`HIGHLIGHT_MAX_TERMS = 8`,
+`HIGHLIGHT_MAX_TERM_LENGTH = 64`) are ignored. Content can never introduce tags
+or attributes, so the result is safe to render with `|safe`; the only markup the
+helper adds is `<mark>`.
+
+The web UI highlights both the result title and the excerpt. REST search keeps
+its raw `snippet` and adds an additive `snippet_html` field with the same
+escaping and marking. MediaWiki `list=search` keeps its plain snippet because
+that shape is consumed by MediaWiki clients. See
+[ADR 0050](../../arch/decisions/0050-search-highlighting-and-opensearch.md).
+
+## OpenSearch
+
+`search_opensearch(query=..., user=..., limit=10, namespaces=None)` returns
+`OpenSearchHit(page_id, title, namespace, description)` rows for the MediaWiki
+`action=opensearch` and REST opensearch endpoints. Matching is a
+case-insensitive substring over the visible index's active primary titles
+(prefix or interior match), prefix matches rank first and the rest follow title
+order. Rows are de-duplicated by `(namespace, case-folded title)`; the query
+uses the same read, deleted, suppressed and `MediaWiki`-namespace predicates as
+`search_documents`. A description is a plain-text body excerpt only when the
+query occurs in the body; title-only matches get an empty description. An
+omitted namespace means every searchable namespace. Callers build full titles
+with the registry prefix and site-relative page URLs.
 
 ## Namespace filtering and suggestions
 

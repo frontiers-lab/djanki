@@ -409,6 +409,27 @@ def test_search_view_renders_results_and_empty_form(user):
     assert b"lighthouse" in results.content
 
 
+def test_search_view_highlights_terms_without_trusting_content(user):
+    """Results mark matched terms and escape content HTML and quotes."""
+    create_page(
+        title="Lighthouse Page",
+        main_content='A lighthouse said "hello" and <script>alert(1)</script> here',
+        author=user,
+    )
+    client = Client()
+    client.force_login(user)
+
+    response = client.get("/search/", {"q": "lighthouse"})
+    body = response.content.decode()
+
+    assert response.status_code == 200
+    assert "<mark>Lighthouse</mark>" in body
+    assert "<mark>lighthouse</mark>" in body
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in body
+    assert "<script>alert(1)</script>" not in body
+    assert "&quot;hello&quot;" in body
+
+
 def test_search_view_filters_by_namespace(user):
     """The search form filters by namespace and reflects the selected option."""
     create_page(

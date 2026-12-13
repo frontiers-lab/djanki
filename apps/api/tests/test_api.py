@@ -1030,6 +1030,137 @@ def test_mediawiki_search_continuation_keeps_namespace(api_client):
     assert "continue" not in second.data
 
 
+def test_mediawiki_opensearch_returns_mediawiki_shape(api_client):
+    """``action=opensearch`` returns ``[query, titles, descriptions, urls]``."""
+    api_client.post(
+        "/api/v1/pages/",
+        {
+            "title": "Open Search Lighthouse",
+            "main": "An opensearch lighthouse body",
+        },
+        format="json",
+    )
+    api_client.post(
+        "/api/v1/pages/",
+        {
+            "title": "Template:Open Search Template",
+            "main": "An opensearch body",
+        },
+        format="json",
+    )
+
+    response = api_client.get("/api.php", {"action": "opensearch", "search": "Open Search"})
+    body_match = api_client.get("/api.php", {"action": "opensearch", "search": "lighthouse"})
+
+    assert response.status_code == 200
+    assert isinstance(response.data, list)
+    assert len(response.data) == 4
+    query, titles, descriptions, urls = response.data
+    assert query == "Open Search"
+    assert "Open Search Lighthouse" in titles
+    assert "Template:Open Search Template" in titles
+    assert len(titles) == len(descriptions) == len(urls)
+    main_url = urls[titles.index("Open Search Lighthouse")]
+    assert main_url.endswith("/wiki/Open%20Search%20Lighthouse")
+    template_url = urls[titles.index("Template:Open Search Template")]
+    assert "Open%20Search%20Template" in template_url
+    assert "lighthouse" in body_match.data[2][0]
+
+
+def test_mediawiki_opensearch_limit_bound_and_validation(api_client):
+    """``limit`` defaults to 10, accepts at most 20 and rejects other values."""
+    for index in range(25):
+        api_client.post(
+            "/api/v1/pages/",
+            {"title": f"Limit Page {index}", "main": "limit token"},
+            format="json",
+        )
+
+    default = api_client.get("/api.php", {"action": "opensearch", "search": "Limit"})
+    maximum = api_client.get("/api.php", {"action": "opensearch", "search": "Limit", "limit": 20})
+    too_many = api_client.get("/api.php", {"action": "opensearch", "search": "Limit", "limit": 21})
+    missing = api_client.get("/api.php", {"action": "opensearch"})
+
+    assert len(default.data[1]) == 10
+    assert len(maximum.data[1]) == 20
+    assert too_many.status_code == 400
+    assert "limit" in too_many.data["error"]["details"]
+    assert missing.status_code == 400
+    assert "search" in missing.data["error"]["details"]
+
+
+def test_mediawiki_opensearch_filters_namespace(api_client):
+    """``namespace`` narrows opensearch and rejects unknown ids."""
+    api_client.post(
+        "/api/v1/pages/",
+        {"title": "OpenSearch Namespace main", "main": "opensearch namespace token"},
+        format="json",
+    )
+    api_client.post(
+        "/api/v1/pages/",
+        {
+            "title": "Template:OpenSearch Namespace template",
+            "main": "opensearch namespace token",
+        },
+        format="json",
+    )
+
+    filtered = api_client.get(
+        "/api.php",
+        {"action": "opensearch", "search": "OpenSearch Namespace", "namespace": 10},
+    )
+    unknown = api_client.get(
+        "/api.php",
+        {"action": "opensearch", "search": "OpenSearch Namespace", "namespace": 999},
+    )
+
+    assert filtered.status_code == 200
+    assert filtered.data[1] == ["Template:OpenSearch Namespace template"]
+    assert unknown.status_code == 400
+    assert "namespace" in unknown.data["error"]["details"]
+
+
+def test_mediawiki_opensearch_hides_hidden_content_and_enforces_read(user, api_client):
+    """Deleted, suppressed and unreadable pages never reach opensearch."""
+    from apps.core.models.site import SiteConfig
+    from apps.core.services.pages import delete_page
+
+    create_page(title="Visible OpenSearch", main_content="opensearch token", author=user)
+    suppressed = create_page(
+        title="Suppressed OpenSearch", main_content="opensearch token", author=user
+    ).value
+    suppressed.is_suppressed = True
+    suppressed.save(update_fields=["is_suppressed"])
+    deleted = create_page(
+        title="Deleted OpenSearch", main_content="opensearch token", author=user
+    ).value
+    revision_id = deleted.current_revision_id
+    assert revision_id is not None
+    delete_page(page_id=deleted.pk, author=user, base_revid=revision_id)
+
+    response = api_client.get("/api.php", {"action": "opensearch", "search": "OpenSearch"})
+
+    titles = response.data[1]
+    assert "Visible OpenSearch" in titles
+    assert "Suppressed OpenSearch" not in titles
+    assert "Deleted OpenSearch" not in titles
+
+    config = SiteConfig.get_solo()
+    config.anonymous_read = False
+    config.save(update_fields=["anonymous_read"])
+    anonymous = APIClient().get("/api.php", {"action": "opensearch", "search": "OpenSearch"})
+    assert anonymous.status_code == 403
+
+
+def test_mediawiki_opensearch_is_get_only(api_client):
+    """The read-only action rejects POST like other query actions."""
+    response = api_client.post(
+        "/api.php", {"action": "opensearch", "search": "anything"}, format="json"
+    )
+
+    assert response.status_code == 400
+
+
 def test_mediawiki_query_list_validation_is_explicit(api_client):
     """Unknown list modules and missing search terms fail with field errors."""
     unknown = api_client.get("/api.php", {"action": "query", "list": "random"})

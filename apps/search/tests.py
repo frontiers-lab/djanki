@@ -20,9 +20,16 @@ from apps.search.conformance import (
     load_search_contract,
 )
 from apps.search.models import SearchDocument
+from apps.search.services.highlight import (
+    HIGHLIGHT_MAX_TERM_LENGTH,
+    HIGHLIGHT_MAX_TERMS,
+    highlight,
+    highlight_terms,
+)
 from apps.search.services.index import (
     rebuild_search_index,
     search_documents,
+    search_opensearch,
     search_suggestions,
 )
 
@@ -72,6 +79,58 @@ def test_search_api_returns_page_hits(api_client, user):
     assert response.status_code == 200
     assert response.data["results"][0]["title"] == "API search"
     assert "searchable phrase" in response.data["results"][0]["snippet"]
+
+
+def test_search_api_adds_escaped_highlighted_snippet(api_client, user):
+    """The additive ``snippet_html`` field marks terms without trusting content."""
+    create_page(
+        title="API highlight",
+        main_content='A searchable phrase with <script>alert(1)</script> "text"',
+        author=user,
+    )
+
+    response = api_client.get("/api/v1/search/", {"q": "searchable phrase"})
+    result = response.data["results"][0]
+
+    assert "searchable phrase" in result["snippet"]
+    assert "<mark>searchable</mark>" in result["snippet_html"]
+    assert "<script>alert(1)</script>" not in result["snippet_html"]
+    assert "&lt;script&gt;" in result["snippet_html"]
+    assert "&quot;text&quot;" in result["snippet_html"]
+
+
+def test_search_opensearch_api_returns_mediawiki_shape(api_client, user):
+    """The REST opensearch endpoint returns ``[query, titles, descriptions, urls]``."""
+    create_page(
+        title="OpenSearch API",
+        main_content="opensearch api token",
+        author=user,
+    )
+
+    response = api_client.get("/api/v1/search/opensearch/", {"q": "OpenSearch API"})
+
+    assert response.status_code == 200
+    query, titles, descriptions, urls = response.data
+    assert query == "OpenSearch API"
+    assert "OpenSearch API" in titles
+    assert len(descriptions) == len(titles) == len(urls)
+    url = urls[titles.index("OpenSearch API")]
+    assert url.endswith("/wiki/OpenSearch%20API")
+
+
+def test_search_opensearch_api_validates_limit_and_namespace(api_client, user):
+    """Out-of-range limits and unknown namespaces are field validation errors."""
+    create_page(title="OpenSearch validation", main_content="token", author=user)
+
+    bad_limit = api_client.get("/api/v1/search/opensearch/", {"q": "OpenSearch", "limit": 21})
+    bad_namespace = api_client.get(
+        "/api/v1/search/opensearch/", {"q": "OpenSearch", "namespace": 999}
+    )
+
+    assert bad_limit.status_code == 400
+    assert "limit" in bad_limit.data["error"]["details"]
+    assert bad_namespace.status_code == 400
+    assert "namespace" in bad_namespace.data["error"]["details"]
 
 
 def test_search_requires_read_permission(plain_user):
@@ -146,6 +205,85 @@ def test_search_suggestions_require_read_permission(plain_user):
     """Suggestions expose titles and therefore require the read right."""
     with pytest.raises(PermissionDenied):
         search_suggestions("anything", plain_user)
+
+
+def test_highlight_marks_case_insensitive_terms_and_escapes_content():
+    """Highlighting preserves case, marks matches and escapes content HTML."""
+    rendered = highlight('A <script>Lighthouse</script> said "hello"', "lighthouse script")
+
+    assert "<mark>Lighthouse</mark>" in rendered
+    assert "&lt;<mark>script</mark>&gt;" in rendered
+    assert "&lt;/<mark>script</mark>&gt;" in rendered
+    assert "&quot;hello&quot;" in rendered
+    assert "<script>Lighthouse</script>" not in rendered
+
+
+def test_highlight_never_emits_content_markup():
+    """Content that already contains ``<mark>`` is escaped, not trusted."""
+    rendered = highlight("<mark>evil</mark>", "evil")
+
+    assert rendered == "&lt;mark&gt;<mark>evil</mark>&lt;/mark&gt;"
+
+
+def test_highlight_terms_ignore_short_stopwords_duplicates_and_cap_size():
+    """Term extraction drops short/stopword tokens and bounds count and length."""
+    terms = highlight_terms(f"a I the Lighthouse LIGHTHOUSE {'x' * 100} {'word ' * 20}")
+
+    assert terms[0] == "Lighthouse"
+    assert terms.count("Lighthouse") == 1
+    assert all(len(term) <= HIGHLIGHT_MAX_TERM_LENGTH for term in terms)
+    assert len(terms) <= HIGHLIGHT_MAX_TERMS
+
+
+def test_highlight_without_terms_escapes_only():
+    """A query made only of short tokens still escapes the source text."""
+    assert highlight("<b>x</b>", "a") == "&lt;b&gt;x&lt;/b&gt;"
+
+
+def test_search_opensearch_ranks_prefix_matches_and_deduplicates(user):
+    """Opensearch puts title prefix matches first and returns each title once."""
+    prefix = create_page(
+        title="Lighthouse keeper",
+        main_content="A lighthouse stands by the coast",
+        author=user,
+    ).value
+    body = create_page(
+        title="Coast lighthouse keeper",
+        main_content="The lighthouse is here",
+        author=user,
+    ).value
+
+    hits = search_opensearch(query="lighthouse", user=user)
+
+    assert [hit.page_id for hit in hits][:2] == [prefix.pk, body.pk]
+    assert len({(hit.namespace, hit.title) for hit in hits}) == len(hits)
+
+
+def test_search_opensearch_filters_namespaces_and_limit(user):
+    """Opensearch honours namespace ids and caps the returned rows."""
+    main = create_page(
+        title="OpenSearch main",
+        main_content="opensearch token",
+        author=user,
+    ).value
+    template = create_page(
+        title="Template:OpenSearch template",
+        main_content="opensearch token",
+        author=user,
+    ).value
+    for index in range(4):
+        create_page(
+            title=f"OpenSearch extra {index}",
+            main_content="opensearch token",
+            author=user,
+        )
+
+    filtered = search_opensearch(query="OpenSearch", user=user, namespaces=[TEMPLATE])
+    capped = search_opensearch(query="OpenSearch", user=user, limit=2)
+
+    assert [hit.page_id for hit in filtered] == [template.pk]
+    assert len(capped) == 2
+    assert main.pk not in [hit.page_id for hit in filtered]
 
 
 def test_title_matches_rank_before_body_matches(user):

@@ -60,7 +60,7 @@ from apps.api.views import (
     UserRenameView,
     UserUnblockView,
 )
-from apps.search.views import SearchSuggestionsView, SearchView
+from apps.search.views import SearchOpenSearchView, SearchSuggestionsView, SearchView
 from apps.special.views import OperationHistoryView
 
 urlpatterns = [
@@ -77,6 +77,11 @@ urlpatterns = [
     ),
     path("operations/", OperationHistoryView.as_view(), name="api-operation-history"),
     path("search/", SearchView.as_view(), name="api-search"),
+    path(
+        "search/opensearch/",
+        SearchOpenSearchView.as_view(),
+        name="api-search-opensearch",
+    ),
     path(
         "search/suggestions/",
         SearchSuggestionsView.as_view(),

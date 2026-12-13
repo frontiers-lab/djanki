@@ -93,7 +93,7 @@ dependency, and every route behaves exactly as before when the setting is `off`.
 | `/recent-changes/feed/` | `feeds.RecentChangesFeed` | RSS feed of the newest merged revision and log rows |
 | `/patrol/{revision_id}` | `navigation.patrol_revision_view` | POST: mark a revision patrolled |
 | `/rollback/{title}` | `navigation.rollback_view` | POST: revert one editor's newest consecutive edits (ADR 0031) |
-| `/search/` | `navigation.search_view` | Search form and paginated current-revision results, with an optional namespace filter and did-you-mean links when a query matches few pages |
+| `/search/` | `navigation.search_view` | Search form and paginated current-revision results, with an optional namespace filter, highlighted terms and did-you-mean links when a query matches few pages |
 | `/watchlist/` | `navigation.watchlist_view` | Recent changes to the signed-in user's watched pages |
 | `/watchlist/pages/` | `navigation.watchlist_pages_view` | Plain list of watched pages |
 | `/upload/` | `pages.upload_view` | Upload a file with optional license, description, author, source, categories and change tags, then open its description page |
@@ -111,8 +111,13 @@ suppressed pages follow the same read-permission rules as the REST API.
   signed-in reader's preference limit (bounded to 1–500) and fall back to 50 for
   anonymous readers. The search form's `namespace` select filters results and is
   encoded in the pager prefix; when a query has fewer than three matches the
-  route renders up to five close active titles as did-you-mean links. See
-  [ADR 0044](../../arch/decisions/0044-search-namespace-and-suggestions.md).
+  route renders up to five close active titles as did-you-mean links. Result
+  titles and excerpts run through
+  `apps.search.services.highlight.highlight()`, which escapes content before
+  wrapping matched query terms in `<mark>`; the template applies `|safe` only to
+  that escaped helper output. See
+  [ADR 0044](../../arch/decisions/0044-search-namespace-and-suggestions.md) and
+  [ADR 0050](../../arch/decisions/0050-search-highlighting-and-opensearch.md).
 - The special operation log is available at `/special/log/`; dedicated
   `/special/log/{type}/` pages filter the same `OperationLog` history with
   `target`, `performer` and `days`, 50 rows per page, a shared tab strip and
@@ -240,7 +245,7 @@ The full design rationale — tokens, breakpoints, and why each component exists
 
 - Consumes: `resolve_title`, `resolve_revision`, `get_revision_state`, `page_history`,
   `visible_pages`, `search_documents`, `search_snippet`, `search_suggestions`,
-  `render_wikitext`,
+  `highlight`, `render_wikitext`,
   `permissions.can`, `register_user` and `SiteConfig.get_solo`; variant display
   uses `common.zh_variant.convert_markup`/`convert_html`/`variant_for_request`.
 - `apps.webui.middleware.ChineseVariantMiddleware` records the requested variant
