@@ -109,6 +109,12 @@
           <span class="special-item__description">{% ui "Lift active blocks for a target." %}</span>
         </li>
       {% endif %}
+      {% if perms.core.delete_page %}
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-nuke' %}">{% ui "Nuke" %}</a>
+          <span class="special-item__description">{% ui "Mass-delete pages whose primary title starts with a prefix." %}</span>
+        </li>
+      {% endif %}
     </ul>
     <p class="muted"><a href="{{ maintenance_url }}">{% ui "Maintenance actions" %}</a></p>
   </section>

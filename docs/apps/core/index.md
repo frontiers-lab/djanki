@@ -43,6 +43,7 @@ properties JSON.
 | `services/content.py` | `canonicalize`, `get_or_create_content`, `validate_properties`, `default_properties` |
 | `services/revisions.py` | `create_revision`, `get_revision_state`, `resolve_revision`, `edit_conflict` |
 | `services/pages.py` | `create_page`, `edit_page`, `delete_page`, `restore_page`, `suppress_revision` |
+| `services/nuke.py` | `nuke_preview`, `nuke_delete` — case-insensitive title-prefix mass deletion (ADR 0043) |
 | `services/protection.py` | `protect_page` (re-exported from `services.pages` for compatibility) |
 | `services/titles.py` | `sync_title_bindings`, `resolve_title`, `rebuild_title_bindings` |
 | `services/links.py` | `sync_link_bindings`, `rebuild_link_bindings` |
@@ -172,6 +173,33 @@ performer holds `user.bot`, and is recorded in the unified operation log as
 `rollback.perform` action runs through `emit_rollback_performed()` in the same
 transaction. REST `POST /api/v1/pages/{id}/rollback`, MediaWiki
 `action=rollback` and the history/recent-changes forms all call this service.
+
+## Nuke mass deletion
+
+`services/nuke.py` implements Nuke-style bulk deletion (ADR 0043). The matching
+surface is a case-insensitive **prefix**, not a regular expression: the pattern
+is NFC-normalized, `_` is folded to a space, whitespace runs collapse, and the
+result is case-folded before `TitleBinding.normalized_title__startswith` is
+applied. Only active primary titles (`is_primary=True`, `released_at IS NULL`)
+in the selected namespace match, so a deleted page drops out automatically when
+its title binding is released. Results are newest-page-first, capped at 100 by
+default and clamped to 1–500.
+
+`nuke_preview()` requires `core.delete_page` up front and returns an item per
+match with `deletable` and a `skip_reason`. A page is skipped when it is
+deleted, the page or its current revision is suppressed, it has no current
+revision, its effective edit protection (including cascaded levels) exceeds the
+performer's group, or `can(user, "delete", page)` fails (delete protection,
+MediaWiki namespace without `core.edit_interface`, or a partial block).
+`nuke_delete()` re-runs the same preview, optionally narrows it to explicit
+`page_ids`, and calls `delete_page()` once per page with the page's current
+revision as `base_revid`. Each call keeps its own transaction, so an expected
+domain failure on one page (stale revision, new protection, hook veto, newly
+denied permission) is recorded for that page and the run continues; earlier
+successful deletions stay committed. Every page writes its ordinary
+`page.deleted` row, and a successful batch also writes one `page.nuked`
+operation-log summary with counts and the prefix (no titles or ids, so readers
+without the deleted-content right cannot learn what was removed).
 
 ## Block evaluation
 

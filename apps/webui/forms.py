@@ -753,6 +753,37 @@ def _namespace_choices() -> list[tuple[str, str]]:
     ]
 
 
+class NukeForm(forms.Form):
+    """Collect a case-insensitive title prefix and scope for mass deletion."""
+
+    pattern = forms.CharField(
+        label=_("Title prefix"),
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+    )
+    namespace = forms.ChoiceField(
+        label=_("Namespace"),
+        choices=_namespace_choices,
+        initial="0",
+        widget=forms.Select(attrs={"class": "input"}),
+    )
+    limit = forms.IntegerField(
+        label=_("Limit"),
+        min_value=1,
+        max_value=500,
+        required=False,
+        initial=100,
+        help_text=_("Maximum number of pages to show or delete (1–500)."),
+        widget=forms.NumberInput(attrs={"class": "input", "min": 1, "max": 500}),
+    )
+    reason = forms.CharField(
+        label=_("Reason"),
+        required=False,
+        max_length=500,
+        widget=forms.TextInput(attrs={"class": "input"}),
+    )
+
+
 class BlockForm(forms.Form):
     """Place a block on a user, IP address or CIDR range."""
 

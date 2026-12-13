@@ -19,11 +19,18 @@ from django.urls import reverse
 
 from apps.interface.services.messages import ui
 from apps.core.constants import SlotRole
-from apps.core.exceptions import InvalidTitle, PageNotFound, RedirectLoop
+from apps.core.exceptions import (
+    ContentValidationError,
+    InvalidTitle,
+    PageNotFound,
+    PermissionDenied,
+    RedirectLoop,
+)
 from apps.core.models.link_binding import LinkBinding
 from apps.core.namespaces import namespaces_info
 from apps.core.permissions import can
 from apps.core.selectors import visible_pages
+from apps.core.services.nuke import nuke_delete, nuke_preview
 from apps.core.services.revisions import get_revision_state
 from apps.core.services.titles import resolve_title
 from apps.file.models.usage import FileUsageBinding
@@ -47,6 +54,7 @@ from apps.special.services.maintenance import MAINTENANCE_ACTIONS
 from apps.special.services.operations import record_operation
 from apps.special.services.visibility import apply_visibility
 from apps.template.models.binding import TemplateBinding
+from apps.webui.forms import NukeForm
 
 PAGE_SIZE = 50
 """Rows per page in the generic listing view."""
@@ -252,6 +260,68 @@ def special_maintenance_view(request) -> HttpResponse:
         request,
         "webui/special/action.html",
         {"actions": list(MAINTENANCE_ACTIONS.values())},
+    )
+
+
+def special_nuke_view(request) -> HttpResponse:
+    """Preview and run Nuke-style mass deletion (ADR 0043).
+
+    A GET with a ``pattern`` renders matched pages with per-page skip reasons.
+    A POST deletes either the checked ``page_ids`` (``scope=selected``) or every
+    deletable preview match (``scope=all``) and renders the per-page outcome.
+    The service enforces ``core.delete_page`` and all per-page checks again.
+    """
+    if not can(request.user, "delete"):
+        return HttpResponseForbidden(ui("You may not delete pages."))
+
+    preview = None
+    result = None
+    form = NukeForm(request.GET or None)
+
+    if request.method == "POST":
+        form = NukeForm(request.POST)
+        if form.is_valid():
+            page_ids: list[int] | None
+            if request.POST.get("scope") == "all":
+                page_ids = None
+            else:
+                selected_ids: list[int] = []
+                for raw_page_id in request.POST.getlist("page_ids"):
+                    try:
+                        selected_ids.append(int(raw_page_id))
+                    except (TypeError, ValueError):
+                        continue
+                page_ids = selected_ids
+            try:
+                result = nuke_delete(
+                    pattern=form.cleaned_data["pattern"],
+                    namespace=int(form.cleaned_data["namespace"]),
+                    limit=form.cleaned_data.get("limit"),
+                    performer=request.user,
+                    reason=form.cleaned_data.get("reason", ""),
+                    page_ids=page_ids,
+                )
+            except ContentValidationError as exc:
+                form.add_error(None, exc.message)
+            except PermissionDenied:
+                return HttpResponseForbidden(ui("You may not delete pages."))
+    elif request.GET.get("pattern") and form.is_valid():
+        try:
+            preview = nuke_preview(
+                pattern=form.cleaned_data["pattern"],
+                namespace=int(form.cleaned_data["namespace"]),
+                limit=form.cleaned_data.get("limit"),
+                performer=request.user,
+            )
+        except ContentValidationError as exc:
+            form.add_error(None, exc.message)
+        except PermissionDenied:
+            return HttpResponseForbidden(ui("You may not delete pages."))
+
+    return render(
+        request,
+        "webui/special/nuke.html",
+        {"form": form, "preview": preview, "result": result},
     )
 
 

@@ -211,3 +211,23 @@ class RollbackPageSerializer(serializers.Serializer):
         if user_id is not None and username:
             raise serializers.ValidationError({"user": "Provide only one of user_id or user"})
         return attrs
+
+
+class NukePageSerializer(serializers.Serializer):
+    """Input for a Nuke preview or mass-deletion run.
+
+    ``dry_run`` defaults to true so a caller must opt in to deletion. Omitting
+    ``page_ids`` selects every deletable preview match; an explicit list narrows
+    the run to those page ids.
+    """
+
+    pattern = serializers.CharField(max_length=255)
+    namespace = serializers.IntegerField(required=False, default=0)
+    limit = serializers.IntegerField(required=False, min_value=1)
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=500, default="")
+    dry_run = serializers.BooleanField(required=False, default=True)
+    page_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        required=False,
+        allow_empty=True,
+    )

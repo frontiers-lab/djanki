@@ -3647,3 +3647,70 @@ msgstr "日志"
 #: apps/webui/templates/webui/search.html
 msgid "Did you mean:"
 msgstr "您是否想找："
+#: apps/webui/templates/webui/special/nuke.html
+msgid "%(count)s page(s) match this prefix."
+msgstr "%(count)s 个页面匹配此前缀。"
+
+#: apps/webui/templates/webui/special/nuke.html
+msgid "Delete all matching"
+msgstr "删除所有匹配项"
+
+#: apps/webui/templates/webui/special/nuke.html
+msgid "Delete selected"
+msgstr "删除选中项"
+
+#: apps/webui/templates/webui/special/nuke.html
+msgid "Deleted"
+msgstr "已删除"
+
+#: apps/webui/templates/webui/special/nuke.html
+msgid "Failed"
+msgstr "失败"
+
+#: apps/webui/forms.py
+msgid "Limit"
+msgstr "上限"
+
+#: apps/webui/templates/webui/special/index.html
+msgid "Mass-delete pages whose primary title starts with a prefix."
+msgstr "批量删除主标题以指定前缀开头的页面。"
+
+#: apps/webui/forms.py
+msgid "Maximum number of pages to show or delete (1–500)."
+msgstr "最多显示或删除的页面数（1–500）。"
+
+#: apps/webui/templates/webui/special/nuke.html
+msgid "No pages match this prefix."
+msgstr "没有页面匹配此前缀。"
+
+#: apps/webui/templates/webui/special/nuke.html
+msgid "No pages were selected."
+msgstr "未选择任何页面。"
+
+#: apps/webui/templates/webui/special/index.html
+msgid "Nuke"
+msgstr "批量删除"
+
+#: apps/webui/templates/webui/special/nuke.html
+msgid "Nuke result"
+msgstr "批量删除结果"
+
+#: apps/webui/templates/webui/special/nuke.html
+msgid "Ready"
+msgstr "可删除"
+
+#: apps/webui/templates/webui/special/nuke.html
+msgid "Select"
+msgstr "选择"
+
+#: apps/webui/templates/webui/special/nuke.html
+msgid "This preview is truncated at the limit; narrow the prefix or raise the limit."
+msgstr "预览已被上限截断；请缩小前缀范围或提高上限。"
+
+#: apps/webui/forms.py
+msgid "Title prefix"
+msgstr "标题前缀"
+
+#: apps/webui/views/special.py
+msgid "You may not delete pages."
+msgstr "你无权删除页面。"
