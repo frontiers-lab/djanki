@@ -220,17 +220,42 @@ the small follow-ups that remain unscheduled. Development guides are in
   for cascading protection, category sort keys/default sort keys, and hidden
   categories (`__HIDDENCAT__`). See
   [ADR 0025](arch/decisions/0025-template-modules-and-category-sort-keys.md).
+- Revision change tags (2026-12-13): `ChangeTag` registry and `RevisionTag`
+  applications with a built-in tag seed, transactional application on create/edit/
+  move/restore/protect/upload, `core.manage_change_tags` and
+  `core.apply_change_tags`, REST and MediaWiki `tags`/`rvprop=tags`/`action=maniptags`,
+  recent-changes tag filtering, tag chips and filters in the web UI, and the additive
+  `tags` field in `revision.created`. See
+  [ADR 0026](arch/decisions/0026-change-tags.md).
+- Scribunto and tracking categories (2026-12-13): a per-render wall-clock budget
+  (`DJANKI_TEMPLATE_CPU_SECONDS`), `mw.language`, `mw.site.stats`, and hidden
+  `Pages with script errors` / `Pages with template loops` tracking categories
+  recomputed on main-slot writes and projected with `CategoryBinding.is_tracking`.
+  `mw.html` remains deferred pending a sanitized raw-HTML channel. See
+  [ADR 0027](arch/decisions/0027-scribunto-libraries-and-tracking-categories.md).
+- Bot passwords, protection log and expiry notices (2026-12-13):
+  `Special:BotPasswords` create/list/revoke with a one-time secret,
+  `Special:Protection log` with page/action/level/expiry/performer filters, and the
+  idempotent `notify_protection_expiry` command with
+  `DJANKI_PROTECTION_EXPIRY_WARNING_DAYS`. See
+  [ADR 0028](arch/decisions/0028-bot-passwords-protection-log-and-notifications.md).
+- Typed hook completion (2026-12-13): hooks v1.1 contracts for revision, page,
+  block, protection, tag, email, rollback, parser and render boundaries; argument/
+  return validation; `manage.py plugins --check` diagnostics for unknown specs,
+  bad signatures, kind mismatches, duplicate replacements and missing providers; and
+  `apps/core/services/hooks_helpers.py`. Service-boundary emission wiring is the
+  remaining phase. See
+  [ADR 0030](arch/decisions/0030-typed-hook-completion.md).
 
 ## Future goals (deferred)
 
 The current release scope is complete. These are future goals, deferred or gated on
 measurement; they are not commitments to the current release:
 
-- **Remaining Scribunto libraries** (`mw.html`, `mw.language`, full
-  `mw.site.stats`) and a per-render CPU budget, plus full MediaWiki parser parity.
-  The documented subset and checked-in grammar are complete.
-- **Tracking categories** for script errors and template loops (explicit hidden
-  categories are implemented).
+- **Remaining Scribunto libraries** (`mw.html`) and full MediaWiki parser parity.
+  `mw.language`, `mw.site.stats`, the per-render CPU budget and tracking categories
+  are implemented; `mw.html` needs a sanitized raw-HTML channel (render-v2) and Rust
+  parity.
 - **Full MediaWiki action-API parity** beyond the documented subset. The adapter
   currently implements the modules listed in [the API docs](apps/api/index.md);
   expanding it is a future goal.
@@ -255,11 +280,12 @@ block the feature-complete status above:
   (ADR 0009; cascading protection is implemented).
 - Run `manage.py sync_user_rights` from cron if expiring group grants must stop
   granting exactly at their expiry rather than at the next login/rights change.
-- Partial blocks, `noemail`, talk-page block exceptions, block IDs and hide-user.
-- Change tags, tag filtering, log rows interleaved into recent changes, grouped
-  recent changes, saved filter bookmarks and live updates.
+- Partial blocks, talk-page block exceptions beyond `allowusertalk`, and block
+  hide-user refinements (noemail, allowusertalk, hideuser and block-ID lift are
+  implemented or in flight; see ADR 0029).
+- Change tags are implemented (ADR 0026); remaining work is log-row interleaving,
+  grouped recent changes, saved filter bookmarks and live updates.
 - Watchlist email notifications (needs a notification subsystem).
-- A `Special:BotPasswords` browser UI (creation/revocation already exist as API).
 
 ## Historical note
 
