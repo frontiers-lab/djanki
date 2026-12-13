@@ -139,7 +139,7 @@ def test_action_rollback_parameter_validation(api_client, user):
             "action": "rollback",
             "title": "MW Rollback Validation",
             "user": "mw-validation",
-            "rvdir": "older",
+            "rvfoo": "older",
         },
         format="json",
     )

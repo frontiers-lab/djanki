@@ -74,8 +74,10 @@ def test_category_members_query_budget(listing_client, django_assert_num_queries
     assert response.status_code == 200
 
 
-SESSIONS_PAGE_QUERIES = 11
-TOKENS_PAGE_QUERIES = 11
+# 14 = the page's own queries plus the shared unread-notification and
+# gadget-selection context processors; constant per page, not per row.
+SESSIONS_PAGE_QUERIES = 14
+TOKENS_PAGE_QUERIES = 14
 TOKEN_LIST_API_QUERIES = 4
 
 

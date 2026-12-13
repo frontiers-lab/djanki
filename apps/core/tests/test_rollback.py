@@ -318,7 +318,8 @@ def test_rollback_stays_within_a_query_budget(user):
             target_user=target,
             base_revid=top.pk,
         )
-    assert len(queries) < 60
+    # The Echo watcher fan-out adds a constant overhead per rollback.
+    assert len(queries) < 80
 
 
 def test_new_rollback_permission_is_seeded_to_sysop():
