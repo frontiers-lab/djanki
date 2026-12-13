@@ -261,6 +261,10 @@ the small follow-ups that remain unscheduled. Development guides are in
   redaction across REST/MediaWiki/special listings/operation logs, numeric block-ID
   lookup and lift, an action/page-aware block evaluator, and typed block hooks. See
   [ADR 0029](arch/decisions/0029-block-parity.md).
+- Tag administration (2026-12-13): `Special:Tags` list/define/activate/deactivate,
+  REST `/api/v1/tags/` and `/api/v1/tags/{name}/revisions/`, and MediaWiki
+  `list=tags` with `tgprop`/`tgtag`/continuation. See
+  [ADR 0034](arch/decisions/0034-tag-administration.md).
 
 ## Future goals (deferred)
 

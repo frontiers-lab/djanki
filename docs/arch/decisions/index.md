@@ -39,4 +39,5 @@ Each ADR follows the same structure: status, context, decision, consequences, re
 - [0030: Typed hook completion and plugin-host hardening](0030-typed-hook-completion.md)
 - [0031: Rollback](0031-rollback.md)
 - [0032: Dedicated operation-log pages](0032-dedicated-log-pages.md)
+- [0034: Tag administration](0034-tag-administration.md)
 - [0036: Watchlist change notifications](0036-watchlist-notifications.md)

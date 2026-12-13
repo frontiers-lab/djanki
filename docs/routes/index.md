@@ -117,6 +117,10 @@ See [API app](../apps/api/index.md) for request/response details.
 | GET/POST | `/special/block/` |
 | GET/POST | `/special/unblock/` |
 | GET/POST | `/special/bot-passwords/` (alias `/wiki/Special:BotPasswords`) |
+| GET/POST | `/special/tags/` (alias `/wiki/Special:Tags`) |
+| GET/POST | `/api/v1/tags/` |
+| PATCH | `/api/v1/tags/{name}/` |
+| GET | `/api/v1/tags/{name}/revisions/` |
 | GET | `/special/protection-log/?page=...&action=...&level=...&expiry=...&performer=...` |
 | POST | `/api/v1/pages/{id}/rollback` |
 | GET | `/special/log/<log_type>/?target=...&performer=...&days=...` (`delete`, `block`, `rights`, `upload`, `move`, `patrol`) |
