@@ -319,7 +319,7 @@ measurement; they are not commitments to the current release:
   generators, `meta=tokens`, continuation, XML and the compare/expand/purge/
   emailuser actions are implemented; the login family, `revisiondelete`, feeds,
   PHP/YAML formats and several query props/lists remain.
-- **Skincare and editor depth**: alternate skins (Vector/MonoBook/Timeless/
+- **Skins and editor depth**: alternate skins (Vector/MonoBook/Timeless/
   MinervaNeue), a full visual editor (VisualEditor/Parsoid), and the remaining
   CodeMirror/WikiEditor features.
 - **Platform depth**: parser/page/object caches, interwiki-aware infrastructure
