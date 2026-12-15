@@ -26,19 +26,18 @@ ALLOWED_HOSTS = [
     host.strip() for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if host.strip()
 ]
 
+if not ALLOWED_HOSTS:
+    raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must contain at least one host")
+
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 
-# Use SMTP when a host is configured; otherwise keep the base console backend so a
-# deployment that does not offer mail still starts.
-if os.environ.get("DJANKI_EMAIL_HOST"):
-    EMAIL_BACKEND = os.environ.get(
-        "DJANKI_EMAIL_BACKEND",
-        "django.core.mail.backends.smtp.EmailBackend",
-    )
-    EMAIL_HOST = os.environ["DJANKI_EMAIL_HOST"]
-if os.environ.get("DJANKI_DEFAULT_FROM_EMAIL"):
-    DEFAULT_FROM_EMAIL = os.environ["DJANKI_DEFAULT_FROM_EMAIL"]
+# An unconfigured production site must not write confirmation or reset links to logs.
+EMAIL_BACKEND = os.environ.get("DJANKI_EMAIL_BACKEND", "").strip() or (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if os.environ.get("DJANKI_EMAIL_HOST", "").strip()
+    else "django.core.mail.backends.dummy.EmailBackend"
+)
 
 SECURE_SSL_REDIRECT = True
 SESSION_COOKIE_SECURE = True

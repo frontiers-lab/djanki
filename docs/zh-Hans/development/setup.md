@@ -44,6 +44,10 @@ uv sync --extra dev --system-certs
 生产环境（`config.settings.prod`）：
 
 - `DJANGO_SECRET_KEY` — 必需；缺失时启动失败
+- `DJANGO_ALLOWED_HOSTS` — 必需，以逗号分隔的主机名，如 `wiki.example.org`，
+  不含协议和端口；列表为空时启动失败。
+- 默认禁用发信。设置 `DJANKI_EMAIL_HOST` 启用 SMTP，或用 `DJANKI_EMAIL_BACKEND`
+  显式指定其他后端。生产环境不要用控制台后端，它会把确认和重置链接写入日志。
 - `DB_NAME`、`DB_USER`、`DB_PASSWORD` — 必需
 - `DB_HOST`（默认 `127.0.0.1`）、`DB_PORT`（默认 `5432`）
 - `CSRF_TRUSTED_ORIGINS` — 以逗号分隔的 HTTPS 源，供会话认证的
