@@ -12,8 +12,10 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable
+from datetime import timedelta
 
 from django.conf import settings
+from django.db.models import F, Q
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
@@ -58,20 +60,28 @@ def relay_outbox(*, limit: int = 100, sink: OutboxSink | None = None) -> int:
     """
     resolved_sink = sink if sink is not None else resolve_sink()
     delivered = 0
-    pending = OutboxEvent.objects.filter(delivered_at__isnull=True).order_by("id")[:limit]
+    pending = (
+        OutboxEvent.objects.filter(delivered_at__isnull=True)
+        .filter(Q(next_attempt_at__isnull=True) | Q(next_attempt_at__lte=timezone.now()))
+        .order_by("id")[:limit]
+    )
     for event in pending:
-        envelope = event.envelope()
+        row = OutboxEvent.objects.filter(pk=event.pk, delivered_at__isnull=True)
         try:
-            resolved_sink(envelope)
-        except Exception as exc:  # noqa: BLE001 - a bad sink must not stop the relay
-            event.attempts += 1
-            event.last_error = f"{type(exc).__name__}: {exc}"[:2000]
-            event.save(update_fields=["attempts", "last_error"])
+            resolved_sink(event.envelope())
+        except Exception as exc:  # noqa: BLE001 - a bad event must not stop the relay
+            seconds = min(3600, 30 * 2 ** min(event.attempts, 7))
+            row.filter(attempts=event.attempts).update(
+                attempts=F("attempts") + 1,
+                last_error=f"{type(exc).__name__}: {exc}"[:2000],
+                next_attempt_at=timezone.now() + timedelta(seconds=seconds),
+            )
             logger.exception("outbox delivery failed for %s", event.event_id)
             continue
-        event.delivered_at = timezone.now()
-        event.attempts += 1
-        event.last_error = ""
-        event.save(update_fields=["delivered_at", "attempts", "last_error"])
-        delivered += 1
+        delivered += row.update(
+            delivered_at=timezone.now(),
+            attempts=F("attempts") + 1,
+            last_error="",
+            next_attempt_at=None,
+        )
     return delivered
