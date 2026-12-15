@@ -27,9 +27,9 @@ def special_checkuser_view(request: HttpRequest) -> HttpResponse:
     """Render CheckUser user/IP/user-agent lookups, results and the retention note.
 
     Only superusers may use the tool. A recognized, non-empty lookup is recorded
-    in the public operation log as ``checkuser.lookup`` with the mode, subject and
-    event count, so every investigation is accountable. Invalid IP addresses are
-    reported without running a query; missing accounts are reported the same way.
+    as ``checkuser.lookup`` with the actor, mode and event count. Only a resolved
+    account contributes a target ID and title; never persist free-form input in
+    the operation log.
     """
     if not request.user.is_authenticated or not request.user.is_superuser:
         return HttpResponseForbidden(gettext("You may not use CheckUser."))
@@ -74,7 +74,7 @@ def special_checkuser_view(request: HttpRequest) -> HttpResponse:
             target_type="checkuser",
             target_id=target.pk if target is not None else None,
             actor=request.user,
-            target_title=query[:255],
+            target_title=target.username if target is not None else "",
             details=details,
         )
 

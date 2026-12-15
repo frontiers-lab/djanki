@@ -12,8 +12,8 @@ account names, so:
 
 - the UI is restricted to `is_superuser`; there is **no** seeded permission and no
   group-count change;
-- every lookup is written to the public operation log as `checkuser.lookup`
-  (mode, subject and event count), so investigations are accountable;
+- every lookup is audited as `checkuser.lookup` with the actor, mode and event
+  count, without copying free-form search text into the operation log;
 - lookups are bounded: at most 200 event rows and 25 values per aggregate table;
 - hidden rows are removed from events **and** from the IP/user-agent/account
   aggregates for every caller who is not a superuser;
@@ -99,8 +99,11 @@ username, IP and user-agent forms, an event table, IP/user-agent/account
 aggregate tables, and the retention note. The special index links the page only
 for superusers. An invalid IP is reported without a query; an unknown account is
 reported without events. Every recognized non-empty lookup writes
-`checkuser.lookup` to `OperationLog` with `target_type="checkuser"`, the subject
-as `target_title`, and `{mode, events}` in the details.
+`checkuser.lookup` to `OperationLog` with `target_type="checkuser"` and
+`{mode, events}` in the details. Invalid addresses also set `error="invalid_ip"`.
+Only a resolved account supplies its ID and canonical username. IP, user-agent
+and unknown-account lookups leave the target ID null and the title empty.
+This policy applies to new records; it does not rewrite historical audit rows.
 
 ## Retention
 
