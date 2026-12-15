@@ -9,7 +9,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from django.conf import settings
 from django.db import connection
@@ -31,6 +31,9 @@ from apps.template.services.lua import (
     LuaModuleRuntime,
 )
 from apps.template.services.templatedata import strip_templatedata
+
+if TYPE_CHECKING:
+    from apps.core.models.page import Page
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +61,15 @@ def _configured_cpu_seconds() -> float:
     return seconds
 
 
+@dataclass(frozen=True)
+class _TemplateSource:
+    """Resolved source only: arguments, frames and output belong to each call."""
+
+    page: Page
+    title: str
+    text: str
+
+
 @dataclass
 class _ExpansionBudget:
     """Mutable counters, deadline and tracking state for one page expansion.
@@ -78,6 +90,11 @@ class _ExpansionBudget:
     tracking: set[str] = field(default_factory=set)
     aborted: bool = False
     _stats: dict[str, int] | None = field(default=None, repr=False)
+
+    # One expansion, never shared between renders. Bound retained text independently
+    # of the output cap: a large template may produce only a short string.
+    sources: dict[str, _TemplateSource] = field(default_factory=dict, repr=False)
+    source_chars: int = 0
 
     def __post_init__(self) -> None:
         """Record the absolute wall-clock deadline for this expansion."""
@@ -469,27 +486,37 @@ def _transclude_template(
     if budget.expired():
         budget.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
         return ""
-    try:
-        resolution = resolve_title(title.strip(), TEMPLATE)
-    except (InvalidTitle, PageNotFound, RedirectLoop):
-        return ""
-    page = resolution.page
+    key = title.strip()
+    source = budget.sources.get(key)
+    if source is None:
+        try:
+            resolution = resolve_title(key, TEMPLATE)
+        except (InvalidTitle, PageNotFound, RedirectLoop):
+            return ""
+        page = resolution.page
+        full_title = _full_title(page, resolution.canonical_binding.display_title)
+    else:
+        page = source.page
+        full_title = source.title
     if page.pk in stack:
         budget.note(TRACKING_TEMPLATE_LOOPS)
         return ""
     if not can(user, "read", page):
         return ""
-    revision = page.current_revision
-    if revision is None:
-        return ""
-
-    # TemplateData is non-rendering metadata: never transclude or expand its JSON.
-    template_content = strip_templatedata(get_revision_state(revision)[SlotRole.MAIN].text)
-    template_content = _apply_include_directives(_strip_comments(template_content))
-    substituted = _substitute_parameters(template_content, parameters)
+    if source is None:
+        revision = page.current_revision
+        if revision is None:
+            return ""
+        text = strip_templatedata(get_revision_state(revision)[SlotRole.MAIN].text)
+        text = _apply_include_directives(_strip_comments(text))
+        source = _TemplateSource(page, full_title, text)
+        if budget.source_chars + len(text) <= budget.max_chars:
+            budget.sources[key] = source
+            budget.source_chars += len(text)
+    substituted = _substitute_parameters(source.text, parameters)
     template_frame = _make_frame(
         args=parameters,
-        title=_full_title(page, resolution.canonical_binding.display_title),
+        title=full_title,
         parent=parent_frame,
         user=user,
         stack=stack | {page.pk},
