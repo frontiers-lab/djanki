@@ -224,14 +224,11 @@ def search_suggestions(query: str, user: object, limit: int = 5) -> list[SearchS
     )
     candidates: dict[str, SearchSuggestion] = {}
     for queryset in candidate_queries:
-        for document in queryset[:scan_limit]:
+        rows = queryset.values_list("page_id", "title", "page__namespace")[:scan_limit]
+        for page_id, title, namespace in rows:
             candidates.setdefault(
-                document.title.casefold(),
-                SearchSuggestion(
-                    page_id=document.page_id,
-                    title=document.title,
-                    namespace=document.page.namespace,
-                ),
+                title.casefold(),
+                SearchSuggestion(page_id=page_id, title=title, namespace=namespace),
             )
     matches = get_close_matches(
         normalized_query.casefold(),

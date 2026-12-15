@@ -133,18 +133,27 @@ UNCATEGORIZED_FILES = Listing(
 
 def _duplicate_groups(request, params):
     """Return SHA-1 groups that contain more than one active file."""
-    groups = (
+    return (
         File.objects.filter(is_deleted=False)
         .values("sha1")
         .annotate(total=Count("id"))
         .filter(total__gt=1)
         .order_by("-total", "sha1")
     )
-    rows = []
+
+
+def _attach_duplicate_titles(request, groups):
+    """Load only the titles for the current page of duplicate groups."""
+    by_hash: dict[str, list[str]] = {group["sha1"]: [] for group in groups}
+    titles = (
+        File.objects.filter(is_deleted=False, sha1__in=by_hash)
+        .order_by("title")
+        .values_list("sha1", "title")
+    )
+    for sha1, title in titles:
+        by_hash[sha1].append(title)
     for group in groups:
-        files = list(File.objects.filter(is_deleted=False, sha1=group["sha1"]).order_by("title"))
-        rows.append({"sha1": group["sha1"], "total": group["total"], "files": files})
-    return rows
+        group["titles"] = by_hash[group["sha1"]]
 
 
 DUPLICATE_FILES = Listing(
@@ -158,10 +167,11 @@ DUPLICATE_FILES = Listing(
         Column("names", "Names", "text"),
     ),
     source=_duplicate_groups,
+    decorate=_attach_duplicate_titles,
     row=lambda group, user: [
         text_cell(group["sha1"]),
         number_cell(group["total"]),
-        text_cell(", ".join(file.title for file in group["files"])),
+        text_cell(", ".join(group["titles"])),
     ],
     empty_message="No duplicate files.",
 )

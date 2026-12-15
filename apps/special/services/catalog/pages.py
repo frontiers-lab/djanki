@@ -800,14 +800,14 @@ def category_tree_nodes(user, max_depth: int = 5) -> list[dict]:
         .prefetch_related(active_primary_bindings_prefetch("page__title_bindings"))
     )
     children: dict[str, set[str]] = {}
-    names: set[str] = set()
+    child_names: set[str] = set()
     for binding in bindings:
         child = binding.page.primary_title
         if not child:
             continue
         parent = binding.display_title
         children.setdefault(parent, set()).add(child)
-        names.update((parent, child))
+        child_names.add(child)
 
     visited: set[str] = set()
 
@@ -826,9 +826,9 @@ def category_tree_nodes(user, max_depth: int = 5) -> list[dict]:
             ]
         return node
 
-    roots = sorted(name for name in names if not any(name in kids for kids in children.values()))
+    roots = sorted(children.keys() - child_names)
     nodes = [build(root, 0, frozenset()) for root in roots]
-    nodes.extend(build(name, 0, frozenset()) for name in sorted(names - visited))
+    nodes.extend(build(name, 0, frozenset()) for name in sorted(child_names - visited))
     return nodes
 
 
