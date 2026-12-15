@@ -189,20 +189,39 @@ def expand_templates_with_tracking(
     return TemplateExpansion(text=text, tracking_categories=tuple(sorted(budget.tracking)))
 
 
+_NOWIKI_OPEN = re.compile(r"<nowiki(?=[\s/>])[^>]*>", re.IGNORECASE)
+_NOWIKI_CLOSE = re.compile(r"</nowiki\s*>", re.IGNORECASE)
+
+
+def _nowiki_end(text: str, index: int) -> int | None:
+    """Skip a literal region without replacing it or changing source offsets."""
+    opening = _NOWIKI_OPEN.match(text, index)
+    if not opening:
+        return None
+    if opening.group().rstrip(">").rstrip().endswith("/"):
+        return opening.end()
+    closing = _NOWIKI_CLOSE.search(text, opening.end())
+    return closing.end() if closing else None
+
+
 def _strip_comments(text: str) -> str:
-    """Remove HTML comments, including an unterminated trailing comment."""
+    """Remove comments outside literal nowiki regions."""
+    if "<!--" not in text:
+        return text
     output: list[str] = []
     cursor = 0
-    while True:
-        start = text.find("<!--", cursor)
-        if start < 0:
-            output.append(text[cursor:])
-            break
-        output.append(text[cursor:start])
-        end = text.find("-->", start + 4)
-        if end < 0:
-            break
-        cursor = end + 3
+    index = text.find("<")
+    while index >= 0:
+        if text.startswith("<!--", index):
+            output.append(text[cursor:index])
+            end = text.find("-->", index + 4)
+            if end < 0:
+                return "".join(output)
+            cursor = end + 3
+            index = text.find("<", cursor)
+        else:
+            index = text.find("<", _nowiki_end(text, index) or index + 1)
+    output.append(text[cursor:])
     return "".join(output)
 
 
@@ -237,6 +256,9 @@ def module_targets(wikitext: str) -> list[str]:
     seen: set[str] = set()
     index = 0
     while index < len(wikitext) - 1:
+        if wikitext[index] == "<" and (end_literal := _nowiki_end(wikitext, index)):
+            index = end_literal
+            continue
         if wikitext.startswith("{{{", index):
             index += 3
             continue
@@ -283,6 +305,9 @@ def _expand(
         if budget.expired():
             budget.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
             return ""
+        if wikitext[index] == "<" and (end_literal := _nowiki_end(wikitext, index)):
+            index = end_literal
+            continue
         if wikitext.startswith("{{{", index):
             parameter_end = _find_construct_end(wikitext, index, "parameter")
             if parameter_end is None:
@@ -685,6 +710,9 @@ def _find_construct_end(
     stack = [kind]
     index = start + (3 if kind == "parameter" else 2)
     while index < len(wikitext):
+        if wikitext[index] == "<" and (end_literal := _nowiki_end(wikitext, index)):
+            index = end_literal
+            continue
         if wikitext.startswith("{{{", index):
             stack.append("parameter")
             index += 3
@@ -712,27 +740,29 @@ def _find_construct_end(
 
 
 def _split_top_level(value: str, separator: str) -> list[str]:
-    """Split at a separator outside nested template/parameter constructs."""
+    """Split outside nested invocations, wikilinks and literal regions."""
     parts: list[str] = []
-    stack: list[str] = []
+    link_depth = 0
     start = 0
     index = 0
     while index < len(value):
-        if value.startswith("{{{", index):
-            stack.append("parameter")
-            index += 3
+        if value[index] == "<" and (end_literal := _nowiki_end(value, index)):
+            index = end_literal
         elif value.startswith("{{", index):
-            stack.append("template")
+            kind: Literal["parameter", "template"] = (
+                "parameter" if value.startswith("{{{", index) else "template"
+            )
+            end = _find_construct_end(value, index, kind)
+            if end is None:
+                break
+            index = end
+        elif value.startswith("[[", index):
+            link_depth += 1
             index += 2
-        elif value.startswith("}}}", index):
-            if stack:
-                stack.pop()
-            index += 3
-        elif value.startswith("}}", index):
-            if stack:
-                stack.pop()
+        elif link_depth and value.startswith("]]", index):
+            link_depth -= 1
             index += 2
-        elif value[index] == separator and not stack:
+        elif value[index] == separator and not link_depth:
             parts.append(value[start:index])
             index += 1
             start = index
@@ -760,6 +790,9 @@ def _substitute_parameters(
     cursor = 0
     index = 0
     while index < len(wikitext) - 2:
+        if wikitext[index] == "<" and (end_literal := _nowiki_end(wikitext, index)):
+            index = end_literal
+            continue
         if not wikitext.startswith("{{{", index):
             index += 1
             continue
