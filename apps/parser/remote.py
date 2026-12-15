@@ -107,9 +107,7 @@ class RemoteWikitextParser:
         if image_map:
             payload["images"] = dict(image_map)
         if thumbnail_map:
-            payload["thumbnails"] = {
-                name: dict(widths) for name, widths in thumbnail_map.items()
-            }
+            payload["thumbnails"] = {name: dict(widths) for name, widths in thumbnail_map.items()}
         if interwiki_map:
             payload["interwiki"] = dict(interwiki_map)
         if existing_titles is not None:
