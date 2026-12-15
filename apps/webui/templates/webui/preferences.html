@@ -30,6 +30,22 @@
     </div>
   </div>
 
+  <details class="card">
+    <summary class="card__header"><span class="card__title">{% ui "Your groups and permissions" %}</span></summary>
+    <div class="card__body">
+      <p>{% ui "Groups" %}: {{ rights.groups|join:", "|default:"—" }}
+        {% if rights.implicit_groups %}({% ui "implicit" %}: {{ rights.implicit_groups|join:", " }}){% endif %}</p>
+      {% if rights.grants %}
+        <ul>
+          {% for name, grant in rights.grants.items %}
+            <li>{{ name }}{% if grant.expires_at %} — {% ui "expires" %} {{ grant.expires_at|date:"Y-m-d H:i" }}{% endif %}{% if grant.granted_by_name %} ({% ui "by" %} {{ grant.granted_by_name }}){% endif %}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+      <p class="muted">{{ rights.permissions|join:", "|default:"—" }}</p>
+    </div>
+  </details>
+
   <div class="settings-layout">
     <nav class="settings-nav" aria-label="{% ui 'Preference sections' %}">
       <a class="settings-nav__link" {% if section == 'profile' %}aria-current="page"{% endif %} href="{% url 'wiki-preferences' %}?section=profile">{% icon "user" %}{% ui "Profile" %}</a>
@@ -168,6 +184,7 @@
                     <strong>{{ gadget.title }}</strong>
                     {% if gadget.default %}<span class="chip">default</span>{% endif %}
                     {% if gadget.description %} — {{ gadget.description }}{% endif %}
+                    {% if gadget.targets %}<span class="chip">{{ gadget.targets|join:", " }}</span>{% endif %}
                   </li>
                 {% endfor %}
               </ul>

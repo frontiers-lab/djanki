@@ -26,7 +26,8 @@ PERMISSION_MAP = {
     "edit_interface": "core.edit_interface",
     "edit_content_model": "core.edit_content_model",
     "upload": "file.upload_file",
-    "move_file": "core.move_page",
+    "move_file": "file.move_file",
+    "maintenance": "core.run_maintenance",
     "block": "user.block_user",
     "unblock": "user.unblock_user",
     "hide_user": "user.hide_user",
@@ -34,6 +35,7 @@ PERMISSION_MAP = {
     "send_email": "user.send_email",
     "manage_change_tags": "core.manage_change_tags",
     "apply_change_tags": "core.apply_change_tags",
+    "manage_site_config": "core.manage_site_config",
 }
 
 MW_RIGHTS = {
@@ -49,7 +51,7 @@ MW_RIGHTS = {
     "import": "core.import_data",
     "export": "core.export_data",
     "upload": "file.upload_file",
-    "movefile": "core.move_page",
+    "movefile": "file.move_file",
     "block": "user.block_user",
     "unblock": "user.unblock_user",
     "hideuser": "user.hide_user",
@@ -61,6 +63,7 @@ MW_RIGHTS = {
     "managechangetags": "core.manage_change_tags",
     "applychangetags": "core.apply_change_tags",
     "changetags": "core.apply_change_tags",
+    "managesiteconfig": "core.manage_site_config",
 }
 
 
@@ -280,7 +283,13 @@ def block_restriction(
         return "blocked"
 
     creation = _is_creation_path(action, page, title, namespace, title_key)
-    action_values = {"edit", "create"} if creation else {action}
+    if creation:
+        action_values = {"edit", "create"}
+    elif action == "move_file":
+        # A partial block on "move" also covers moving files.
+        action_values = {"move_file", "move"}
+    else:
+        action_values = {action}
     matched = any(
         _restriction_matches(restriction, action_values, page, title_key, namespace)
         for block in blocks

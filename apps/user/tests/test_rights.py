@@ -83,10 +83,10 @@ def test_expire_group_grants_sweeps_affected_users(user, plain_user):
     assert not plain_user.groups.filter(name="bot").exists()
 
 
-def test_self_change_and_last_bureaucrat_are_refused(user, plain_user):
-    """A user cannot change their own rights, and the last bureaucrat stays."""
-    with pytest.raises(InvalidUserRights):
-        change_user_groups(target=user, actor=user, add=["sysop"])
+def test_self_change_allowed_and_last_bureaucrat_is_refused(user, plain_user):
+    """Self-changes are allowed for manageable groups; the last bureaucrat stays."""
+    state = change_user_groups(target=user, actor=user, add=["sysop"])
+    assert "sysop" in state["groups"]
 
     change_user_groups(target=plain_user, actor=user, add=["bureaucrat"])
     with pytest.raises(InvalidUserRights):

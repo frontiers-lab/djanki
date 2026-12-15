@@ -21,6 +21,7 @@ from apps.special.services.cells import (
     url_cell,
 )
 from apps.special.services.listings import Column, Listing, Param
+from apps.special.services.catalog.logs import details_text
 from apps.special.services.operations import EVENT_LOG_TYPES, visible_operation_history
 from apps.user.models import WikiUser
 
@@ -169,6 +170,31 @@ def _event_cell(entry):
     return text_cell(entry.event)
 
 
+def _log_source(request, params):
+    """Return unified log rows with target, performer and day filters."""
+    from django.db.models import Q
+
+    queryset = visible_operation_history(
+        request.user,
+        target_type=params.get("target_type") or None,
+        event=params.get("event") or None,
+    )
+    target = (params.get("target") or "").strip()
+    if target:
+        queryset = queryset.filter(target_title__icontains=target)
+    performer = (params.get("performer") or "").strip()
+    if performer:
+        queryset = queryset.filter(
+            Q(actor_name__icontains=performer) | Q(actor__username__icontains=performer)
+        )
+    days = (params.get("days") or "").strip()
+    if days.isdigit():
+        queryset = queryset.filter(
+            created_at__gte=timezone.now() - timedelta(days=max(1, min(int(days), 3650)))
+        )
+    return queryset
+
+
 LOG = Listing(
     slug="log",
     title="Operation log",
@@ -178,20 +204,26 @@ LOG = Listing(
         Column("event", "Event", "text"),
         Column("target", "Target", "text"),
         Column("actor", "Actor", "text"),
+        Column("reason", "Reason", "text"),
+        Column("details", "Details", "text"),
         Column("when", "When", "datetime"),
     ),
-    source=lambda request, params: visible_operation_history(
-        request.user,
-        target_type=params.get("target_type") or None,
-        event=params.get("event") or None,
-    ),
+    source=lambda request, params: _log_source(request, params),
     row=lambda entry, user: [
         _event_cell(entry),
         text_cell(entry.target_title or f"{entry.target_type} {entry.target_id or ''}".strip()),
         text_cell(entry.actor_name or "—"),
+        text_cell(entry.reason or "—"),
+        text_cell(details_text(entry)),
         datetime_cell(entry.created_at),
     ],
-    params=(Param("target_type", "Target type"), Param("event", "Event")),
+    params=(
+        Param("target_type", "Target type"),
+        Param("event", "Event"),
+        Param("target", "Target title"),
+        Param("performer", "Performer", max_length=150),
+        Param("days", "Days", max_length=4),
+    ),
 )
 
 

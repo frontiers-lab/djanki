@@ -1,0 +1,33 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+{% block title %}{% ui "Binding history" %} — Djanki{% endblock %}
+{% block special %}
+<header class="doc-head">
+  <h1 class="doc-title">{% ui "Binding history" %}</h1>
+  <p class="doc-subtitle">{% ui "Title and category bindings, including released rows that are no longer active." %}</p>
+</header>
+<form class="filter" method="get">
+  <div class="field"><label class="field__label" for="binding-kind">{% ui "Kind" %}</label>
+    <select class="input" id="binding-kind" name="kind">
+      <option value="title"{% if kind == "title" %} selected{% endif %}>{% ui "Titles" %}</option>
+      <option value="category"{% if kind == "category" %} selected{% endif %}>{% ui "Categories" %}</option>
+    </select></div>
+  <div class="field"><label class="field__label" for="binding-q">{% ui "Title contains" %}</label>
+    <input class="input" id="binding-q" name="q" value="{{ q }}"></div>
+  <button class="button button--primary" type="submit">{% ui "Filter" %}</button>
+</form>
+<div class="table-wrap"><table class="table table--responsive">
+  <thead><tr><th>{% ui "Bound title" %}</th><th>{% ui "Page" %}</th><th>{% ui "Primary" %}</th>
+  <th>{% ui "Created" %}</th><th>{% ui "Released" %}</th><th>{% ui "State" %}</th></tr></thead>
+  <tbody>{% for row in rows %}<tr>
+    <td>{{ row.binding.display_title }}</td>
+    <td>{{ row.page_title }} <span class="faint">#{{ row.binding.page_id }}</span></td>
+    <td>{% if row.is_primary is None %}—{% else %}{{ row.is_primary }}{% endif %}</td>
+    <td>{{ row.binding.created_at|date:"Y-m-d H:i" }} <span class="faint">r{{ row.binding.created_revision_id }}</span></td>
+    <td>{% if row.binding.released_at %}{{ row.binding.released_at|date:"Y-m-d H:i" }} <span class="faint">r{{ row.binding.released_revision_id }}</span>{% else %}—{% endif %}</td>
+    <td>{% if row.binding.is_active %}<span class="chip chip--success">{% ui "active" %}</span>{% else %}<span class="chip">{% ui "released" %}</span>{% endif %}</td>
+  </tr>{% empty %}<tr><td colspan="6">{% ui "No bindings matched." %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% ui "Newer" as prev_label %}{% ui "Older" as next_label %}
+{% include "webui/_pager.html" with prev_label=prev_label next_label=next_label %}
+{% endblock %}

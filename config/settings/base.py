@@ -114,6 +114,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "apps.user.middleware.DeletedUserMiddleware",
+    "apps.user.middleware.ExpiredGroupGrantMiddleware",
     "apps.user.middleware.SessionSecurityMiddleware",
     "apps.user.middleware.UserTimezoneMiddleware",
     # Captures IP, user agent and request id for the CheckUser event recorder.

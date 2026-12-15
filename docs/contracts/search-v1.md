@@ -111,12 +111,19 @@ a field's meaning requires a new contract version.
 ### Outside the contract
 
 Namespace filtering and did-you-mean suggestions are read-path features layered
-above this contract; they do not change the query or response wire shape:
+above this contract:
 
-- The Django REST and MediaWiki surfaces accept a namespace filter and pass it to
-  `search_documents(..., namespaces=[...])`, which applies it before ranking.
-  The `SearchBackend.search()` protocol and the Rust service keep their existing
-  signatures, so the conformance fixture is unchanged.
+- The Django REST, web UI and MediaWiki surfaces accept a namespace filter.
+  The database path applies it in `search_documents(..., namespaces=[...])`
+  before ranking; the Rust service accepts the additive `namespace=0,10`
+  query parameter (absence searches all namespaces, an empty value matches
+  nothing) and returns each hit's `namespace`. Django re-applies the filter
+  against the database, so an older service that ignores the parameter
+  still cannot return out-of-namespace hits. The conformance fixture is
+  unchanged.
+- Snippets are plain text on both paths: Markdown/wikitext markup (heading
+  marks, wiki/Markdown links, table pipes, emphasis) is stripped before
+  excerpting, matching the database path's `plain_snippet_text`.
 - `GET /api/v1/search/suggestions/?q=...` is a separate Django endpoint that
   derives bounded `difflib` candidates from visible titles. It is not part of
   search-v1 and an alternative indexer does not need to implement it.

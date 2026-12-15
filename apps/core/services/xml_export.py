@@ -193,10 +193,12 @@ def select_export_pages(
     clamped to 1–1000.
 
     Raises:
-        PermissionDenied: If the caller may not read the wiki.
+        PermissionDenied: If the caller may not read the wiki or lacks the
+            ``core.export_data`` right.
         ContentValidationError: If the namespace, prefix or limit is invalid.
     """
     require(user, "read")
+    require(user, "export")
     namespace_value = _validated_namespace(namespace)
     limit_value = _validated_limit(limit)
     selected: list[Page] = []
@@ -402,7 +404,8 @@ def stream_export(
     checked again while serializing.
 
     Raises:
-        PermissionDenied: If the caller may not read the wiki.
+        PermissionDenied: If the caller may not read the wiki or lacks the
+            ``core.export_data`` right.
     """
     require(user, "read")
     language = lang or getattr(settings, "LANGUAGE_CODE", "en") or "en"

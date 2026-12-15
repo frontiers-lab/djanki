@@ -40,6 +40,7 @@ EVENT_TOTP_DISABLED = "auth.totp_disabled"
 EVENT_TOTP_RECOVERY_REGENERATED = "auth.totp_recovery_regenerated"
 EVENT_NEW_DEVICE_NOTIFIED = "auth.new_device_notified"
 EVENT_ACCOUNT_DELETED = "auth.account_deleted"
+EVENT_ACCOUNT_CREATED_BY_ADMIN = "auth.account_created_by_admin"
 
 # Mirrors of the AuthEvent field limits; PostgreSQL rejects longer values.
 _USERNAME_MAX_LENGTH = 150

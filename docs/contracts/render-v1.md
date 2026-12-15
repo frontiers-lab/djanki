@@ -257,7 +257,12 @@ file names to download URLs for `<img>` rendering, an optional `interwiki` objec
 maps prefixes to URL templates, and an optional `existing_titles` array enables
 red links. An optional `thumbnails` object maps file names to objects keyed by
 requested pixel width (e.g. `{"Photo.jpg":{"200":"/thumb/photo-200"}}`).
-File embeds keep their original download URL when no exact width matches. Set `DJANKI_PARSER_SERVICE_URL` and Django's
+File embeds keep their original download URL when no exact width matches. An
+optional `media` object maps file names to MIME types; an `audio/*` or
+`video/*` value renders a controls element instead of an image, matching the
+Python renderer. The Markdown endpoint (`POST /internal/v1/render-markdown`)
+accepts the same `images`/`interwiki`/`existing_titles`/`thumbnails`/`media`
+objects. Set `DJANKI_PARSER_SERVICE_URL` and Django's
 `RemoteWikitextParser.render_html` calls it; a different contract version or a
 transport failure raises `parser_service_error` (HTTP 502).
 

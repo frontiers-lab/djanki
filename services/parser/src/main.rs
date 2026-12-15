@@ -17,9 +17,11 @@ use std::thread;
 use std::time::Duration;
 
 use djanki_parser::json;
-use djanki_parser::markdown::{parse_markdown, render_markdown, ParsedMarkdown};
+use djanki_parser::markdown::{
+    parse_markdown, render_markdown_with_options, MarkdownRenderOptions, ParsedMarkdown,
+};
 use djanki_parser::parser::{parse, ParsedWikitext};
-use djanki_parser::render::{render_html_with_thumbnails, ThumbnailMap};
+use djanki_parser::render::{render_html_with_maps, ThumbnailMap};
 
 const MAX_BODY_BYTES: usize = 1_000_000;
 const MAX_HEADER_BYTES: usize = 64 * 1024;
@@ -402,55 +404,19 @@ fn handle_render(
         .get("link_prefix")
         .and_then(|value| value.as_str())
         .unwrap_or("/wiki/");
-    let mut images = BTreeMap::new();
-    if let Some(crate::json::Json::Object(entries)) = value.get("images") {
-        for (name, url) in entries {
-            if let Some(url) = url.as_str() {
-                images.insert(name.clone(), url.to_string());
-            }
-        }
-    }
-    let mut interwiki = BTreeMap::new();
-    if let Some(crate::json::Json::Object(entries)) = value.get("interwiki") {
-        for (prefix, template) in entries {
-            if let Some(template) = template.as_str() {
-                interwiki.insert(prefix.to_lowercase(), template.to_string());
-            }
-        }
-    }
-    let existing_titles = match value.get("existing_titles") {
-        Some(crate::json::Json::Array(entries)) => {
-            let mut titles = BTreeSet::new();
-            for entry in entries {
-                if let Some(title) = entry.as_str() {
-                    titles.insert(title.to_string());
-                }
-            }
-            Some(titles)
-        }
-        _ => None,
-    };
-    let mut thumbnails = ThumbnailMap::new();
-    if let Some(crate::json::Json::Object(files)) = value.get("thumbnails") {
-        for (filename, entry) in files {
-            if let crate::json::Json::Object(widths) = entry {
-                let urls = widths
-                    .iter()
-                    .filter_map(|(width, url)| {
-                        url.as_str().map(|url| (width.clone(), url.to_string()))
-                    })
-                    .collect();
-                thumbnails.insert(filename.clone(), urls);
-            }
-        }
-    }
-    let html = render_html_with_thumbnails(
+    let images = string_map(&value, "images");
+    let interwiki = interwiki_map(&value);
+    let existing_titles = existing_titles(&value);
+    let thumbnails = thumbnail_map(&value);
+    let media = string_map(&value, "media");
+    let html = render_html_with_maps(
         wikitext,
         link_prefix,
         &images,
         &interwiki,
         existing_titles.as_ref(),
         Some(&thumbnails),
+        Some(&media),
     );
     let response = format!("{{\"html\":\"{}\"}}", json::escape(&html));
     respond(
@@ -508,15 +474,22 @@ fn handle_render_markdown(
         .get("link_prefix")
         .and_then(|value| value.as_str())
         .unwrap_or("/wiki/");
-    let mut images = BTreeMap::new();
-    if let Some(crate::json::Json::Object(entries)) = value.get("images") {
-        for (name, url) in entries {
-            if let Some(url) = url.as_str() {
-                images.insert(name.clone(), url.to_string());
-            }
-        }
-    }
-    let html = render_markdown(markdown, link_prefix, &images);
+    let images = string_map(&value, "images");
+    let interwiki = interwiki_map(&value);
+    let existing_titles = existing_titles(&value);
+    let thumbnails = thumbnail_map(&value);
+    let media = string_map(&value, "media");
+    let html = render_markdown_with_options(
+        markdown,
+        &MarkdownRenderOptions {
+            link_prefix,
+            images: &images,
+            interwiki: &interwiki,
+            existing_titles: existing_titles.as_ref(),
+            thumbnails: Some(&thumbnails),
+            media: Some(&media),
+        },
+    );
     let response = format!("{{\"html\":\"{}\"}}", json::escape(&html));
     respond(
         writer,
@@ -525,6 +498,59 @@ fn handle_render_markdown(
         &response,
         Some("markdown-renderer/1"),
     )
+}
+
+/// Read an optional string-to-string object field (`images`, `media`).
+fn string_map(value: &json::Json, field: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    if let Some(json::Json::Object(entries)) = value.get(field) {
+        for (name, entry) in entries {
+            if let Some(entry) = entry.as_str() {
+                map.insert(name.clone(), entry.to_string());
+            }
+        }
+    }
+    map
+}
+
+/// Read the optional `interwiki` object, case-folding prefixes.
+fn interwiki_map(value: &json::Json) -> BTreeMap<String, String> {
+    string_map(value, "interwiki")
+        .into_iter()
+        .map(|(prefix, template)| (prefix.to_lowercase(), template))
+        .collect()
+}
+
+/// Read the optional `existing_titles` array; absence disables red links.
+fn existing_titles(value: &json::Json) -> Option<BTreeSet<String>> {
+    match value.get("existing_titles") {
+        Some(json::Json::Array(entries)) => Some(
+            entries
+                .iter()
+                .filter_map(|entry| entry.as_str().map(str::to_string))
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
+/// Read the optional `thumbnails` object of per-file width-to-URL maps.
+fn thumbnail_map(value: &json::Json) -> ThumbnailMap {
+    let mut thumbnails = ThumbnailMap::new();
+    if let Some(json::Json::Object(files)) = value.get("thumbnails") {
+        for (filename, entry) in files {
+            if let json::Json::Object(widths) = entry {
+                let urls = widths
+                    .iter()
+                    .filter_map(|(width, url)| {
+                        url.as_str().map(|url| (width.clone(), url.to_string()))
+                    })
+                    .collect();
+                thumbnails.insert(filename.clone(), urls);
+            }
+        }
+    }
+    thumbnails
 }
 
 fn tokens_equal(left: &str, right: &str) -> bool {

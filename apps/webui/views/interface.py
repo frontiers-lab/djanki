@@ -14,6 +14,7 @@ from apps.interface.constants import RESERVED_MESSAGE_KEYS, SIDEBAR_KEY
 from apps.interface.services.catalog import message_catalog
 from apps.interface.services.gadgets import gadget_definitions
 from apps.interface.services.messages import normalize_language, site_asset, ui
+from apps.interface.services.sidebar import sidebar_status
 from apps.webui.links import wiki_edit_url
 
 PAGE_SIZE = 100
@@ -34,6 +35,13 @@ def gadgets_view(request) -> HttpResponse:
     if not can(request.user, "edit_interface"):
         return HttpResponseForbidden("You may not edit interface pages.")
 
+    new_name = (request.GET.get("new") or "").strip().strip("-")
+    if new_name:
+        from django.http import HttpResponseRedirect
+
+        safe = "".join(ch for ch in new_name if ch.isalnum() or ch in "-_")[:80]
+        if safe:
+            return HttpResponseRedirect(wiki_edit_url(f"Djanki:Gadget-{safe}"))
     rows = [
         {
             "name": definition.name,
@@ -41,8 +49,14 @@ def gadgets_view(request) -> HttpResponse:
             "description": definition.description,
             "default": definition.default,
             "targets": list(definition.targets),
-            "scripts": list(definition.scripts),
-            "styles": list(definition.styles),
+            "scripts": [
+                {"title": t, "url": wiki_edit_url(t if ":" in t else f"Djanki:{t}")}
+                for t in definition.scripts
+            ],
+            "styles": [
+                {"title": t, "url": wiki_edit_url(t if ":" in t else f"Djanki:{t}")}
+                for t in definition.styles
+            ],
             "errors": list(definition.errors),
             "valid": definition.valid,
             "edit_url": wiki_edit_url(f"Djanki:{definition.name}"),
@@ -65,7 +79,15 @@ def all_messages_view(request) -> HttpResponse:
     if not can(request.user, "read"):
         return HttpResponseForbidden(ui("You may not read this wiki."))
 
-    language = normalize_language(get_language())
+    from django.conf import settings
+
+    requested = (request.GET.get("lang") or "").strip()
+    allowed = {code for code, _name in settings.LANGUAGES}
+    language = (
+        normalize_language(requested)
+        if requested in allowed
+        else normalize_language(get_language())
+    )
     query = (request.GET.get("q") or "").strip()[:255]
     catalogue = message_catalog(language=language, query=query)
     page_obj = Paginator(catalogue, PAGE_SIZE).get_page(request.GET.get("page"))
@@ -90,6 +112,10 @@ def all_messages_view(request) -> HttpResponse:
         "webui/special/all_messages.html",
         {
             "language": language,
+            "languages": [
+                {"code": code, "name": name, "selected": code == language}
+                for code, name in settings.LANGUAGES
+            ],
             "query": query,
             "query_prefix": f"q={quote(query)}&" if query else "",
             "page_obj": page_obj,
@@ -97,6 +123,7 @@ def all_messages_view(request) -> HttpResponse:
             "can_edit": can_edit,
             "assets": assets,
             "sidebar_text": site_asset(SIDEBAR_KEY),
+            "sidebar_status": sidebar_status(),
             "sidebar_edit_url": wiki_edit_url("Djanki:Sidebar"),
             "prev_label": ui("Previous"),
             "next_label": ui("Next"),

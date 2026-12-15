@@ -287,11 +287,19 @@ fn handle_index(
         Json::Number(number) => Some(*number as u64),
         _ => None,
     });
+    let namespace = value
+        .get("namespace")
+        .and_then(|value| match value {
+            Json::Number(number) => Some(*number as u64),
+            _ => None,
+        })
+        .unwrap_or(0);
     let mut index = index.write().expect("index lock");
     let document = match page_id {
         Some(page_id) => Document {
             page_id,
             revision_id: revision_id.unwrap_or(page_id),
+            namespace,
             title: title.to_string(),
             text: document_text.to_string(),
             properties,
@@ -306,6 +314,7 @@ fn handle_index(
             Document {
                 page_id,
                 revision_id: page_id * 100,
+                namespace,
                 title: title.to_string(),
                 text: document_text.to_string(),
                 properties,
@@ -342,17 +351,26 @@ fn handle_search(
         .get("offset")
         .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(0);
+    // Additive namespace filter: `namespace=0,10`; absence searches all,
+    // an empty value matches nothing (database filter semantics).
+    let namespaces: Option<Vec<u64>> = parameters.get("namespace").map(|value| {
+        value
+            .split(',')
+            .filter_map(|token| token.trim().parse::<u64>().ok())
+            .collect()
+    });
     let hits = index
         .read()
         .expect("index lock")
-        .search(raw_query, limit, offset);
+        .search(raw_query, limit, offset, namespaces.as_deref());
     let results: Vec<String> = hits
         .iter()
         .map(|hit| {
             format!(
-                "{{\"page_id\":{},\"revision_id\":{},\"title\":\"{}\",\"snippet\":\"{}\"}}",
+                "{{\"page_id\":{},\"revision_id\":{},\"namespace\":{},\"title\":\"{}\",\"snippet\":\"{}\"}}",
                 hit.page_id,
                 hit.revision_id,
+                hit.namespace,
                 json::escape(&hit.title),
                 json::escape(&hit.snippet)
             )

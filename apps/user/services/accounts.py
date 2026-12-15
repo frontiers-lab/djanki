@@ -114,6 +114,39 @@ def register_user(
 
 
 @transaction.atomic
+def create_account_by_admin(*, actor, username: str, password: str, email: str = "") -> WikiUser:
+    """Create an account on behalf of another person (issue #27).
+
+    Requires ``user.change_user_rights``. Unlike self-service registration
+    this works while open registration is closed and is not keyed to the
+    caller's address, but the shared username rules (including the username
+    blacklist) and the password minimum still apply. The new account joins
+    the base ``user`` group; further groups go through the user-rights UI.
+    The actor is recorded in the private auth audit trail.
+    """
+    require(actor, "change_user_rights")
+    clean_username = validate_username(username)
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise InvalidRegistration(
+            f"Use at least {MIN_PASSWORD_LENGTH} characters for the password."
+        )
+    user = WikiUser.objects.create_user(
+        username=clean_username,
+        email=email.strip(),
+        password=password,
+    )
+    group, _ = Group.objects.get_or_create(name=DEFAULT_GROUP)
+    user.groups.add(group)
+    audit.record_auth_event(
+        event=audit.EVENT_ACCOUNT_CREATED_BY_ADMIN,
+        user=user,
+        identifier=user.get_username(),
+        details={"actor": actor.get_username()},
+    )
+    return user
+
+
+@transaction.atomic
 def soft_delete_user(*, user: WikiUser, actor, reason: str = "") -> WikiUser:
     """Disable an account and revoke every credential it holds.
 

@@ -201,10 +201,13 @@ def validate_properties(value) -> dict:
 
     file_metadata = value.get("file")
     if file_metadata is not None:
-        if not isinstance(file_metadata, dict) or any(
-            not isinstance(item, str) for item in file_metadata.values()
-        ):
-            raise ContentValidationError("properties.file must be an object of strings")
+        if not isinstance(file_metadata, dict):
+            raise ContentValidationError("properties.file must be an object")
+        # The four edited fields are strings; extra keys are preserved verbatim
+        # for forward compatibility, like unknown top-level keys.
+        for key in ("description", "license", "author", "source"):
+            if key in file_metadata and not isinstance(file_metadata[key], str):
+                raise ContentValidationError(f"properties.file.{key} must be a string")
 
     return value
 

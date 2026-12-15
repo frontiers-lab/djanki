@@ -26,6 +26,40 @@
     </section>
   {% endif %}
 
+  {% if queue %}
+    <section class="card">
+      <div class="card__header"><h2 class="card__title">{% ui "Job and outbox status" %}</h2></div>
+      <div class="card__body">
+        <dl class="facts">
+          <dt>{% ui "Jobs" %}</dt>
+          <dd>{{ queue.jobs_total }}{% for status, total in queue.job_counts.items %} · {{ status }}: {{ total }}{% endfor %}</dd>
+          <dt>{% ui "Outbox pending" %}</dt><dd>{{ queue.outbox_pending }}</dd>
+          <dt>{% ui "Outbox delivered" %}</dt><dd>{{ queue.outbox_delivered }}</dd>
+        </dl>
+        {% if queue.recent_jobs %}
+        <h3>{% ui "Unfinished jobs" %}</h3>
+        <div class="table-wrap"><table class="table table--responsive">
+          <thead><tr><th>{% ui "Job" %}</th><th>{% ui "State" %}</th><th>{% ui "Attempts" %}</th><th>{% ui "Run after" %}</th><th>{% ui "Last error" %}</th></tr></thead>
+          <tbody>{% for job in queue.recent_jobs %}<tr>
+            <td>{{ job.type }} <span class="faint">#{{ job.pk }}</span></td><td>{{ job.status }}</td>
+            <td>{{ job.attempts }}/{{ job.max_attempts }}</td><td>{{ job.run_after|date:"Y-m-d H:i" }}</td>
+            <td>{{ job.last_error|truncatechars:120 }}</td>
+          </tr>{% endfor %}</tbody></table></div>
+        {% endif %}
+        {% if queue.recent_outbox %}
+        <h3>{% ui "Pending outbox events" %}</h3>
+        <div class="table-wrap"><table class="table table--responsive">
+          <thead><tr><th>{% ui "Event" %}</th><th>{% ui "Aggregate" %}</th><th>{% ui "Attempts" %}</th><th>{% ui "Next attempt" %}</th><th>{% ui "Last error" %}</th></tr></thead>
+          <tbody>{% for event in queue.recent_outbox %}<tr>
+            <td>{{ event.event_type }}</td><td>{{ event.aggregate_type }} {{ event.aggregate_id }}</td>
+            <td>{{ event.attempts }}</td><td>{{ event.next_attempt_at|date:"Y-m-d H:i"|default:"—" }}</td>
+            <td>{{ event.last_error|truncatechars:120 }}</td>
+          </tr>{% endfor %}</tbody></table></div>
+        {% endif %}
+      </div>
+    </section>
+  {% endif %}
+
   {% for action in actions %}
     <section class="card">
       <div class="card__header"><h2 class="card__title">{{ action.label }}</h2></div>

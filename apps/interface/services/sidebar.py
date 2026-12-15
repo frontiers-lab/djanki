@@ -478,13 +478,39 @@ def build_sidebar_navigation() -> list[NavGroup] | None:
     parsed = parse_sidebar(text)
     if not parsed.is_valid:
         if parsed.errors:
-            logger.debug("Invalid Djanki:Sidebar: %s", "; ".join(parsed.errors))
+            logger.warning(
+                "Invalid Djanki:Sidebar, using built-in navigation: %s", "; ".join(parsed.errors)
+            )
         return None
     groups = resolve_sidebar(parsed)
     if not groups:
         return None
     cache.set(cache_key, groups, CACHE_TTL_SECONDS)
     return groups
+
+
+def sidebar_status() -> dict[str, object]:
+    """Return the honest state of ``Djanki:Sidebar`` for administrator surfaces.
+
+    ``state`` is ``absent`` (no page), ``empty``, ``invalid`` (parse errors or
+    overflow), ``no_links`` (parses but no target resolves) or ``active``
+    (actually supplying the navigation). Only ``active`` may be reported as
+    supplying navigation; every other state uses the built-in fallback, and
+    ``errors`` carries the parse diagnostics so a broken page is fixable
+    instead of silently ignored.
+    """
+    text = site_asset(SIDEBAR_KEY)
+    if not text:
+        return {"state": "absent", "errors": [], "groups": 0}
+    if not text.strip():
+        return {"state": "empty", "errors": [], "groups": 0}
+    parsed = parse_sidebar(text)
+    if not parsed.is_valid:
+        return {"state": "invalid", "errors": list(parsed.errors), "groups": 0}
+    groups = resolve_sidebar(parsed)
+    if not groups:
+        return {"state": "no_links", "errors": list(parsed.errors), "groups": 0}
+    return {"state": "active", "errors": list(parsed.errors), "groups": len(groups)}
 
 
 def _normalize_path(value: str) -> str:
@@ -568,5 +594,6 @@ __all__ = [
     "build_sidebar_navigation",
     "parse_sidebar",
     "resolve_sidebar",
+    "sidebar_status",
     "with_active_items",
 ]

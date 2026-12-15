@@ -14,6 +14,16 @@
   <nav class="page-tabs" aria-label="{% translate 'Notification filters' %}">
     <a class="page-tabs__link" href="{% url 'wiki-notifications' %}" {% if not unread_only %}aria-current="page"{% endif %}>{% translate "All" %}</a>
     <a class="page-tabs__link" href="{% url 'wiki-notifications' %}?unread=1" {% if unread_only %}aria-current="page"{% endif %}>{% translate "Unread" %}{% if unread_count %} ({{ unread_count }}){% endif %}</a>
+    <form method="get" class="inline-form">
+      {% if unread_only %}<input type="hidden" name="unread" value="1">{% endif %}
+      <label class="visually-hidden" for="notification-type">{% translate "Type" %}</label>
+      <select class="select" id="notification-type" name="type" onchange="this.form.submit()">
+        <option value=""{% if not type_filter %} selected{% endif %}>{% translate "All types" %}</option>
+        {% for entry in notification_types %}
+          <option value="{{ entry.value }}"{% if entry.value == type_filter %} selected{% endif %}>{{ entry.label }}</option>
+        {% endfor %}
+      </select>
+    </form>
     <span class="page-tabs__spacer"></span>
     {% if unread_count %}
       <form method="post" action="{% url 'wiki-notifications' %}" class="inline-form">
@@ -30,10 +40,13 @@
         <article class="notification-item{% if row.is_unread %} is-unread{% endif %}">
           <div class="notification-item__body">
             <h2 class="notification-item__title">
-              {% if row.revision_url %}
-                <a href="{{ row.revision_url }}">{{ row.notification.title }}</a>
-              {% elif row.page_url %}
-                <a href="{{ row.page_url }}">{{ row.notification.title }}</a>
+              {% if row.revision_url or row.page_url %}
+                <form method="post" action="{% url 'wiki-notifications' %}" class="inline-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="open">
+                  <input type="hidden" name="notification_id" value="{{ row.notification.pk }}">
+                  <button class="button button--link" type="submit">{{ row.notification.title }}</button>
+                </form>
               {% else %}
                 {{ row.notification.title }}
               {% endif %}

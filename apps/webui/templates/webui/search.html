@@ -1,7 +1,32 @@
 {% extends base_template|default:"webui/base.html" %}
 {% load i18n interface_tags webui_tags %}
 
-{% block title %}{% ui "Search" %} — Djanki{% endblock %}
+{% block title %}{% ui "Search" %} — Djanki<script>
+document.querySelectorAll("[data-suggest-url]").forEach(function (input) {
+  var list = document.getElementById(input.getAttribute("list"));
+  if (!list) return;
+  var timer;
+  input.addEventListener("input", function () {
+    clearTimeout(timer);
+    var q = input.value.trim();
+    if (q.length < 2) return;
+    timer = setTimeout(function () {
+      fetch(input.dataset.suggestUrl + "?q=" + encodeURIComponent(q))
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          list.innerHTML = "";
+          (data[1] || []).forEach(function (title) {
+            var option = document.createElement("option");
+            option.value = title;
+            list.appendChild(option);
+          });
+        })
+        .catch(function () {});
+    }, 200);
+  });
+});
+</script>
+{% endblock %}
 
 {% block content %}
 <div class="page-column">
@@ -17,16 +42,17 @@
   <form class="filter" method="get" action="{% url 'wiki-search' %}" role="search">
     <div class="field">
       <label class="field__label" for="search-query">{% ui "Search pages" %}</label>
-      <input class="input filter__input" id="search-query" type="search" name="q" value="{{ query }}" placeholder="{% ui 'Search titles and text' %}" maxlength="255">
+      <input class="input filter__input" id="search-query" type="search" name="q" value="{{ query }}" placeholder="{% ui 'Search titles and text' %}" maxlength="255" autocomplete="off" list="search-suggestions" data-suggest-url="{% url 'api-search-opensearch' %}">
+      <datalist id="search-suggestions"></datalist>
+      <p class="field__hint">{% ui "Search matches titles and page text. Pick one or more namespaces to narrow the results; leave all unchecked to search everywhere." %}</p>
     </div>
     <div class="field">
       <label class="field__label" for="search-namespace">{% ui "Namespace" %}</label>
-      <select class="select" id="search-namespace" name="namespace">
-        <option value=""{% if selected_namespace is None %} selected{% endif %}>{% ui "All" %}</option>
+      <div id="search-namespace">
         {% for namespace in namespaces %}
-          <option value="{{ namespace.id }}"{% if namespace.id == selected_namespace %} selected{% endif %}>{% if namespace.name %}{{ namespace.name }}{% else %}{% ui "(Main)" %}{% endif %}</option>
+          <label class="checkbox"><input type="checkbox" name="namespace" value="{{ namespace.id }}"{% if namespace.id in selected_namespaces %} checked{% endif %}> {% if namespace.name %}{{ namespace.name }}{% else %}{% ui "(Main)" %}{% endif %}</label>
         {% endfor %}
-      </select>
+      </div>
     </div>
     <button class="button button--primary" type="submit">{% icon "search" %}{% ui "Search" %}</button>
   </form>
@@ -40,6 +66,10 @@
             {% if result.snippet_html %}
               <p class="list__note">{{ result.snippet_html|safe }}</p>
             {% endif %}
+            <p class="list__note faint">
+              {% if result.namespace_name %}{{ result.namespace_name }} · {% endif %}
+              {% ui "Updated" %} {{ result.updated_at|date:"Y-m-d H:i" }}
+            </p>
           </li>
         {% endfor %}
       </ul>

@@ -7,7 +7,7 @@
   <header class="doc-head">
     <h1 class="doc-title">{% ui "Compare pages" %}</h1>
     <p class="doc-subtitle">
-      {% ui "Show the main-slot differences between two pages or revisions side by side." %}
+      {% ui "Show the differences between two pages or revisions side by side." %}
     </p>
   </header>
 
@@ -56,6 +56,24 @@
             {% endfor %}
           </tbody>
         </table>
+        {% for slot in slot_diffs %}
+          {% if slot.role != "main" %}
+            <h3>{{ slot.role }}</h3>
+            {% if slot.changes %}
+              <ul class="listing">
+                {% for change in slot.changes %}
+                  <li class="listing__item"><code>{{ change.key }}</code> {{ change.change }}: <code>{{ change.old }}</code> &rarr; <code>{{ change.new }}</code></li>
+                {% endfor %}
+              </ul>
+            {% elif slot.kind == "model_changed" %}
+              <p class="muted">{% ui "Content model changed from %(old)s to %(new)s." old=slot.old_model new=slot.new_model %}</p>
+            {% elif slot.kind == "missing_slot" %}
+              <p class="muted">{% ui "This slot exists in only one of the two revisions." %}</p>
+            {% else %}
+              <p class="muted">{% ui "No difference in this slot." %}</p>
+            {% endif %}
+          {% endif %}
+        {% endfor %}
       </div>
     </section>
   {% endif %}

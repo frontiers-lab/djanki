@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 
 from django.db import transaction
 from django.utils import timezone
@@ -30,14 +31,19 @@ def protect_page(
     reason: str = "",
     expires_at=None,
     cascade: bool = False,
+    expiries: dict[str, datetime | None] | None = None,
+    cascades: dict[str, bool] | None = None,
     tags: Sequence[str] | None = None,
 ) -> WriteResult[Page]:
     """Update structured page protection rows and append a change log.
 
     ``protection`` maps an action (``edit``/``move``/``delete``/``create``) to a level
-    (``open``/``autoconfirmed``/``sysop``). ``expires_at`` applies to every action in
-    the request; ``None`` means indefinite. ``tags`` are recorded on the operation-log
-    details because protection writes no revision.
+    (``open``/``autoconfirmed``/``sysop``). ``expires_at``/``cascade`` are the shared
+    defaults for every action in the request; ``expiries``/``cascades`` override them
+    per action so an editor that displays each row separately never rewrites a
+    differing expiry or cascade flag it did not touch. ``None`` expiry means
+    indefinite. ``tags`` are recorded on the operation-log details because protection
+    writes no revision.
 
     ``protection.change`` fires once per requested action immediately before its
     row is created, updated or deleted; a listener may raise ``HookVeto`` to abort
@@ -55,6 +61,14 @@ def protect_page(
             raise ContentValidationError(f"Unknown protection level: {level}")
     if expires_at is not None and expires_at <= timezone.now():
         raise ContentValidationError("expires_at must be in the future")
+    for action, expiry in (expiries or {}).items():
+        if action not in allowed_actions:
+            raise ContentValidationError(f"Unknown protection action: {action}")
+        if expiry is not None and expiry <= timezone.now():
+            raise ContentValidationError("expires_at must be in the future")
+    for action in cascades or {}:
+        if action not in allowed_actions:
+            raise ContentValidationError(f"Unknown protection action: {action}")
 
     with transaction.atomic():
         try:
@@ -67,14 +81,16 @@ def protect_page(
         tag_names = validated_tag_names(tags, actor=author)
 
         for action, level in protection.items():
+            action_expires = (expiries or {}).get(action, expires_at)
+            action_cascade = (cascades or {}).get(action, cascade)
             try:
                 emit_protection_before_change(
                     page_id=page.pk,
                     actor=author,
                     action=action,
                     level=level,
-                    expires_at=expires_at,
-                    cascade=cascade,
+                    expires_at=action_expires,
+                    cascade=action_cascade,
                     reason=reason,
                 )
             except HookVeto as exc:
@@ -99,16 +115,16 @@ def protect_page(
                     page=page,
                     action=action,
                     level=level,
-                    cascade=cascade,
-                    expires_at=expires_at,
+                    cascade=action_cascade,
+                    expires_at=action_expires,
                     set_by=author,
                     set_by_name=actor_name(author),
                     reason=reason,
                 )
             else:
                 existing.level = level
-                existing.cascade = cascade
-                existing.expires_at = expires_at
+                existing.cascade = action_cascade
+                existing.expires_at = action_expires
                 existing.set_by = author
                 existing.set_by_name = actor_name(author)
                 existing.set_at = timezone.now()
@@ -125,7 +141,7 @@ def protect_page(
                     ]
                 )
 
-            if old_level != level or old_expires != expires_at or old_cascade != cascade:
+            if old_level != level or old_expires != action_expires or old_cascade != action_cascade:
                 changed = True
                 ProtectionLog.objects.create(
                     page=page,
@@ -133,8 +149,8 @@ def protect_page(
                     old_level=old_level,
                     new_level=level,
                     old_cascade=old_cascade,
-                    new_cascade=cascade if level != ProtectionLevel.OPEN else False,
-                    expires_at=expires_at,
+                    new_cascade=action_cascade if level != ProtectionLevel.OPEN else False,
+                    expires_at=action_expires,
                     reason=reason,
                     changed_by=author,
                     changed_by_name=actor_name(author),
@@ -152,7 +168,12 @@ def protect_page(
                 details={
                     "protection": protection,
                     "cascade": cascade,
+                    "cascades": cascades or {},
                     "expires_at": expires_at.isoformat() if expires_at is not None else None,
+                    "expiries": {
+                        action: expiry.isoformat() if expiry is not None else None
+                        for action, expiry in (expiries or {}).items()
+                    },
                     "tags": tag_names,
                 },
             )

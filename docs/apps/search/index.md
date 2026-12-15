@@ -112,18 +112,27 @@ makes search replaceable. Two implementations satisfy search-v1:
   `DJANKI_INTERNAL_TOKEN`. Set `DJANKI_SEARCH_INDEX_PATH` to persist the index as
   an append-only JSONL log replayed at startup; without it the index is in memory.
 - **Database projection** — `SearchDocument` with `icontains` matching, the default
-  query path for the public REST API and the web UI.
+  query path and the fallback when the Rust service is unconfigured or fails.
 
 Both implementations exclude the `MediaWiki` namespace (interface configuration is
 not content) and a suppressed current revision. The projection deletes the row, and
 the remote indexer plus its database revalidation refuse to index or return one.
 
-Django switches the internal search endpoint to the Rust service when
-`DJANKI_SEARCH_SERVICE_URL` is set **and** `DJANKI_OUTBOX_SINK` points at
-`apps.search.services.remote.push_event`; otherwise it stays on the database path
-(fail closed). Remote hits are re-checked against the database visibility rules
-before they are returned, so a stale index cannot leak deleted or suppressed
-pages. The client opens internal URLs through `common.utils.internal_urlopen`,
+Django switches the user search paths (REST `GET /api/v1/search/`, the web UI
+`/search/`, MediaWiki `list=search`) and the internal search endpoint to the
+Rust service when `DJANKI_SEARCH_SERVICE_URL` is set **and**
+`DJANKI_OUTBOX_SINK` points at `apps.search.services.remote.push_event`;
+otherwise they stay on the database path (fail closed), and a service failure
+falls back to the database projection instead of erroring
+(`remote_search_documents()` returns `None` for "use the database"). Remote
+hits are re-checked against the database visibility rules and the namespace
+filter before they are returned, so a stale index cannot leak deleted,
+suppressed or out-of-namespace pages; row metadata comes from the database and
+the remote snippet is cleaned to plain text. REST/web-UI remote results are
+the contract's top 100 hits, paginated in memory. Index documents carry the
+page `namespace` (the Rust service filters on the additive `namespace=0,10`
+parameter) and code-model pages contribute their title only, matching the
+database projection; Rust snippets strip markup like `plain_snippet_text`. The client opens internal URLs through `common.utils.internal_urlopen`,
 which bypasses system and environment HTTP proxies so the internal token is never
 forwarded to an ambient proxy. Index maintenance is driven by the outbox:
 
@@ -149,7 +158,8 @@ visible current page.
 
 The Rust index persists through `DJANKI_SEARCH_INDEX_PATH` (append-only JSONL,
 replayed at startup); if that variable is unset, a restart requires
-`push_search_index`. Relevance ranking (tantivy/OpenSearch) remains. The database projection stays the
-public read path until the gateway tier is built; both satisfy the same contract.
+`push_search_index`. Logs written before namespaces were indexed replay those
+documents as main-namespace until the next `push_search_index`. Relevance
+ranking (tantivy/OpenSearch) remains.
 The database path ranks title matches first, then update time; the Rust index ranks
 title matches first, then page id. Order is not fixed by search-v1.

@@ -127,6 +127,7 @@ mod tests {
         log.append_upsert(&Document {
             page_id: 1,
             revision_id: 10,
+            namespace: 4,
             title: "Coast".into(),
             text: "A lighthouse".into(),
             properties: "{}".into(),
@@ -134,6 +135,7 @@ mod tests {
         log.append_upsert(&Document {
             page_id: 2,
             revision_id: 20,
+            namespace: 0,
             title: "Mountain".into(),
             text: "A peak".into(),
             properties: "{}".into(),
@@ -142,7 +144,8 @@ mod tests {
 
         let index = log.load();
         assert_eq!(index.len(), 1);
-        assert_eq!(index.search("lighthouse", 10, 0)[0].page_id, 1);
+        assert_eq!(index.search("lighthouse", 10, 0, None)[0].page_id, 1);
+        assert_eq!(index.search("lighthouse", 10, 0, Some(&[4])).len(), 1);
         let _ = fs::remove_file(path);
     }
 
@@ -153,6 +156,7 @@ mod tests {
         log.append_upsert(&Document {
             page_id: 1,
             revision_id: 10,
+            namespace: 4,
             title: "Coast".into(),
             text: "Text".into(),
             properties: "{}".into(),

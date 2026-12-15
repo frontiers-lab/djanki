@@ -6,6 +6,10 @@
 {% block og_title %}{{ title }}{% endblock %}
 {% block open_graph_extra %}
   <meta property="article:modified_time" content="{{ revision.created_at|date:'c' }}">
+  {% if og_image_url %}
+  <meta property="og:image" content="{{ og_image_url }}">
+  <meta name="twitter:image" content="{{ og_image_url }}">
+  {% endif %}
   {% if meta_structured_data %}
     <script type="application/ld+json">{{ meta_structured_data|safe }}</script>
   {% endif %}
@@ -76,6 +80,17 @@
         {% endif %}
         <a class="action-menu__item" href="{% url 'wiki-paragraphs' title=title %}">{% icon "list" %}{% ui "Paragraph review" %}</a>
         <a class="action-menu__item" href="{% url 'wiki-special-page-info' %}?title={{ title|urlencode }}">{% icon "info" %}{% ui "Page information" %}</a>
+        <a class="action-menu__item" href="{{ slots_url }}">{% icon "list" %}{% ui "Revision slots" %}</a>
+        {% if can_suppress %}
+        <form class="inline-form" method="post" action="{% url 'wiki-suppress-page' page_id=page.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="suppressed" value="{% if page.is_suppressed %}false{% else %}true{% endif %}">
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button class="action-menu__item" type="submit">{% icon "shield" %}{% if page.is_suppressed %}{% ui "Unsuppress page" %}{% else %}{% ui "Suppress page" %}{% endif %}</button>
+        </form>
+        {% endif %}
+        <a class="action-menu__item" href="{% url 'wiki-special-listing' 'what-links-here' %}?title={{ title|urlencode }}">{% icon "link" %}{% ui "What links here" %}</a>
+        <a class="action-menu__item" href="{% url 'wiki-special-listing' 'related-changes' %}?title={{ title|urlencode }}">{% icon "clock" %}{% ui "Related changes" %}</a>
       </div>
     </details>
   </nav>
@@ -86,6 +101,23 @@
       <ol class="outline__list" data-outline-list></ol>
     </nav>
   </details>
+
+  {% if is_redirect_source %}
+    <div class="notice" role="note">
+      <span class="notice__text">
+        {% ui "This page is a redirect to" %} <a href="{% url 'wiki-page' title=redirect_target_title %}">{{ redirect_target_title }}</a>.
+        <a href="{% url 'wiki-edit' title=title %}?redirect=no">{% ui "Edit the redirect page" %}</a> ·
+        <a href="{% url 'wiki-special-redirects' %}?source={{ title|urlencode }}">{% ui "Manage redirects" %}</a>
+      </span>
+    </div>
+  {% endif %}
+  {% if infobox_rows %}
+    <aside class="card infobox">
+      <div class="card__body"><dl class="facts">
+        {% for row in infobox_rows %}{% if row.key %}<dt>{{ row.key }}</dt><dd>{{ row.value }}</dd>{% endif %}{% endfor %}
+      </dl></div>
+    </aside>
+  {% endif %}
 
   <div class="doc-body">
     {% if is_hidden_category %}
@@ -124,6 +156,24 @@
           {% endfor %}
         </ul>
       </section>
+    {% endif %}
+
+    {% if category_file_rows %}
+      <section class="section">
+        <h2 class="section__title">{% ui "Files in this category" %}</h2>
+        <ul class="list">
+          {% for row in category_file_rows %}
+            <li class="list__item"><a class="list__title" href="{{ row.page_url }}">{{ row.title }}</a></li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+    {% if category_page_obj and category_page_obj.paginator.num_pages > 1 %}
+      <nav class="pager">
+        {% if category_page_obj.has_previous %}<a class="button button--quiet" href="?category_page={{ category_page_obj.previous_page_number }}">{% ui "Previous" %}</a>{% endif %}
+        <span class="muted">{{ category_page_obj.number }} / {{ category_page_obj.paginator.num_pages }}</span>
+        {% if category_page_obj.has_next %}<a class="button button--quiet" href="?category_page={{ category_page_obj.next_page_number }}">{% ui "Next" %}</a>{% endif %}
+      </nav>
     {% endif %}
 
     {% if page_category_rows %}

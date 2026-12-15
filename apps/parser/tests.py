@@ -694,10 +694,23 @@ def test_remote_parser_uses_the_service_and_token(parser_service):
     assert state["body"]["images"] == {"Photo.jpg": "/api/v1/files/1/"}
     assert "thumbnails" not in state["body"]
     thumbnails = {"Photo.jpg": {"200": "/api/v1/files/1/thumb/200/"}}
-    parser.render_html("[[File:Photo.jpg|200px]]", thumbnail_map=thumbnails)
+    media = {"Song.mp3": "audio/mpeg"}
+    parser.render_html("[[File:Photo.jpg|200px]]", thumbnail_map=thumbnails, media_map=media)
     assert state["body"]["thumbnails"] == thumbnails
+    assert state["body"]["media"] == media
     assert parser.render_markdown("# Title") == "<h1>Title</h1>\n"
     assert state["path"] == "/internal/v1/render-markdown"
+    parser.render_markdown(
+        "[[Missing]] [[File:Photo.jpg|200px]] [[File:Song.mp3]]",
+        interwiki_map={"w": "https://en.wikipedia.org/wiki/$1"},
+        existing_titles=set(),
+        thumbnail_map=thumbnails,
+        media_map=media,
+    )
+    assert state["body"]["interwiki"] == {"w": "https://en.wikipedia.org/wiki/$1"}
+    assert state["body"]["existing_titles"] == []
+    assert state["body"]["thumbnails"] == thumbnails
+    assert state["body"]["media"] == media
     facts = parser.parse_markdown("[[Foo]] {{Bar}} [x](https://e.com)")
     assert facts.link_targets == ["Foo"]
     assert facts.template_targets == ["Bar"]

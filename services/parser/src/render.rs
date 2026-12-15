@@ -49,6 +49,8 @@ struct RenderContext<'a> {
     /// File-name to download-URL map for `<img>` rendering.
     images: &'a BTreeMap<String, String>,
     thumbnails: Option<&'a ThumbnailMap>,
+    /// File-name to MIME type map selecting audio/video markup.
+    media: Option<&'a MediaMap>,
     /// Case-folded prefix to absolute URL template for interwiki links.
     interwiki: &'a BTreeMap<String, String>,
     /// Renderer title keys that resolve to an existing page, if the caller knows.
@@ -116,10 +118,36 @@ pub fn render_html_with_thumbnails(
     existing_titles: Option<&BTreeSet<String>>,
     thumbnails: Option<&ThumbnailMap>,
 ) -> String {
+    render_html_with_maps(
+        wikitext,
+        link_prefix,
+        images,
+        interwiki,
+        existing_titles,
+        thumbnails,
+        None,
+    )
+}
+
+/// Render wikitext with thumbnail and audio/video media hints.
+///
+/// A mapped file whose MIME type in `media` starts with `audio/` or `video/`
+/// renders a controls element instead of an image, matching the Python
+/// reference renderer; other MIME types keep image markup.
+pub fn render_html_with_maps(
+    wikitext: &str,
+    link_prefix: &str,
+    images: &BTreeMap<String, String>,
+    interwiki: &BTreeMap<String, String>,
+    existing_titles: Option<&BTreeSet<String>>,
+    thumbnails: Option<&ThumbnailMap>,
+    media: Option<&MediaMap>,
+) -> String {
     let ctx = RenderContext {
         link_prefix,
         images,
         thumbnails,
+        media,
         interwiki,
         existing_titles,
     };
@@ -1435,7 +1463,7 @@ fn render_internal_link(
     let raw_target: String = target_part.iter().collect();
     let caption_text = caption.map(|caption| caption.iter().collect::<String>());
     Some((
-        render_wiki_link_with_thumbnails(
+        render_wiki_link_with_maps(
             &raw_target,
             caption_text.as_deref(),
             ctx.link_prefix,
@@ -1443,6 +1471,7 @@ fn render_internal_link(
             ctx.interwiki,
             ctx.existing_titles,
             ctx.thumbnails,
+            ctx.media,
         ),
         end + 2,
     ))
@@ -1472,10 +1501,22 @@ pub fn render_wiki_link(
     interwiki: &BTreeMap<String, String>,
     existing_titles: Option<&BTreeSet<String>>,
 ) -> String {
-    render_wiki_link_with_thumbnails(raw_target, caption, link_prefix, images, interwiki, existing_titles, None)
+    render_wiki_link_with_maps(
+        raw_target,
+        caption,
+        link_prefix,
+        images,
+        interwiki,
+        existing_titles,
+        None,
+        None,
+    )
 }
 
-fn render_wiki_link_with_thumbnails(
+/// Render one wiki link with thumbnail and media hints (see
+/// [`render_html_with_maps`]).
+#[allow(clippy::too_many_arguments)]
+pub fn render_wiki_link_with_maps(
     raw_target: &str,
     caption: Option<&str>,
     link_prefix: &str,
@@ -1483,6 +1524,7 @@ fn render_wiki_link_with_thumbnails(
     interwiki: &BTreeMap<String, String>,
     existing_titles: Option<&BTreeSet<String>>,
     thumbnails: Option<&ThumbnailMap>,
+    media: Option<&MediaMap>,
 ) -> String {
     let raw_target = raw_target.trim();
     let target = raw_target.split('#').next().unwrap_or("").trim();
@@ -1533,6 +1575,11 @@ fn render_wiki_link_with_thumbnails(
                 filename.to_string()
             };
             if let Some(url) = images.get(&filename) {
+                if let Some(mime) = media.and_then(|map| map.get(&filename)) {
+                    if mime.starts_with("audio/") || mime.starts_with("video/") {
+                        return render_media(url, &filename, mime);
+                    }
+                }
                 return render_image(url, &filename, caption, thumbnails.and_then(|map| map.get(&filename)));
             }
             let href = format!("{link_prefix}{}", encode_title(target));
@@ -1561,6 +1608,26 @@ fn render_wiki_link_with_thumbnails(
 
 /// Per-file thumbnail URLs indexed by rendered width.
 pub type ThumbnailMap = BTreeMap<String, BTreeMap<String, String>>;
+
+/// Per-file MIME types selecting audio/video markup for mapped files.
+pub type MediaMap = BTreeMap<String, String>;
+
+/// Render a mapped audio/video file as a controls element.
+///
+/// Only the `audio/` and `video/` prefixes select an element; the filename is
+/// escaped fallback text, matching the Python reference renderer.
+fn render_media(media_url: &str, filename: &str, mime_type: &str) -> String {
+    let tag = if mime_type.starts_with("audio/") {
+        "audio"
+    } else {
+        "video"
+    };
+    format!(
+        "<{tag} controls src=\"{}\">{}</{tag}>",
+        escape_html(media_url),
+        escape_html(filename)
+    )
+}
 
 fn render_image(image_url: &str, filename: &str, caption: Option<&str>, thumbnails: Option<&BTreeMap<String, String>>) -> String {
     let options = file_parameters(caption);
@@ -1920,6 +1987,33 @@ mod tests {
             );
             assert!(html.contains(&format!("src=\"{url}\"")), "{html}");
         }
+    }
+
+    #[test]
+    fn renders_audio_and_video_media_but_not_other_mime_types() {
+        let images = BTreeMap::from([
+            ("Song.mp3".to_string(), "/files/song".to_string()),
+            ("Clip.mp4".to_string(), "/files/clip".to_string()),
+            ("Photo.jpg".to_string(), "/files/photo".to_string()),
+        ]);
+        let media = MediaMap::from([
+            ("Song.mp3".to_string(), "audio/mpeg".to_string()),
+            ("Clip.mp4".to_string(), "video/mp4".to_string()),
+            ("Photo.jpg".to_string(), "image/jpeg".to_string()),
+        ]);
+        let html = render_html_with_maps(
+            "[[File:Song.mp3]] [[File:Clip.mp4]] [[File:Photo.jpg]]",
+            "/wiki/",
+            &images,
+            &BTreeMap::new(),
+            None,
+            None,
+            Some(&media),
+        );
+        assert_eq!(
+            html,
+            "<p><audio controls src=\"/files/song\">Song.mp3</audio> <video controls src=\"/files/clip\">Clip.mp4</video> <img src=\"/files/photo\" alt=\"Photo.jpg\"></p>"
+        );
     }
 
     #[test]

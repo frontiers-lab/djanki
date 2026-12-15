@@ -1,0 +1,38 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+{% block title %}{% ui "Site configuration" %} — Djanki{% endblock %}
+{% block special %}
+<header class="doc-head">
+  <h1 class="doc-title">{% ui "Site configuration" %}</h1>
+  <p class="doc-subtitle">{% ui "Site-wide switches and blacklists. Changes take effect immediately." %}</p>
+</header>
+{% if form.non_field_errors %}<div class="notice notice--danger" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+<form class="form" method="post">
+  {% csrf_token %}
+  <section class="card"><div class="card__body">
+    <div class="field">{{ form.site_name.label_tag }}{{ form.site_name }}{{ form.site_name.errors }}</div>
+    <div class="field field--checkbox"><label>{{ form.anonymous_read }} {{ form.anonymous_read.label }}</label></div>
+    <div class="field field--checkbox"><label>{{ form.open_registration }} {{ form.open_registration.label }}</label></div>
+    <div class="field field--checkbox"><label>{{ form.email_enabled }} {{ form.email_enabled.label }}</label></div>
+    <div class="field">{{ form.autoconfirm_age_days.label_tag }}{{ form.autoconfirm_age_days }}{{ form.autoconfirm_age_days.errors }}</div>
+    <div class="field">{{ form.autoconfirm_edit_count.label_tag }}{{ form.autoconfirm_edit_count }}{{ form.autoconfirm_edit_count.errors }}</div>
+  </div></section>
+  <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Blacklists" %}</h2></div>
+    <div class="card__body">
+      <p class="field__hint">{% ui "One case-insensitive regular expression per line. Blank lines and lines starting with # are ignored. Saved patterns apply to the next write; no restart is needed." %}</p>
+      <div class="field">{{ form.title_blacklist.label_tag }}{{ form.title_blacklist }}{{ form.title_blacklist.errors }}<p class="field__hint">{{ form.title_blacklist.help_text }}</p></div>
+      <div class="field">{{ form.username_blacklist.label_tag }}{{ form.username_blacklist }}{{ form.username_blacklist.errors }}<p class="field__hint">{{ form.username_blacklist.help_text }}</p></div>
+      <div class="field">{{ form.spam_blacklist.label_tag }}{{ form.spam_blacklist }}{{ form.spam_blacklist.errors }}<p class="field__hint">{{ form.spam_blacklist.help_text }}</p></div>
+      {% if env_blacklists.title or env_blacklists.username or env_blacklists.spam %}
+      <h3>{% ui "Environment blacklist layer (read-only)" %}</h3>
+      <p class="field__hint">{% ui "These deployment patterns also apply and cannot be removed here." %}</p>
+      {% if env_blacklists.title %}<p><strong>{% ui "Title blacklist" %}</strong></p><pre>{{ env_blacklists.title }}</pre>{% endif %}
+      {% if env_blacklists.username %}<p><strong>{% ui "Username blacklist" %}</strong></p><pre>{{ env_blacklists.username }}</pre>{% endif %}
+      {% if env_blacklists.spam %}<p><strong>{% ui "Spam blacklist" %}</strong></p><pre>{{ env_blacklists.spam }}</pre>{% endif %}
+      {% endif %}
+    </div>
+  </section>
+  <div class="form-actions"><button class="button button--primary" type="submit">{% ui "Save" %}</button></div>
+</form>
+{% endblock %}

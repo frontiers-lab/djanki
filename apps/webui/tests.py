@@ -522,7 +522,7 @@ def test_search_view_filters_by_namespace(user):
     assert b"Namespace web template" in response.content
     assert b"Ordinary article" not in response.content
     assert b'name="namespace"' in response.content
-    assert b'<option value="10" selected' in response.content
+    assert b'name="namespace" value="10" checked' in response.content
 
 
 def test_search_view_preserves_namespace_across_pages(user):

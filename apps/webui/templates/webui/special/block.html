@@ -71,4 +71,23 @@
       </div>
     </section>
   {% endif %}
+  {% if history %}
+    <section class="card">
+      <div class="card__header"><h2 class="card__title">{% ui "Block history" %}</h2></div>
+      <div class="table-wrap"><table class="table table--responsive">
+        <thead><tr><th>{% ui "Start" %}</th><th>{% ui "Expiry" %}</th><th>{% ui "By" %}</th><th>{% ui "Reason" %}</th><th>{% ui "State" %}</th></tr></thead>
+        <tbody>
+        {% for block in history %}
+          <tr>
+            <td>{{ block.start_at|date:"Y-m-d H:i" }}</td>
+            <td>{% if block.expires_at %}{{ block.expires_at|date:"Y-m-d H:i" }}{% else %}{% ui "indefinite" %}{% endif %}</td>
+            <td>{{ block.blocked_by_name|default:"—" }}</td>
+            <td>{{ block.reason|default:"—" }}{% if block.unblock_reason %}<br><span class="muted">{% ui "Lifted" %}: {{ block.unblock_reason }}</span>{% endif %}</td>
+            <td>{% if block.is_active %}<span class="chip chip--danger">{% ui "active" %}</span>{% elif block.unblocked_at %}<span class="chip">{% ui "lifted" %}</span>{% else %}<span class="chip">{% ui "expired" %}</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </section>
+  {% endif %}
 {% endblock %}

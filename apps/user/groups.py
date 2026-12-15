@@ -15,12 +15,14 @@ GROUP_PERMISSIONS = {
         "core.read",
         "core.edit_page",
         "core.move_page",
+        "file.move_file",
         "core.apply_change_tags",
     ],
     "autoconfirmed": [
         "core.read",
         "core.edit_page",
         "core.move_page",
+        "file.move_file",
         "core.apply_change_tags",
         "user.send_email",
         "file.upload_file",
@@ -36,16 +38,20 @@ GROUP_PERMISSIONS = {
         "core.rollback",
         "core.import_data",
         "core.export_data",
+        "core.run_maintenance",
+        "file.move_file",
         "user.block_user",
         "user.unblock_user",
         "user.change_user_rights",
         "core.manage_change_tags",
         "core.apply_change_tags",
+        "core.manage_site_config",
     ],
     "interface-admin": [
         "core.read",
         "core.edit_page",
         "core.move_page",
+        "file.move_file",
         "core.edit_interface",
         "core.edit_content_model",
     ],
@@ -64,6 +70,7 @@ GROUP_PERMISSIONS = {
     "bureaucrat": [
         "core.read",
         "user.change_user_rights",
+        "core.manage_site_config",
     ],
 }
 

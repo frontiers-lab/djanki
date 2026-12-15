@@ -73,12 +73,21 @@ def build_file_properties(
     author: str,
     source: str,
 ) -> dict:
-    """Return a copy of ``properties`` with the file metadata object set."""
+    """Return a copy of ``properties`` with the file metadata object set.
+
+    Extra keys already present in ``properties.file`` (written through the API
+    or by an importer) are preserved; only the four edited fields are replaced.
+    """
     updated = copy_properties(properties)
-    updated["file"] = {
-        "description": description,
-        "license": license,
-        "author": author,
-        "source": source,
-    }
+    existing = updated.get("file")
+    file_info = dict(existing) if isinstance(existing, dict) else {}
+    file_info.update(
+        {
+            "description": description,
+            "license": license,
+            "author": author,
+            "source": source,
+        }
+    )
+    updated["file"] = file_info
     return updated

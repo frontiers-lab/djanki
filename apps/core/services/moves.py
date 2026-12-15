@@ -251,6 +251,10 @@ def move_page(
             raise PageNotFound(details={"page_id": page_id}) from exc
 
         require(author, "move", page)
+        if page.namespace == FILE:
+            # Renaming a file description page renames the File row too, so
+            # the dedicated file-move right applies on every move path.
+            require(author, "move_file", page)
         require(author, "edit", page)
         check_rate_limit("move", author, request_ip=request_ip)
         if page.is_deleted:

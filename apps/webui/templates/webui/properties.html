@@ -96,6 +96,14 @@
             </div>
           {% endfor %}
         </div>
+        {% if preserved_infobox_rows %}
+          <p class="field__hint">{% ui "These infobox values are not plain text, so they are kept unchanged when you save:" %}</p>
+          <ul class="listing">
+            {% for row in preserved_infobox_rows %}
+              <li class="listing__item"><code>{{ row.key }}</code> <span class="listing__description">{{ row.value }}</span></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
         <p><button type="button" class="button button--small" data-add-property-row="infobox">{% icon "plus" %}{% ui "Add infobox row" %}</button></p>
       </div>
     </section>

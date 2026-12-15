@@ -74,11 +74,13 @@ def test_category_members_query_budget(listing_client, django_assert_num_queries
     assert response.status_code == 200
 
 
-# 14 = the page's own queries plus the shared unread-notification and
-# gadget-selection context processors; constant per page, not per row.
-SESSIONS_PAGE_QUERIES = 14
-TOKENS_PAGE_QUERIES = 14
-TOKEN_LIST_API_QUERIES = 4
+# 15 = the page's own queries plus the shared unread-notification and
+# gadget-selection context processors and the per-request expired-grant check
+# (issue #26: temporary grants must expire inside a live session); constant
+# per page, not per row. The token list carries the same +1 check.
+SESSIONS_PAGE_QUERIES = 15
+TOKENS_PAGE_QUERIES = 15
+TOKEN_LIST_API_QUERIES = 5
 
 
 def test_sessions_page_query_budget(user, django_assert_num_queries):

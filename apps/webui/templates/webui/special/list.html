@@ -27,7 +27,16 @@
       {% for param in param_inputs %}
         <div class="field">
           <label class="field__label" for="param-{{ param.name }}">{{ param.label }}</label>
-          <input class="input" id="param-{{ param.name }}" name="{{ param.name }}" value="{{ param.value }}">
+          {% if param.choices %}
+            <select class="select" id="param-{{ param.name }}" name="{{ param.name }}">
+              <option value=""{% if not param.value %} selected{% endif %}>{% ui "All" %}</option>
+              {% for value, label in param.choices %}
+                <option value="{{ value }}"{% if value == param.value %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          {% else %}
+            <input class="input" id="param-{{ param.name }}" name="{{ param.name }}" value="{{ param.value }}">
+          {% endif %}
         </div>
       {% endfor %}
       <button class="button button--primary" type="submit">{% icon "filter" %}{% ui "Filter" %}</button>

@@ -22,6 +22,20 @@
     </div>
   {% endif %}
 
+  {% if preview.text %}
+    <section class="card">
+      <div class="card__header"><h2 class="card__title">{% ui "Preview of the deleted content" %}</h2></div>
+      <div class="card__body">
+        <p class="muted">
+          {% if preview.author %}{{ preview.author }} · {% endif %}
+          {% if preview.saved_at %}{{ preview.saved_at|date:"Y-m-d H:i" }} · {% endif %}
+          {{ preview.revisions }} {% ui "revisions" %}
+        </p>
+        <pre class="paragraph__text">{{ preview.text }}</pre>
+      </div>
+    </section>
+  {% endif %}
+
   <form class="form card form-card" method="post">
     {% csrf_token %}
     {{ form.base_revid }}

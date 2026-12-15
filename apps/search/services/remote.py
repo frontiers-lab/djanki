@@ -1,8 +1,13 @@
 """Rust search-v1 client, outbox sink and full rebuild.
 
 The Django database projection remains the default query path. When
-``DJANKI_SEARCH_SERVICE_URL`` is set, the internal search endpoint queries the Rust
-service and the outbox sink keeps its in-memory index in step with current pages.
+``DJANKI_SEARCH_SERVICE_URL`` is set and the outbox sink below is configured
+(``DJANKI_OUTBOX_SINK=apps.search.services.remote.push_event``), the user
+search paths (REST, web UI, MediaWiki ``list=search``) and the internal search
+endpoint query the Rust service, falling back to the database projection when
+the service is unreachable; the sink keeps its index in step with current
+pages. Index documents carry the page namespace and follow the database
+projection's semantics: code-model pages contribute their title only.
 """
 
 from __future__ import annotations
@@ -12,7 +17,7 @@ from urllib import error, parse, request
 
 from django.conf import settings
 
-from apps.core.constants import ContentModel, SlotRole
+from apps.core.constants import CODE_CONTENT_MODELS, ContentModel, SlotRole
 from apps.core.exceptions import SearchServiceError
 from apps.core.models.page import Page
 from apps.core.namespaces import MEDIAWIKI
@@ -49,9 +54,23 @@ class RemoteSearchClient:
         """Remove one document."""
         self._request("DELETE", f"/internal/v1/index/{page_id}")
 
-    def search(self, query: str, *, limit: int = 20, offset: int = 0) -> list[dict]:
-        """Return search-v1 hits."""
-        parameters = parse.urlencode({"q": query, "limit": limit, "offset": offset})
+    def search(
+        self,
+        query: str,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+        namespaces: list[int] | None = None,
+    ) -> list[dict]:
+        """Return search-v1 hits, optionally limited to ``namespaces``.
+
+        The namespace filter is sent as the additive ``namespace`` parameter;
+        older services ignore it, so callers re-apply it against the database.
+        """
+        params: dict[str, object] = {"q": query, "limit": limit, "offset": offset}
+        if namespaces is not None:
+            params["namespace"] = ",".join(str(namespace) for namespace in namespaces)
+        parameters = parse.urlencode(params)
         response = self._request(
             "GET",
             f"/internal/v1/search?{parameters}",
@@ -103,6 +122,21 @@ class RemoteSearchClient:
         return data
 
 
+REMOTE_SINK = "apps.search.services.remote.push_event"
+"""Outbox sink value that keeps the remote index maintained."""
+
+
+def remote_search_configured() -> bool:
+    """Return whether user search should query the Rust service.
+
+    Both halves are required: a service URL and the outbox sink that keeps
+    its index in step. A URL alone would query an unmaintained index, so the
+    database projection stays authoritative (the internal endpoint applies
+    the same gate).
+    """
+    return get_client() is not None and getattr(settings, "DJANKI_OUTBOX_SINK", "") == REMOTE_SINK
+
+
 def get_client() -> RemoteSearchClient | None:
     """Return a client when ``DJANKI_SEARCH_SERVICE_URL`` is configured."""
     url = getattr(settings, "DJANKI_SEARCH_SERVICE_URL", "")
@@ -112,7 +146,13 @@ def get_client() -> RemoteSearchClient | None:
 
 
 def document_payload(page: Page) -> dict | None:
-    """Build the index document for a page's visible current revision."""
+    """Build the index document for a page's visible current revision.
+
+    The document mirrors the database projection (``sync_search_document``):
+    it carries the page ``namespace`` for namespace filtering, and a
+    code-model (CSS/JS/JSON) page contributes its title only — no source text
+    and no properties — so code never surfaces as prose in remote results.
+    """
     revision = page.current_revision
     if (
         revision is None
@@ -128,12 +168,20 @@ def document_payload(page: Page) -> dict | None:
     title = titles.get("primary") if isinstance(titles, dict) else ""
     if not isinstance(title, str):
         title = ""
+    main_slot = state[SlotRole.MAIN]
+    if main_slot.content_model in CODE_CONTENT_MODELS:
+        text = ""
+        properties_text = "{}"
+    else:
+        text = main_slot.text
+        properties_text = canonicalize(properties, ContentModel.JSON)
     return {
         "page_id": page.pk,
         "revision_id": revision.pk,
+        "namespace": page.namespace,
         "title": title,
-        "text": state[SlotRole.MAIN].text,
-        "properties": canonicalize(properties, ContentModel.JSON),
+        "text": text,
+        "properties": properties_text,
     }
 
 
@@ -190,9 +238,11 @@ def rebuild_remote_search_index() -> int:
 
 
 __all__ = [
+    "REMOTE_SINK",
     "RemoteSearchClient",
     "document_payload",
     "get_client",
+    "remote_search_configured",
     "push_event",
     "push_page",
     "rebuild_remote_search_index",

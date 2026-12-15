@@ -8,7 +8,7 @@
   <header class="doc-head">
     <p class="faint"><a href="{% url 'wiki-page' title=title %}">{{ title }}</a></p>
     <h1 class="doc-title">{% ui "Protecting %(title)s" title=title %}</h1>
-    <p class="doc-subtitle">{% ui "Restrict who may edit, move or create this title. None removes a protection." %}</p>
+    <p class="doc-subtitle">{% ui "Restrict who may edit, move, delete or create this title. None removes a protection." %}</p>
   </header>
 
   <p class="muted"><a href="{% url 'wiki-special-listing' 'protection-log' %}">{% ui "Protection log" %}</a></p>
@@ -26,27 +26,29 @@
   <form class="form card form-card" method="post">
     {% csrf_token %}
     {{ form.base_revid }}
-    <div class="field">
-      {{ form.edit_level.label_tag }}
-      {{ form.edit_level }}
-      {{ form.edit_level.errors }}
-    </div>
-    <div class="field">
-      {{ form.move_level.label_tag }}
-      {{ form.move_level }}
-      {{ form.move_level.errors }}
-    </div>
-    <div class="field">
-      {{ form.create_level.label_tag }}
-      {{ form.create_level }}
-      {{ form.create_level.errors }}
-    </div>
-    <div class="field">
-      {{ form.expires.label_tag }}
-      {{ form.expires }}
-      {{ form.expires.errors }}
-      <p class="field__hint">{% ui "Leave blank for indefinite protection." %}</p>
-    </div>
+    {{ form.expires }}
+    {{ form.protection_form_version }}
+    {% for row in protection_rows %}
+      <fieldset class="field">
+        <legend>{{ row.label }}</legend>
+        <div class="field">
+          {{ row.level.label_tag }}
+          {{ row.level }}
+          {{ row.level.errors }}
+        </div>
+        <div class="field">
+          {{ row.expires.label_tag }}
+          {{ row.expires }}
+          {{ row.expires.errors }}
+          <p class="field__hint">{% ui "Leave blank for indefinite protection." %}</p>
+        </div>
+        <div class="field field--checkbox">
+          <label>{{ row.cascade }} {% ui "Cascading protection" %}</label>
+          {{ row.cascade.errors }}
+          <p class="field__hint">{% ui "Also protect pages transcluded into this page." %}</p>
+        </div>
+      </fieldset>
+    {% endfor %}
     <div class="field">
       {{ form.reason.label_tag }}
       {{ form.reason }}

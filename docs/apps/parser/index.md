@@ -142,11 +142,16 @@ The Python renderer accepts two optional maps in addition to `image_map` (ADR
   `<video controls src="…">name</video>` instead of an `img`.
 
 The file app builds both maps (`file.services.files.render_file_maps()`) from the
-resolved file links; the maps default to empty. The **Rust render service does not
-receive them**: its `/internal/v1/render` request still carries only `images` and
-`interwiki`, so it keeps the original image URL and image markup. The remote adapter
-accepts the hints and ignores them. A future render-v2 contract can add the maps
-without changing the current one.
+resolved file links; the maps default to empty. The remote adapter forwards them
+to the Rust service as the additive `thumbnails` and `media` request objects on
+both `/internal/v1/render` and `/internal/v1/render-markdown`, and the Rust
+renderer honours them like the Python renderer (exact-width thumbnail URL,
+audio/video controls element). Older services ignore the unknown fields and
+keep the original image URL and markup. The Markdown renderer likewise honours
+`interwiki` and `existing_titles` and renders GFM tables, so native Markdown
+pages get red links, interwiki links, thumbnails, media and tables on either
+engine. MediaWiki `action=parse` passes the full map set for both content
+models, matching the web UI.
 
 ### Interwiki links
 

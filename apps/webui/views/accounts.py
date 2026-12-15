@@ -7,6 +7,7 @@ import hmac
 from datetime import datetime, timedelta
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.http import HttpRequest, HttpResponse, HttpResponseNotAllowed, HttpResponseRedirect
 from django.shortcuts import render
@@ -27,6 +28,8 @@ from apps.user.services.audit import (
     is_login_throttled,
     record_auth_event,
 )
+from apps.user.exceptions import EmailUnavailable
+from apps.user.services.email import email_available, send_email_confirmation
 from apps.user.services.sessions import begin_session, end_session
 from apps.user.services.totp import has_confirmed_totp, verify_second_factor
 from apps.webui.captcha import captcha_enabled, captcha_question, validate_captcha_form
@@ -350,7 +353,7 @@ def register_view(request: HttpRequest) -> HttpResponse:
         and validate_captcha_form(request, form, required=captcha_required)
     ):
         try:
-            register_user(
+            new_user = register_user(
                 username=form.cleaned_data["username"],
                 password=form.cleaned_data["password"],
                 email=form.cleaned_data.get("email", ""),
@@ -361,6 +364,22 @@ def register_view(request: HttpRequest) -> HttpResponse:
         except RateLimited as exc:
             form.add_error(None, exc.message)
         else:
+            if new_user.email and email_available():
+                try:
+                    send_email_confirmation(
+                        user=new_user,
+                        new_email=new_user.email,
+                        confirm_url=request.build_absolute_uri(
+                            reverse("wiki-confirm-email", kwargs={"token": "TOKEN"})
+                        ).removesuffix("TOKEN"),
+                    )
+                except EmailUnavailable:
+                    pass
+                else:
+                    messages.info(
+                        request,
+                        _("A confirmation link was sent to your email address."),
+                    )
             authenticated = authenticate(
                 request,
                 username=form.cleaned_data["username"],

@@ -81,16 +81,19 @@ A grant is active when it is not revoked and has not expired.
 | --- | --- |
 | `grant_group` | Creates or updates an active grant and adds membership |
 | `revoke_group` | Revokes active grants and removes membership |
-| `change_user_groups` | Audited add/remove with reason and optional expiry; requires `user.change_user_rights`; refuses self-changes and removing the last bureaucrat |
+| `change_user_groups` | Audited add/remove with reason and optional expiry; requires `user.change_user_rights`; self-changes are allowed for groups the actor can manage (privileged groups still need a bureaucrat) and removing the last bureaucrat is refused |
 | `sync_user_groups` | Adds active grants, removes expired/revoked grant groups, leaves externally assigned groups alone |
 | `expire_group_grants` | Re-syncs every user with a just-expired grant |
+| `sync_expired_grants` | Per-request expiry sync for one user (middleware + token/bot/OAuth authenticators) |
 | `user_rights_state` | Groups, implicit groups, active grants and permissions |
 | `assignable_group_options` | Metadata for the groups `Special:UserRights` may change |
 
 `GroupGrant` history is exposed by `Special:UserRights`; every change writes a
-`user.rights_changed` operation-log row. `manage.py sync_user_rights` performs the
-expiry sweep (run it from cron if exact expiry timing matters). Expiry is applied at
-login, at the next rights change and by the command — no per-request query.
+`user.rights_changed` operation-log row. Expiry is applied on the next
+authenticated request (`ExpiredGroupGrantMiddleware`, plus the token/bot/OAuth
+authenticators), at login and at the next rights change, so a temporary grant
+never outlives its deadline inside a long-lived session; `manage.py
+sync_user_rights` remains as a sweep for idle accounts.
 
 `GROUP_METADATA` labels and describes every seeded group. `*`, `user` and
 `autoconfirmed` are implicit and cannot be assigned through the service.
@@ -367,9 +370,9 @@ The old inline fields (`is_blocked`, `block_page`, `block_date_start`,
 
 | Model | Permissions |
 | --- | --- |
-| `core.SiteConfig` | `read`, `edit_interface`, `edit_content_model`, `import_data`, `export_data` |
+| `core.SiteConfig` | `read`, `edit_interface`, `edit_content_model`, `import_data`, `export_data`, `run_maintenance` |
 | `core.Page` | `edit_page`, `move_page`, `protect_page`, `suppress_page` |
-| `file.File` | `upload_file`, plus Django's built-in `delete_file`; `move_file` is declared for compatibility but deprecated — renames use `core.move_page` + `core.edit_page` |
+| `file.File` | `upload_file`, `move_file` (gates file renames), plus Django's built-in `delete_file` |
 | `user.WikiUser` | `block_user`, `unblock_user`, `hide_user`, `change_user_rights`, `send_email`, `bot` |
 | `core.ChangeTag` | `manage_change_tags`, `apply_change_tags` |
 
@@ -764,3 +767,12 @@ DROP TABLE authtoken_token;
 
 Do not do this from a migration: the `authtoken` migration records remain in
 `django_migrations` even though the app is no longer installed.
+
+## Account administration (ADR 0078)
+
+`create_account_by_admin` creates an account for someone else under
+`user.change_user_rights`, bypassing closed registration while keeping the
+shared username/blacklist and password rules; the actor is recorded as
+`auth.account_created_by_admin`. The `/special/account-admin/` page also
+soft-deletes accounts and revokes other users' API tokens, bot credentials
+and sessions through the existing actor-aware services.

@@ -70,6 +70,11 @@ def user_rights_view(request: HttpRequest) -> HttpResponse:
         elif form.is_valid():
             selected = set(form.cleaned_data["groups"])
             add = selected - current
+            if form.cleaned_data.get("apply_expiry_to_retained") or form.cleaned_data.get(
+                "expires"
+            ):
+                # Re-granting a retained group updates its expiry in place.
+                add |= selected & current
             remove = current - selected
             try:
                 change_user_groups(
@@ -95,11 +100,17 @@ def user_rights_view(request: HttpRequest) -> HttpResponse:
             actor=request.user,
         )
 
+    state = user_rights_state(target) if target is not None else None
+    grants_by_group = (state or {}).get("grants", {}) if target is not None else {}
     group_options = [
-        {**option, "selected": option["name"] in selected}
+        {
+            **option,
+            "selected": option["name"] in selected,
+            "expires_at": (grants_by_group.get(option["name"]) or {}).get("expires_at"),
+            "has_grant": option["name"] in grants_by_group,
+        }
         for option in assignable_group_options(request.user)
     ]
-    state = user_rights_state(target) if target is not None else None
     grant_query = (
         GroupGrant.objects.filter(user=target)
         .select_related("group", "granted_by", "revoked_by")
@@ -288,6 +299,21 @@ def _block_by_id(block_id: int) -> Block | None:
     return block if block is not None and block.is_active else None
 
 
+def _block_history(kind: str, target) -> list[Block]:
+    """Return every block row for a target, including lifted and expired ones."""
+    if kind == "user":
+        queryset = Block.objects.filter(target=target)
+    elif kind == "ip":
+        queryset = Block.objects.filter(target_ip=target)
+    else:
+        queryset = Block.objects.filter(target_range=target)
+    return list(
+        queryset.select_related("target", "blocked_by", "unblocked_by")
+        .prefetch_related("restrictions")
+        .order_by("-start_at", "-id")[:100]
+    )
+
+
 def _redact_blocks(blocks: list[Block], user) -> list[Block]:
     """Mark each block's target visibility for the requesting user.
 
@@ -366,11 +392,15 @@ def block_view(request: HttpRequest) -> HttpResponse:
                     messages.success(request, _("The block was placed."))
                     return redirect(reverse("wiki-special-listing", kwargs={"listing": "blocks"}))
 
+    history: list[Block] = []
     if resolved is not None:
         active = _active_blocks(*resolved)
+        history = _block_history(*resolved)
     elif target_label:
         try:
-            active = _active_blocks(*_resolve_target(target_label))
+            resolved_target = _resolve_target(target_label)
+            active = _active_blocks(*resolved_target)
+            history = _block_history(*resolved_target)
         except InvalidBlock:
             active = []
 
@@ -380,6 +410,7 @@ def block_view(request: HttpRequest) -> HttpResponse:
         {
             "form": form,
             "active": _redact_blocks(active, request.user),
+            "history": _redact_blocks(history, request.user),
             "target_label": target_label,
             "can_hide_user": can(request.user, "hide_user"),
         },
@@ -439,14 +470,18 @@ def unblock_view(request: HttpRequest) -> HttpResponse:
                     messages.info(request, _("There was no active block for that target."))
                 return redirect(reverse("wiki-special-listing", kwargs={"listing": "blocks"}))
 
+    history = []
     if target_label:
         block_id = _parse_block_id(target_label)
         if block_id is not None:
             block = _block_by_id(block_id)
             active = [block] if block is not None else []
+            history = [block] if block is not None else []
         else:
             try:
-                active = _active_blocks(*_resolve_target(target_label))
+                resolved_target = _resolve_target(target_label)
+                active = _active_blocks(*resolved_target)
+                history = _block_history(*resolved_target)
             except InvalidBlock:
                 active = []
 
@@ -456,6 +491,7 @@ def unblock_view(request: HttpRequest) -> HttpResponse:
         {
             "form": form,
             "active": _redact_blocks(active, request.user),
+            "history": _redact_blocks(history, request.user),
             "target_label": target_label,
             "can_hide_user": can(request.user, "hide_user"),
         },

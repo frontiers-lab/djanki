@@ -55,11 +55,78 @@ class Column:
 
 @dataclass(frozen=True)
 class Param:
-    """One validated query-string parameter."""
+    """One validated query-string parameter.
+
+    ``choices`` holds ``(value, label)`` pairs rendered as a select control;
+    when empty the UI derives choices from the parameter name (see
+    :func:`param_choices`) or falls back to a text input.
+    """
 
     name: str
     label: str
     max_length: int = 255
+    choices: tuple[tuple[str, str], ...] = ()
+
+
+def param_choices(param: Param) -> list[tuple[str, str]]:
+    """Return select choices for a listing parameter, derived by name.
+
+    Namespace, group, protection and log filters get real dropdowns instead
+    of free-text boxes; free-form parameters (titles, prefixes, users)
+    return an empty list and keep their text input.
+    """
+    if param.choices:
+        return list(param.choices)
+    name = param.name
+    if name == "namespace":
+        from apps.core.namespaces import namespaces_info
+
+        return [(str(info["id"]), str(info["name"] or "(Main)")) for info in namespaces_info()]
+    if name == "group":
+        from django.contrib.auth.models import Group
+
+        return [
+            (group, group)
+            for group in Group.objects.order_by("name").values_list("name", flat=True)
+        ]
+    if name == "action":
+        from apps.core.models.protection import ProtectionAction
+
+        return [(value, value) for value in ProtectionAction.values]
+    if name == "level":
+        from apps.core.models.protection import ProtectionLevel
+
+        return [(value, value) for value in ProtectionLevel.values]
+    if name == "expiry":
+        return [
+            ("indefinite", "Indefinite"),
+            ("expired", "Expired"),
+            ("active", "Active"),
+            ("soon", "Expiring soon"),
+        ]
+    if name == "autoblock":
+        return [("1", "Autoblocks only"), ("0", "Direct blocks only")]
+    if name == "target_type":
+        return [("user", "User"), ("ip", "IP address"), ("range", "IP range")]
+    if name == "days":
+        return [
+            ("1", "Last day"),
+            ("7", "Last 7 days"),
+            ("30", "Last 30 days"),
+            ("90", "Last 90 days"),
+        ]
+    if name == "prop":
+        return [("displaytitle", "Display title"), ("defaultsort", "Default sort key")]
+    if name == "mime":
+        return [
+            ("image/png", "image/png"),
+            ("image/jpeg", "image/jpeg"),
+            ("image/gif", "image/gif"),
+            ("image/webp", "image/webp"),
+            ("image/svg+xml", "image/svg+xml"),
+            ("application/pdf", "application/pdf"),
+        ]
+    return []
 
 
 @dataclass(frozen=True)

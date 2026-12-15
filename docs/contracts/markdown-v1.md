@@ -7,8 +7,12 @@ compatibility content model with its own [render-v1](render-v1.md) contract.
 
 ## Request
 
-One Markdown document plus an optional link prefix and image map. Templates and
-parser functions are expanded by the caller before rendering.
+One Markdown document plus an optional link prefix and the same render maps as
+render-v1: an `images` object, an `interwiki` object, an `existing_titles`
+array (presence, even empty, enables red links), a `thumbnails` object keyed by
+file name then pixel width, and a `media` object mapping file names to MIME
+types. Templates and parser functions are expanded by the caller before
+rendering. All maps are additive: absence keeps the previous output.
 
 ## Response
 
@@ -16,7 +20,10 @@ Escaped HTML produced by CommonMark, with:
 
 - raw HTML disabled (source `<script>` is escaped),
 - `[[Target|caption]]` wiki links (category links hidden, file links/images as in
-  render-v1),
+  render-v1, including red links, interwiki links, exact-width thumbnails and
+  audio/video media markup from the render maps),
+- GFM tables (`thead`/`tbody`, `text-align` styles only where the delimiter row
+  declares an alignment),
 - CJK emphasis: `**粗体**` / `*斜体*` work adjacent to Chinese text and punctuation
   without requiring spaces.
 

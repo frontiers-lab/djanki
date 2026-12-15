@@ -16,6 +16,7 @@ from apps.webui.views.navigation import (
     recent_changes_view,
     revision_view,
     rollback_view,
+    opensearch_descriptor_view,
     search_view,
     suppress_revision_view,
     watchlist_pages_view,
@@ -71,6 +72,17 @@ from apps.webui.views.special import (
     special_replace_text_view,
     special_statistics_view,
     special_version_view,
+)
+from apps.webui.views.governance import (
+    account_admin_view,
+    binding_history_view,
+    redirects_view,
+    revision_deleted_view,
+    revision_tags_view,
+    site_config_view,
+    slots_view,
+    suppress_page_view,
+    tag_audit_view,
 )
 from apps.webui.views.tags import tags_view
 from apps.webui.views.special_users import (
@@ -141,6 +153,7 @@ urlpatterns = [
     path("rollback/<path:title>", rollback_view, name="wiki-rollback"),
     path("upload/", upload_view, name="wiki-upload"),
     path("search/", search_view, name="wiki-search"),
+    path("opensearch.xml", opensearch_descriptor_view, name="wiki-opensearch"),
     path("special/", special_index_view, name="wiki-special-index"),
     path("special/all-messages/", all_messages_view, name="wiki-special-all-messages"),
     path("special/gadgets/", gadgets_view, name="wiki-special-gadgets"),
@@ -150,6 +163,31 @@ urlpatterns = [
         name="wiki-special-bot-passwords",
     ),
     path("special/tags/", tags_view, name="wiki-special-tags"),
+    path("special/site-config/", site_config_view, name="wiki-special-site-config"),
+    path("special/account-admin/", account_admin_view, name="wiki-special-account-admin"),
+    path("special/redirects/", redirects_view, name="wiki-special-redirects"),
+    path(
+        "special/binding-history/",
+        binding_history_view,
+        name="wiki-special-binding-history",
+    ),
+    path("special/tag-audit/", tag_audit_view, name="wiki-special-tag-audit"),
+    path(
+        "revision/<int:revision_id>/tags",
+        revision_tags_view,
+        name="wiki-revision-tags",
+    ),
+    path("slots/<path:title>", slots_view, name="wiki-slots"),
+    path(
+        "suppress-page/<int:page_id>",
+        suppress_page_view,
+        name="wiki-suppress-page",
+    ),
+    path(
+        "revision/<int:revision_id>/deleted",
+        revision_deleted_view,
+        name="wiki-revision-deleted",
+    ),
     path(
         "special/abuse-filter/",
         abuse_filter_view,

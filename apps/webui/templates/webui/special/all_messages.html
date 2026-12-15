@@ -14,6 +14,14 @@
       <label class="visually-hidden" for="message-search">{% ui "Search messages" %}</label>
       <input class="input filter__input" id="message-search" type="search" name="q" value="{{ query }}" placeholder="{% ui 'Search keys or text' %}" maxlength="255">
     </div>
+    <div class="field">
+      <label class="visually-hidden" for="message-lang">{% ui "Language" %}</label>
+      <select class="select" id="message-lang" name="lang">
+        {% for entry in languages %}
+          <option value="{{ entry.code }}"{% if entry.selected %} selected{% endif %}>{{ entry.name }} ({{ entry.code }})</option>
+        {% endfor %}
+      </select>
+    </div>
     <button class="button button--primary" type="submit">{% icon "search" %}{% ui "Search" %}</button>
   </form>
 
@@ -120,10 +128,23 @@
         {% ui "Blank lines and # comments are ignored. Invalid lines are skipped; at most 12 groups, 20 links per group and 80 links are accepted." %}
       </li>
     </ul>
-    {% if sidebar_text %}
+    {% if sidebar_status.state == "active" %}
       <p class="muted">{% ui "The page currently exists and supplies the navigation." %}</p>
-    {% else %}
+    {% elif sidebar_status.state == "absent" %}
       <p class="muted">{% ui "The page does not exist yet; the built-in navigation is used." %}</p>
+    {% elif sidebar_status.state == "empty" %}
+      <p class="muted">{% ui "The page exists but is empty, so the built-in navigation is used." %}</p>
+    {% elif sidebar_status.state == "no_links" %}
+      <p class="muted">{% ui "The page exists but none of its links resolve, so the built-in navigation is used." %}</p>
+    {% else %}
+      <p class="muted">{% ui "The page exists but is invalid, so the built-in navigation is used. Fix these problems:" %}</p>
+    {% endif %}
+    {% if sidebar_status.errors %}
+      <ul class="listing">
+        {% for error in sidebar_status.errors %}
+          <li class="listing__item">{{ error }}</li>
+        {% endfor %}
+      </ul>
     {% endif %}
     {% if can_edit %}
       <a class="button button--primary" href="{{ sidebar_edit_url }}">{% ui "Edit Sidebar" %}</a>

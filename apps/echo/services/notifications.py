@@ -195,8 +195,8 @@ def notify_watched_revision(*, page, revision, actor) -> int:
     return len(rows)
 
 
-def notifications_for(user, *, unread_only: bool = False):
-    """Return ``user``'s notifications newest first, optionally unread only."""
+def notifications_for(user, *, unread_only: bool = False, notification_type: str = ""):
+    """Return ``user``'s notifications newest first, optionally filtered."""
     queryset = (
         Notification.objects.filter(recipient=user)
         .select_related("actor", "target_page", "target_revision")
@@ -204,6 +204,8 @@ def notifications_for(user, *, unread_only: bool = False):
     )
     if unread_only:
         queryset = queryset.filter(read_at__isnull=True)
+    if notification_type:
+        queryset = queryset.filter(notification_type=notification_type)
     return queryset.order_by("-created_at", "-pk")
 
 

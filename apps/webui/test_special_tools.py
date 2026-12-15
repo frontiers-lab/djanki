@@ -285,8 +285,8 @@ def test_expand_templates_requires_read():
     assert response.status_code == 403
 
 
-def test_purge_rerenders_and_reports_no_cache(user):
-    """A POST rebuilds the page and states that there is no persistent cache."""
+def test_purge_rerenders_and_invalidates_caches(user):
+    """A POST rebuilds the page and invalidates the shared render caches."""
     page = make_page(title="Purge UI Page", main="purge body", author=user)
     revision_count = page.revisions.count()
 
@@ -295,7 +295,7 @@ def test_purge_rerenders_and_reports_no_cache(user):
     assert response.status_code == 200
     body = response.content.decode()
     assert "Purge UI Page" in body
-    assert "does not keep a persistent page render cache" in body
+    assert "caches were invalidated" in body
     page.refresh_from_db()
     assert page.revisions.count() == revision_count
 

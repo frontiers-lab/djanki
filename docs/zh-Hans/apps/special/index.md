@@ -103,7 +103,7 @@ ADR 0026 所述变更标签注册表的浏览器界面。它列出 `core.ChangeT
 
 `GET /special/maintenance/` 列出七项操作：重建标题绑定、分类绑定、链接绑定、文件使用、
 模板绑定和界面消息，外加内容垃圾回收。每项操作都是一个受 CSRF 保护的
-`POST /special/maintenance/<slug>/`，需要 `core.import_data`；`mode=check` 为只读，
+`POST /special/maintenance/<slug>/`，需要 `core.run_maintenance`；`mode=check` 为只读，
 `mode=run` 会写入并记录一行 `maintenance.*` 操作日志。GC 执行运行时还额外要求
 `confirm=yes`。
 

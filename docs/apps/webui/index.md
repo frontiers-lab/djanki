@@ -730,3 +730,32 @@ server-rendered HTML, so a no-JavaScript reader loses only the gadget behaviour.
 
 - The app owns no domain write logic; edit submissions call the core service.
 - No client-side framework; server-rendered HTML first.
+
+## Native governance UI (ADR 0078, issue #27)
+
+`/admin/` stays retired. `views/governance.py` provides the permission-gated
+special pages: `/special/site-config/` (site switches + DB blacklists,
+`core.manage_site_config`), `/special/account-admin/` (create/delete
+accounts and revoke other users' tokens, bot credentials and sessions,
+`user.change_user_rights`), `/special/redirects/` (manual redirects;
+`?redirect=no` views/edits the source page), `/slots/{title}` (every
+revision slot, with add/edit/remove for additional slots),
+`/special/binding-history/` and `/special/tag-audit/` audit lists, plus
+POST toggles for page suppression, revision `deleted` and post-hoc revision
+tags. The move form exposes title-swap, CheckUser events can be hidden from
+the lookup page, `Special:Version` shows plugin/hook diagnostics to
+site-config managers, and page heads carry `og:image` from the
+representative image.
+## Issue #29 wiring notes
+
+Save-time signature expansion (`~~~`/`~~~~`/`~~~~~`) lives in
+`apps.core.services.signatures` and runs in the page create/edit services,
+skipping `<nowiki>`/`<pre>`/code spans. The TOTP enrollment QR code is
+rendered by the dependency-free byte-mode encoder in
+`apps.core.services.qrcode_svg` (error level M, versions 1-10). Browser
+search accepts repeated `namespace` parameters, `/opensearch.xml` serves the
+OpenSearch description document, and listing parameters render select
+controls when `apps.special.services.listings.param_choices` derives choices
+for them (namespace, group, protection action/level, expiry, and similar
+enumerations). Notifications support `?type=` filtering and an
+`action=open` POST that marks the row read before redirecting to its target.

@@ -22,12 +22,14 @@ from apps.user.models import ApiToken, BotCredential
 from apps.user.models.block import WRITE_BLOCK_ACTIONS, Block
 from apps.user.network import client_ip
 from apps.user.services.blocks import maintain_autoblocks
+from apps.user.services.rights import sync_expired_grants
 from apps.user.services.sessions import enforce_session_lifecycle
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
     "BlockedIpMiddleware",
+    "ExpiredGroupGrantMiddleware",
     "DeletedUserMiddleware",
     "SessionSecurityMiddleware",
     "UserTimezoneMiddleware",
@@ -70,6 +72,27 @@ def _has_valid_bot_credential(token_value: str) -> bool:
     ):
         return False
     return check_password(secret, credential.password_hash)
+
+
+class ExpiredGroupGrantMiddleware:
+    """Drop expired group grants before the view runs.
+
+    Login-time sync alone left a temporary grant (for example a time-boxed
+    sysop) effective for the whole session lifetime. Checking on each
+    authenticated request makes expiry take effect on the next request after
+    the deadline, whichever session age that is.
+    """
+
+    def __init__(self, get_response):
+        """Store the next middleware/view in the chain."""
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        """Sync expired grants for the signed-in user, then continue."""
+        user = getattr(request, "user", None)
+        if user is not None and getattr(user, "is_authenticated", False):
+            sync_expired_grants(user)
+        return self.get_response(request)
 
 
 class DeletedUserMiddleware:

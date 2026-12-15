@@ -29,6 +29,21 @@ class SiteConfig(models.Model):
         default=10,
         help_text="Edit count required before autoconfirmed promotion.",
     )
+    title_blacklist = models.TextField(
+        blank=True,
+        default="",
+        help_text="One case-insensitive regex per line, matched against page titles.",
+    )
+    username_blacklist = models.TextField(
+        blank=True,
+        default="",
+        help_text="One case-insensitive regex per line, matched against account names.",
+    )
+    spam_blacklist = models.TextField(
+        blank=True,
+        default="",
+        help_text="One case-insensitive regex per line, matched against external URLs.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -40,6 +55,8 @@ class SiteConfig(models.Model):
             ("edit_content_model", "Can edit content models"),
             ("import_data", "Can import data"),
             ("export_data", "Can export data"),
+            ("run_maintenance", "Can run maintenance actions"),
+            ("manage_site_config", "Can manage site configuration and blacklists"),
         ]
 
     def __str__(self):

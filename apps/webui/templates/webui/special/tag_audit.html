@@ -1,0 +1,28 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+{% block title %}{% ui "Tag audit" %} — Djanki{% endblock %}
+{% block special %}
+<header class="doc-head">
+  <h1 class="doc-title">{% ui "Tag audit" %}</h1>
+  <p class="doc-subtitle">{% ui "Every change-tag application, with who applied it and when." %}</p>
+</header>
+<form class="filter" method="get">
+  <div class="field"><label class="field__label" for="tag-audit-tag">{% ui "Tag" %}</label>
+    <input class="input" id="tag-audit-tag" name="tag" value="{{ tag }}"></div>
+  <div class="field"><label class="field__label" for="tag-audit-user">{% ui "Applied by" %}</label>
+    <input class="input" id="tag-audit-user" name="user" value="{{ user }}"></div>
+  <button class="button button--primary" type="submit">{% ui "Filter" %}</button>
+</form>
+<div class="table-wrap"><table class="table table--responsive">
+  <thead><tr><th>{% ui "Applied" %}</th><th>{% ui "Tag" %}</th><th>{% ui "Revision" %}</th><th>{% ui "Applied by" %}</th></tr></thead>
+  <tbody>{% for row in rows %}<tr>
+    <td>{{ row.applied_at|date:"Y-m-d H:i:s" }}</td>
+    <td><span class="chip chip--tag">{{ row.tag.name }}</span></td>
+    <td><a href="{% url 'wiki-revision' lookup=row.revision_id %}">{{ row.revision.slug }}</a>
+        <span class="faint">{{ row.revision.page.primary_title }}</span></td>
+    <td>{{ row.applied_by_name|default:"—" }}</td>
+  </tr>{% empty %}<tr><td colspan="4">{% ui "No tag applications matched." %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% ui "Newer" as prev_label %}{% ui "Older" as next_label %}
+{% include "webui/_pager.html" with prev_label=prev_label next_label=next_label %}
+{% endblock %}

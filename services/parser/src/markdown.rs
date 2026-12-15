@@ -2,12 +2,12 @@
 //! wiki links, and CJK-safe emphasis. Behavior is pinned by
 //! `apps/parser/contracts/markdown-v1.json`.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, Event, Options, Parser, Tag, TagEnd};
 
 use crate::parser::{is_absolute_http, link_targets, namespace_link_targets, template_targets};
-use crate::render::{escape_html, render_wiki_link};
+use crate::render::{escape_html, render_wiki_link_with_maps, MediaMap, ThumbnailMap};
 
 /// Structured facts extracted from one Markdown document (markdown-parser/1).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -54,14 +54,54 @@ fn dedupe(values: Vec<String>) -> Vec<String> {
     result
 }
 
-/// Render one Markdown document to escaped HTML.
-pub fn render_markdown(text: &str, link_prefix: &str, images: &BTreeMap<String, String>) -> String {
-    render_events(text, link_prefix, images)
+/// Caller-supplied rendering hints for one Markdown document.
+///
+/// The maps mean the same as in the wikitext renderer (render-v1):
+/// `interwiki` resolves `[[prefix:Target]]` to an external link,
+/// `existing_titles` (when present, even empty) marks links to missing pages
+/// with `class="new"`, `thumbnails` selects an exact-width thumbnail URL and
+/// `media` selects audio/video markup by MIME type.
+pub struct MarkdownRenderOptions<'a> {
+    /// Browser route prefix for internal links.
+    pub link_prefix: &'a str,
+    /// File-name to download-URL map for mapped files.
+    pub images: &'a BTreeMap<String, String>,
+    /// Case-folded prefix to absolute URL template for interwiki links.
+    pub interwiki: &'a BTreeMap<String, String>,
+    /// Renderer title keys that resolve to an existing page, if known.
+    pub existing_titles: Option<&'a BTreeSet<String>>,
+    /// Per-file thumbnail URLs indexed by rendered width.
+    pub thumbnails: Option<&'a ThumbnailMap>,
+    /// Per-file MIME types selecting audio/video markup.
+    pub media: Option<&'a MediaMap>,
 }
 
-fn render_text(text: &str, link_prefix: &str, images: &BTreeMap<String, String>) -> String {
+/// Render one Markdown document to escaped HTML.
+pub fn render_markdown(text: &str, link_prefix: &str, images: &BTreeMap<String, String>) -> String {
+    let interwiki = BTreeMap::new();
+    render_markdown_with_options(
+        text,
+        &MarkdownRenderOptions {
+            link_prefix,
+            images,
+            interwiki: &interwiki,
+            existing_titles: None,
+            thumbnails: None,
+            media: None,
+        },
+    )
+}
+
+/// Render one Markdown document with interwiki/red-link/thumbnail/media hints.
+///
+/// GFM tables render like the Python reference renderer: `thead`/`tbody` with
+/// `text-align` styles only where the delimiter row declares an alignment.
+pub fn render_markdown_with_options(text: &str, options: &MarkdownRenderOptions<'_>) -> String {
+    render_events(text, options)
+}
+
+fn render_text(text: &str, options: &MarkdownRenderOptions<'_>) -> String {
     let chars: Vec<char> = text.chars().collect();
-    let interwiki: BTreeMap<String, String> = BTreeMap::new();
     let mut output = String::new();
     let mut literal = String::new();
     let mut index = 0;
@@ -86,13 +126,15 @@ fn render_text(text: &str, link_prefix: &str, images: &BTreeMap<String, String>)
                     literal.clear();
                     let raw_target: String = target_part.iter().collect();
                     let caption_text = caption.map(|caption| caption.iter().collect::<String>());
-                    output.push_str(&render_wiki_link(
+                    output.push_str(&render_wiki_link_with_maps(
                         &raw_target,
                         caption_text.as_deref(),
-                        link_prefix,
-                        images,
-                        &interwiki,
-                        None,
+                        options.link_prefix,
+                        options.images,
+                        options.interwiki,
+                        options.existing_titles,
+                        options.thumbnails,
+                        options.media,
                     ));
                     index = end + 2;
                     continue;
@@ -110,7 +152,7 @@ fn render_text(text: &str, link_prefix: &str, images: &BTreeMap<String, String>)
                     output.push_str(&escape_html(&literal));
                     literal.clear();
                     let tag = if strong { "strong" } else { "em" };
-                    let inner_html = render_text(&inner, link_prefix, images);
+                    let inner_html = render_text(&inner, options);
                     output.push_str(&format!("<{tag}>{inner_html}</{tag}>"));
                     index = end + marker_len;
                     continue;
@@ -162,13 +204,19 @@ fn is_safe_url(url: &str) -> bool {
     !prefix.contains(':')
 }
 
-fn render_events(text: &str, link_prefix: &str, images: &BTreeMap<String, String>) -> String {
+fn render_events(text: &str, options: &MarkdownRenderOptions<'_>) -> String {
     let mut output = String::new();
     let mut in_code_block = false;
     let mut in_image: usize = 0;
     let mut link_stack: Vec<bool> = Vec::new();
     let mut image_stack: Vec<bool> = Vec::new();
-    let mut events = Parser::new_ext(text, Options::empty()).peekable();
+    // GFM table state: column alignments, whether the head row is open,
+    // whether `tbody` was emitted and the current cell index.
+    let mut table_alignments: Vec<Alignment> = Vec::new();
+    let mut in_table_head = false;
+    let mut table_body_open = false;
+    let mut table_cell_index = 0usize;
+    let mut events = Parser::new_ext(text, Options::ENABLE_TABLES).peekable();
     while let Some(event) = events.next() {
         if let Event::Text(text) = event {
             if in_code_block || in_image > 0 {
@@ -180,7 +228,7 @@ fn render_events(text: &str, link_prefix: &str, images: &BTreeMap<String, String
                 combined.push_str(next);
                 events.next();
             }
-            output.push_str(&render_text(&combined, link_prefix, images));
+            output.push_str(&render_text(&combined, options));
             continue;
         }
         match event {
@@ -216,6 +264,36 @@ fn render_events(text: &str, link_prefix: &str, images: &BTreeMap<String, String
                         ));
                     }
                 }
+                Tag::Table(alignments) => {
+                    table_alignments = alignments;
+                    in_table_head = false;
+                    table_body_open = false;
+                    output.push_str("<table>\n");
+                }
+                Tag::TableHead => {
+                    in_table_head = true;
+                    table_cell_index = 0;
+                    output.push_str("<thead>\n<tr>\n");
+                }
+                Tag::TableRow => {
+                    if !table_body_open {
+                        table_body_open = true;
+                        output.push_str("<tbody>\n");
+                    }
+                    table_cell_index = 0;
+                    output.push_str("<tr>\n");
+                }
+                Tag::TableCell => {
+                    let tag = if in_table_head { "th" } else { "td" };
+                    let style = match table_alignments.get(table_cell_index) {
+                        Some(Alignment::Left) => " style=\"text-align:left\"",
+                        Some(Alignment::Center) => " style=\"text-align:center\"",
+                        Some(Alignment::Right) => " style=\"text-align:right\"",
+                        _ => "",
+                    };
+                    table_cell_index += 1;
+                    output.push_str(&format!("<{tag}{style}>"));
+                }
                 _ => {}
             },
             Event::End(tag) => match tag {
@@ -242,6 +320,22 @@ fn render_events(text: &str, link_prefix: &str, images: &BTreeMap<String, String
                     if image_stack.pop().unwrap_or(false) {
                         output.push_str("\">");
                     }
+                }
+                TagEnd::TableHead => {
+                    in_table_head = false;
+                    output.push_str("</tr>\n</thead>\n");
+                }
+                TagEnd::TableRow => output.push_str("</tr>\n"),
+                TagEnd::TableCell => {
+                    output.push_str(if in_table_head { "</th>\n" } else { "</td>\n" });
+                }
+                TagEnd::Table => {
+                    if table_body_open {
+                        output.push_str("</tbody>\n");
+                        table_body_open = false;
+                    }
+                    table_alignments.clear();
+                    output.push_str("</table>\n");
                 }
                 _ => {}
             },
@@ -325,6 +419,51 @@ mod tests {
         assert!(alt.contains("alt=\"a b c\""));
         assert!(!alt.contains("<code>"));
         assert!(!alt.contains("<em>"));
+    }
+
+    #[test]
+    fn renders_gfm_tables_with_alignment_and_wiki_links() {
+        assert_eq!(
+            render_markdown("| A | B |\n|:--|--:|\n| 1 | [[Foo]] |", "/wiki/", &images()),
+            "<table>\n<thead>\n<tr>\n<th style=\"text-align:left\">A</th>\n<th style=\"text-align:right\">B</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td style=\"text-align:left\">1</td>\n<td style=\"text-align:right\"><a href=\"/wiki/Foo\">Foo</a></td>\n</tr>\n</tbody>\n</table>\n"
+        );
+        assert_eq!(
+            render_markdown("| A |\n|---|\n| 1 |", "/wiki/", &images()),
+            "<table>\n<thead>\n<tr>\n<th>A</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>1</td>\n</tr>\n</tbody>\n</table>\n"
+        );
+    }
+
+    #[test]
+    fn honours_existing_titles_interwiki_thumbnails_and_media() {
+        let images = BTreeMap::from([
+            ("P.jpg".to_string(), "/f/1".to_string()),
+            ("S.mp3".to_string(), "/f/2".to_string()),
+        ]);
+        let interwiki = BTreeMap::from([(
+            "w".to_string(),
+            "https://en.wikipedia.org/wiki/$1".to_string(),
+        )]);
+        let existing = BTreeSet::new();
+        let thumbnails = ThumbnailMap::from([(
+            "P.jpg".to_string(),
+            BTreeMap::from([("200".to_string(), "/t/200".to_string())]),
+        )]);
+        let media = MediaMap::from([("S.mp3".to_string(), "audio/mpeg".to_string())]);
+        let html = render_markdown_with_options(
+            "[[Missing]] [[w:Foo|W]] [[File:P.jpg|200px]] [[File:S.mp3]]",
+            &MarkdownRenderOptions {
+                link_prefix: "/wiki/",
+                images: &images,
+                interwiki: &interwiki,
+                existing_titles: Some(&existing),
+                thumbnails: Some(&thumbnails),
+                media: Some(&media),
+            },
+        );
+        assert_eq!(
+            html,
+            "<p><a class=\"new\" href=\"/wiki/Missing\">Missing</a> <a class=\"external\" rel=\"nofollow\" href=\"https://en.wikipedia.org/wiki/Foo\">W</a> <img src=\"/t/200\" alt=\"P.jpg\" width=\"200\"> <audio controls src=\"/f/2\">S.mp3</audio></p>\n"
+        );
     }
 
     #[test]

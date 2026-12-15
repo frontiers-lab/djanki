@@ -219,8 +219,8 @@ def test_blocks_list_shows_active_only(user):
     assert "banned-user" in body
 
 
-def test_action_requires_import_permission(plain_user):
-    """Only callers with core.import_data may run maintenance."""
+def test_action_requires_maintenance_permission(plain_user):
+    """Only callers with core.run_maintenance may run maintenance."""
     client = Client()
     client.force_login(plain_user)
 

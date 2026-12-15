@@ -87,6 +87,8 @@ ACTION_LABELS: dict[str, str] = {
     "page.moved": "move",
     "file.moved": "move",
     "page.patrolled": "patrol",
+    "revision.suppressed": "suppress",
+    "revision.unsuppressed": "unsuppress",
 }
 """Human-readable action labels for the events that dedicated logs expose."""
 
@@ -216,6 +218,8 @@ def details_text(entry: Any) -> str:
     """
     details = entry.details or {}
     event = entry.event
+    if event in {"revision.suppressed", "revision.unsuppressed"}:
+        return f"{gettext('revision')} {entry.target_id}" if entry.target_id else "—"
     if event in {"page.deleted", "page.restored", "file.deleted", "file.restored"}:
         revision_id = details.get("revision_id")
         return f"{gettext('revision')} {revision_id}" if revision_id else "—"

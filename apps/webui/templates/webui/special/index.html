@@ -149,6 +149,32 @@
         <a class="special-item__link" href="{% url 'wiki-special-abuse-filter-log' %}">{% translate "Abuse filter log" %}</a>
         <span class="special-item__description">{% translate "Filter matches recorded by the abuse-filter rules." %}</span>
       </li>
+      {% if perms.core.manage_site_config %}
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-site-config' %}">{% ui "Site configuration" %}</a>
+          <span class="special-item__description">{% ui "Site name, anonymous reading, registration, email, autoconfirm thresholds and blacklists." %}</span>
+        </li>
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-binding-history' %}">{% ui "Binding history" %}</a>
+          <span class="special-item__description">{% ui "Title and category bindings, including released rows." %}</span>
+        </li>
+      {% endif %}
+      {% if perms.user.change_user_rights %}
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-account-admin' %}">{% ui "Account administration" %}</a>
+          <span class="special-item__description">{% ui "Create or delete accounts and revoke tokens, bot credentials and sessions." %}</span>
+        </li>
+      {% endif %}
+      <li class="special-item">
+        <a class="special-item__link" href="{% url 'wiki-special-redirects' %}">{% ui "Redirects" %}</a>
+        <span class="special-item__description">{% ui "Create, retarget and remove manual redirect pages." %}</span>
+      </li>
+      {% if perms.core.manage_change_tags %}
+        <li class="special-item">
+          <a class="special-item__link" href="{% url 'wiki-special-tag-audit' %}">{% ui "Tag audit" %}</a>
+          <span class="special-item__description">{% ui "Who applied each change tag, and when." %}</span>
+        </li>
+      {% endif %}
       {% if perms.core.manage_change_tags %}
         <li class="special-item">
           <a class="special-item__link" href="{% url 'wiki-special-tags' %}">{% ui "Tags" %}</a>
@@ -194,6 +220,6 @@
         </li>
       {% endif %}
     </ul>
-    <p class="muted"><a href="{{ maintenance_url }}">{% ui "Maintenance actions" %}</a></p>
+    {% if maintenance_url %}<p class="muted"><a href="{{ maintenance_url }}">{% ui "Maintenance actions" %}</a></p>{% endif %}
   </section>
 {% endblock %}

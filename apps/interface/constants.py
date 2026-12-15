@@ -15,5 +15,9 @@ GADGET_PREFIX = "Gadget-"
 GADGET_ASSET_SUFFIXES = (".js", ".css")
 """Suffixes that mark an interface page as a gadget payload, not a definition."""
 
-RESERVED_MESSAGE_KEYS = frozenset({SITE_CSS_KEY, SITE_JS_KEY, "Common.json", SIDEBAR_KEY})
-"""Site-asset and navigation pages that are not ordinary interface messages."""
+RESERVED_MESSAGE_KEYS = frozenset({SITE_CSS_KEY, SITE_JS_KEY, SIDEBAR_KEY})
+"""Site-asset and navigation pages that are not ordinary interface messages.
+
+``Common.json`` is deliberately absent: nothing consumes it, so listing it as
+an injected site asset would promise an effect editing it does not have.
+"""

@@ -47,6 +47,33 @@ class AuthEvent(models.Model):
             ),
         ]
 
+    @property
+    def event_label(self) -> str:
+        """Return a human-readable label for the raw event key."""
+        labels = {
+            "auth.login": "Signed in",
+            "auth.login_failed": "Failed sign-in",
+            "auth.login_throttled": "Sign-in throttled",
+            "auth.logout": "Signed out",
+            "auth.password_changed": "Password changed",
+            "auth.password_reset_requested": "Password reset requested",
+            "auth.password_reset_throttled": "Password reset throttled",
+            "auth.session_expired": "Session expired",
+            "auth.session_revoked": "Session revoked",
+            "auth.sessions_revoked": "All sessions revoked",
+            "auth.new_device_notified": "New-device notice sent",
+            "auth.account_deleted": "Account deleted",
+            "auth.token_created": "API token created",
+            "auth.token_revoked": "API token revoked",
+            "auth.token_rotated": "API token rotated",
+            "auth.bot_credential_created": "Bot credential created",
+            "auth.bot_credential_revoked": "Bot credential revoked",
+            "auth.totp_enrolled": "Two-factor enabled",
+            "auth.totp_disabled": "Two-factor disabled",
+            "auth.totp_recovery_regenerated": "Recovery codes regenerated",
+        }
+        return labels.get(self.event, self.event.replace("_", " ").replace(".", " · "))
+
     def __str__(self) -> str:
         """Return the event name and the attempted or affected username."""
         return f"{self.event} — {self.username or 'unknown'}"

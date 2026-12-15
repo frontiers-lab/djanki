@@ -39,6 +39,7 @@
       MediaWiki namespace, and a gadget registry appends to these blocks.
     {% endcomment %}
     {% block site_styles %}{% if site_css %}<style>{{ site_css|safe }}</style>{% endif %}{% if gadget_css %}<style>{{ gadget_css|safe }}</style>{% endif %}{% endblock %}
+    <link rel="search" type="application/opensearchdescription+xml" title="Djanki" href="{% url 'wiki-opensearch' %}">
     {% block head_extra %}{% endblock %}
   </head>
   <body class="{% block body_class %}{% endblock %}">
@@ -65,7 +66,10 @@
             placeholder="{% ui 'Search pages' %}"
             maxlength="255"
             autocomplete="off"
+            list="site-search-suggestions"
+            data-suggest-url="{% url 'api-search-opensearch' %}"
           >
+          <datalist id="site-search-suggestions"></datalist>
           <button class="search__submit" type="submit" aria-label="{% ui 'Search' %}">
             {% icon "search" %}
             <span class="search__submit-label">{% ui "Search" %}</span>

@@ -14,6 +14,7 @@ from apps.search.services.index import (
     OPENSEARCH_DEFAULT_LIMIT,
     OPENSEARCH_MAX_LIMIT,
     SearchSuggestion,
+    remote_search_documents,
     search_documents,
     search_opensearch,
     search_snippet,
@@ -134,10 +135,21 @@ class SearchView(APIView):
         serializer.is_valid(raise_exception=True)
         query = serializer.validated_data["q"]
         namespaces = serializer.validated_data["namespaces"]
-        queryset = search_documents(
+        # The maintained Rust index answers when configured (top 100 hits);
+        # otherwise, and on service failure, the database projection does.
+        remote = remote_search_documents(
             query=query,
             user=request.user,
             namespaces=namespaces or None,
+        )
+        queryset = (
+            remote
+            if remote is not None
+            else search_documents(
+                query=query,
+                user=request.user,
+                namespaces=namespaces or None,
+            )
         )
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
@@ -160,7 +172,11 @@ class SearchSuggestionsView(APIView):
         serializer = SearchQuerySerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         query = serializer.validated_data["q"]
-        suggestions = search_suggestions(query=query, user=request.user)
+        suggestions = search_suggestions(
+            query=query,
+            user=request.user,
+            namespaces=serializer.validated_data["namespaces"] or None,
+        )
         return Response(
             {
                 "query": query,

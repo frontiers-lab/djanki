@@ -1,6 +1,7 @@
 """Browser-facing page rendering, editing and canonical redirects."""
 
 import copy
+import json
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -67,7 +68,9 @@ from apps.core.services.titles import resolve_title
 from apps.core.titles import normalize_title
 from apps.file.exceptions import FileConflict
 from apps.file.models import File
-from apps.file.services.description import build_file_properties
+from apps.file.models.usage import FileUsageBinding
+from apps.file.services.description import build_file_properties, description_properties
+from apps.file.services.media import is_raster_image
 from apps.file.services.files import (
     delete_file,
     file_revision_history,
@@ -108,12 +111,14 @@ from apps.webui.forms import (
     EditPageForm,
     MovePageForm,
     PropertiesForm,
+    PROTECTION_FORM_ACTIONS,
     ProtectPageForm,
     TemplateDataForm,
     UndeletePageForm,
     UploadFileForm,
     content_model_choices,
 )
+from apps.webui.slot_diffs import slot_diff_rows
 from apps.webui.links import (
     wiki_edit_url,
     wiki_move_url,
@@ -124,6 +129,27 @@ from apps.webui.seo import article_json_ld, plain_text_summary
 from apps.webui.watch_expiry import expiry_from_request
 from common.hooks import apply_filters
 from common.zh_variant import convert_html, convert_markup, variant_for_request
+
+
+def _redirect_source(request, resolution):
+    """Return ``(page, title, is_source)`` honouring ``?redirect=no``.
+
+    With ``redirect=no`` on a redirect title, the source page itself is the
+    subject (MediaWiki semantics) instead of its target; the returned title
+    is the requested primary title. Otherwise the resolved target and its
+    canonical title are returned.
+    """
+    if resolution.is_redirect and (request.GET.get("redirect") or "").lower() == "no":
+        source = resolution.binding.page
+        return source, _full_title(source.namespace, resolution.binding.display_title), True
+    return (
+        resolution.page,
+        _full_title(
+            resolution.canonical_binding.namespace,
+            resolution.canonical_binding.display_title,
+        ),
+        False,
+    )
 
 
 def page_view(request, title: str) -> HttpResponse:
@@ -191,7 +217,7 @@ def page_view(request, title: str) -> HttpResponse:
     except (InvalidTitle, RedirectLoop) as exc:
         raise Http404 from exc
 
-    page = resolution.page
+    page, source_title, is_redirect_source = _redirect_source(request, resolution)
     if not can(request.user, "read", page):
         raise Http404
 
@@ -211,7 +237,7 @@ def page_view(request, title: str) -> HttpResponse:
             raise Http404
         return HttpResponseRedirect(reverse("wiki-revision", kwargs={"lookup": oldid}))
 
-    if resolution.is_alias or resolution.is_redirect:
+    if resolution.is_alias or (resolution.is_redirect and not is_redirect_source):
         canonical_path = reverse(
             "wiki-page",
             kwargs={
@@ -227,10 +253,7 @@ def page_view(request, title: str) -> HttpResponse:
     if revision is None:
         raise Http404
     state = get_revision_state(revision)
-    canonical_title = _full_title(
-        resolution.canonical_binding.namespace,
-        resolution.canonical_binding.display_title,
-    )
+    canonical_title = source_title
     if page.namespace == FILE:
         return _file_page_response(request, page, revision, state, canonical_title)
 
@@ -251,7 +274,7 @@ def page_view(request, title: str) -> HttpResponse:
     templatedata_summary = (
         summarize_templatedata(templatedata)
         if templatedata is not None
-        else {"description": "", "params": []}
+        else {"description": "", "format": "", "maps": {}, "params": []}
     )
     if main_slot.content_model in CODE_CONTENT_MODELS:
         # CSS, JavaScript and JSON are data, not prose: escape them verbatim and
@@ -307,13 +330,23 @@ def page_view(request, title: str) -> HttpResponse:
     )
     subcategory_rows: list[dict[str, str]] = []
     category_rows: list[dict[str, str]] = []
+    category_file_rows: list[dict[str, str]] = []
+    category_page_obj = None
     if page.namespace == CATEGORY and page.primary_title:
         normalized_page_title = normalize_title(page.primary_title, CATEGORY)
-        subcategory_rows, category_rows = _category_member_rows(
+        subcategory_rows, category_rows, category_file_rows = _category_member_rows(
             request.user,
             normalized_page_title,
         )
+        from django.core.paginator import Paginator
+
+        category_page_obj = Paginator(category_rows, 50).get_page(request.GET.get("category_page"))
+        category_rows = list(category_page_obj)
     summary = "" if main_slot.content_model in CODE_CONTENT_MODELS else plain_text_summary(content)
+    from apps.file.services.page_images import representative_image
+
+    page_image = representative_image(page, request.user)
+    og_image_url = request.build_absolute_uri(page_image.url) if page_image else ""
     return render(
         request,
         "webui/page.html",
@@ -334,6 +367,11 @@ def page_view(request, title: str) -> HttpResponse:
                 language=variant or get_language() or None,
             ),
             "category_rows": category_rows,
+            "infobox_rows": _infobox_rows(
+                properties.get("infobox") if isinstance(properties.get("infobox"), dict) else {}
+            ),
+            "category_file_rows": category_file_rows,
+            "category_page_obj": category_page_obj,
             "subcategory_rows": subcategory_rows,
             "page_category_rows": page_category_rows,
             "is_category_page": page.namespace == CATEGORY,
@@ -342,6 +380,12 @@ def page_view(request, title: str) -> HttpResponse:
             "templatedata": templatedata,
             "templatedata_description": templatedata_summary["description"],
             "templatedata_params": templatedata_summary["params"],
+            "templatedata_format": templatedata_summary.get("format", ""),
+            "templatedata_maps": (
+                json.dumps(templatedata_summary.get("maps") or {}, ensure_ascii=False, indent=2)
+                if templatedata_summary.get("maps")
+                else ""
+            ),
             "templatedata_error": templatedata_error,
             "templatedata_url": (
                 wiki_templatedata_url(canonical_title) if page.namespace == TEMPLATE else ""
@@ -353,6 +397,18 @@ def page_view(request, title: str) -> HttpResponse:
             "can_move": can(request.user, "move", page),
             "can_delete": can(request.user, "delete", page),
             "can_protect": can(request.user, "protect", page),
+            "can_suppress": can(request.user, "suppress", page),
+            "og_image_url": og_image_url,
+            "is_redirect_source": is_redirect_source,
+            "redirect_target_title": (
+                _full_title(
+                    resolution.canonical_binding.namespace,
+                    resolution.canonical_binding.display_title,
+                )
+                if is_redirect_source
+                else ""
+            ),
+            "slots_url": reverse("wiki-slots", kwargs={"title": canonical_title}),
             "edit_url": wiki_edit_url(canonical_title),
             "properties_url": wiki_properties_url(canonical_title),
             "move_url": wiki_move_url(canonical_title),
@@ -449,12 +505,10 @@ def edit_view(request, title: str) -> HttpResponse:
     except (InvalidTitle, RedirectLoop) as exc:
         raise Http404 from exc
 
-    page = resolution.page
-    canonical_title = _full_title(
-        resolution.canonical_binding.namespace,
-        resolution.canonical_binding.display_title,
-    )
-    if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
+    page, canonical_title, is_redirect_source = _redirect_source(request, resolution)
+    if request.method == "GET" and (
+        resolution.is_alias or (resolution.is_redirect and not is_redirect_source)
+    ):
         return HttpResponsePermanentRedirect(wiki_edit_url(canonical_title))
     if not can(request.user, "edit", page):
         return permission_denied(request, "edit", page, target_title=canonical_title)
@@ -530,8 +584,35 @@ def edit_view(request, title: str) -> HttpResponse:
     except EditConflict:
         form.add_error(
             None,
-            "This page changed while you were editing. Copy your text, reload, and compare.",
+            "This page changed while you were editing. Merge your text with the "
+            "current version below, then save again.",
         )
+        page.refresh_from_db()
+        current_revision = page.current_revision
+        current_text = ""
+        if current_revision is not None:
+            current_text = get_revision_state(current_revision)[SlotRole.MAIN].text
+        your_text = form.cleaned_data.get("main", "")
+        import difflib
+
+        conflict = {
+            "current_text": current_text,
+            "your_text": your_text,
+            "current_revid": page.current_revision_id,
+            "diff": "\n".join(
+                difflib.unified_diff(
+                    current_text.splitlines(),
+                    your_text.splitlines(),
+                    fromfile="current",
+                    tofile="yours",
+                    lineterm="",
+                )
+            ),
+        }
+        # Rebase the form so a merged save targets the newest revision.
+        rebased = request.POST.copy()
+        rebased["base_revid"] = str(page.current_revision_id or "")
+        form.data = rebased
         return _render_edit_form(
             request,
             canonical_title,
@@ -539,6 +620,7 @@ def edit_view(request, title: str) -> HttpResponse:
             status=409,
             captcha_question=captcha_question(request, required=captcha_required),
             content_model=content_model,
+            conflict=conflict,
         )
     except RateLimited as exc:
         form.add_error(None, exc.message)
@@ -660,12 +742,10 @@ def properties_view(request, title: str) -> HttpResponse:
     except (InvalidTitle, RedirectLoop) as exc:
         raise Http404 from exc
 
-    page = resolution.page
-    canonical_title = _full_title(
-        resolution.canonical_binding.namespace,
-        resolution.canonical_binding.display_title,
-    )
-    if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
+    page, canonical_title, is_redirect_source = _redirect_source(request, resolution)
+    if request.method == "GET" and (
+        resolution.is_alias or (resolution.is_redirect and not is_redirect_source)
+    ):
         return HttpResponsePermanentRedirect(wiki_properties_url(canonical_title))
     if not can(request.user, "edit", page):
         return permission_denied(request, "edit", page, target_title=canonical_title)
@@ -805,11 +885,26 @@ def templatedata_view(request, title: str) -> HttpResponse:
 
     if request.method == "GET":
         description = ""
+        fmt = ""
+        maps_text = ""
         if isinstance(existing, dict):
             raw_description = existing.get("description")
             if isinstance(raw_description, str):
                 description = raw_description
-        form = TemplateDataForm(initial={"base_revid": revision.pk, "description": description})
+            raw_format = existing.get("format")
+            if isinstance(raw_format, str):
+                fmt = raw_format
+            raw_maps = existing.get("maps")
+            if isinstance(raw_maps, dict) and raw_maps:
+                maps_text = json.dumps(raw_maps, ensure_ascii=False, indent=2)
+        form = TemplateDataForm(
+            initial={
+                "base_revid": revision.pk,
+                "description": description,
+                "format": fmt,
+                "maps": maps_text,
+            }
+        )
         return _render_templatedata_form(
             request,
             canonical_title,
@@ -885,8 +980,10 @@ def _blank_templatedata_row() -> dict[str, object]:
         "description": "",
         "type": "unknown",
         "default": "",
+        "default_type": "string",
         "example": "",
         "aliases": "",
+        "suggestedvalues": "",
         "required": False,
         "removed": False,
     }
@@ -897,15 +994,32 @@ def _templatedata_rows(data: dict | None) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
     if isinstance(data, dict):
         for param in summarize_templatedata(data)["params"]:
+            default = param["default"]
+            if isinstance(default, bool):
+                default_type, default_text = "boolean", "true" if default else "false"
+            elif isinstance(default, (int, float)):
+                default_type, default_text = "number", json.dumps(default)
+            elif isinstance(default, str):
+                default_type, default_text = "string", default
+            else:
+                default_type, default_text = "string", ""
+            suggested = param["suggestedvalues"]
+            suggested_text = (
+                json.dumps(suggested, ensure_ascii=False, indent=2)
+                if any(isinstance(item, dict) for item in suggested)
+                else "\n".join(str(item) for item in suggested)
+            )
             rows.append(
                 {
                     "name": param["name"],
                     "label": param["label"],
                     "description": param["description"],
                     "type": param["type"],
-                    "default": param["default"],
+                    "default": default_text,
+                    "default_type": default_type,
                     "example": param["example"],
                     "aliases": ", ".join(param["aliases"]),
+                    "suggestedvalues": suggested_text,
                     "required": param["required"],
                     "removed": False,
                 }
@@ -934,8 +1048,10 @@ def _posted_templatedata_rows(post) -> list[dict[str, object]]:
                 "description": value("description", index),
                 "type": value("type", index) or "unknown",
                 "default": value("default", index),
+                "default_type": value("default_type", index) or "string",
                 "example": value("example", index),
                 "aliases": value("aliases", index),
+                "suggestedvalues": value("suggestedvalues", index),
                 "required": str(index) in required,
                 "removed": str(index) in removed,
             }
@@ -947,8 +1063,9 @@ def _posted_templatedata_rows(post) -> list[dict[str, object]]:
 def _merge_templatedata(existing: dict | None, cleaned: dict) -> dict:
     """Build a TemplateData object from editor rows, preserving unedited keys.
 
-    ``format``, ``maps``, unknown top-level keys and per-parameter keys the editor
-    does not expose (such as ``suggestedvalues``) survive an edit round trip.
+    ``format``, ``maps`` and ``suggestedvalues`` are edited explicitly; unknown
+    top-level and per-parameter keys survive an edit round trip. A parameter's
+    ``default`` keeps the JSON type chosen in the editor.
     """
     data = copy.deepcopy(existing) if isinstance(existing, dict) else {}
     description = str(cleaned.get("description", "")).strip()
@@ -956,6 +1073,16 @@ def _merge_templatedata(existing: dict | None, cleaned: dict) -> dict:
         data["description"] = description
     else:
         data.pop("description", None)
+    fmt = str(cleaned.get("format") or "").strip()
+    if fmt:
+        data["format"] = fmt
+    else:
+        data.pop("format", None)
+    maps = cleaned.get("maps_value")
+    if isinstance(maps, dict) and maps:
+        data["maps"] = maps
+    else:
+        data.pop("maps", None)
 
     raw_params = data.get("params")
     existing_params = raw_params if isinstance(raw_params, dict) else {}
@@ -965,12 +1092,24 @@ def _merge_templatedata(existing: dict | None, cleaned: dict) -> dict:
         name = str(row["name"])
         previous = existing_params.get(name)
         param = dict(previous) if isinstance(previous, dict) else {}
-        for key in ("label", "description", "default", "example"):
+        for key in ("label", "description", "example"):
             value = str(row.get(key, "")).strip()
             if value:
                 param[key] = value
             else:
                 param.pop(key, None)
+        default_value = row.get("default_value")
+        if default_value is None and str(row.get("default", "")).strip():
+            default_value = str(row["default"]).strip()
+        if default_value is None:
+            param.pop("default", None)
+        else:
+            param["default"] = default_value
+        suggested = row.get("suggestedvalues") or []
+        if suggested:
+            param["suggestedvalues"] = list(suggested)
+        else:
+            param.pop("suggestedvalues", None)
         param_type = str(row.get("type", "unknown"))
         if param_type and param_type != "unknown":
             param["type"] = param_type
@@ -1021,10 +1160,9 @@ def _file_property_initial(properties: dict) -> dict[str, str]:
     file_info = properties.get("file")
     file_info = file_info if isinstance(file_info, dict) else {}
     return {
-        "description": file_info.get("description", ""),
-        "license": file_info.get("license", ""),
-        "author": file_info.get("author", ""),
-        "source": file_info.get("source", ""),
+        key: value if isinstance(value, str) else ""
+        for key in ("description", "license", "author", "source")
+        for value in [file_info.get(key, "")]
     }
 
 
@@ -1038,7 +1176,22 @@ def _properties_from_cleaned(properties: dict, cleaned: dict, *, is_file_page: b
     titles["aliases"] = cleaned["aliases"]
     updated["categories"] = cleaned["categories"]
     updated["default_sort_key"] = cleaned.get("default_sort_key", "")
-    updated["infobox"] = cleaned["infobox"]
+    # The editor only round-trips string infobox values. Non-string values
+    # (numbers, booleans, lists, objects written through the API) are shown
+    # read-only and must survive a save instead of being silently dropped;
+    # a cleaned string row with the same key replaces one explicitly.
+    existing_infobox = properties.get("infobox")
+    preserved = (
+        {
+            key: copy.deepcopy(value)
+            for key, value in existing_infobox.items()
+            if isinstance(key, str) and not isinstance(value, str)
+        }
+        if isinstance(existing_infobox, dict)
+        else {}
+    )
+    preserved.update(cleaned["infobox"])
+    updated["infobox"] = preserved
     if is_file_page:
         updated = build_file_properties(
             updated,
@@ -1055,6 +1208,15 @@ def _text_rows(values: list[str]) -> list[dict]:
     rows = [{"value": value, "removed": False} for value in values if isinstance(value, str)]
     rows.extend({"value": "", "removed": False} for _ in range(2))
     return rows
+
+
+def _preserved_infobox_rows(infobox: dict) -> list[dict]:
+    """Return read-only rows for non-string infobox values the editor preserves."""
+    return [
+        {"key": key, "value": json.dumps(value, ensure_ascii=False, sort_keys=True)}
+        for key, value in infobox.items()
+        if isinstance(key, str) and not isinstance(value, str)
+    ]
 
 
 def _infobox_rows(infobox: dict) -> list[dict]:
@@ -1172,13 +1334,36 @@ def _render_properties_form(
     status: int = 200,
 ) -> HttpResponse:
     """Render the property editor with its row lists and current title."""
+    infobox = properties.get("infobox")
     context = {
         "title": title,
         "form": form,
         "file_page": file_page,
+        "preserved_infobox_rows": _preserved_infobox_rows(
+            infobox if isinstance(infobox, dict) else {}
+        ),
         **_property_rows(properties, posted=posted),
     }
     return render(request, "webui/properties.html", context, status=status)
+
+
+def _tag_input_context(request) -> dict:
+    """Return change-tag input visibility and the active tag names."""
+    from apps.core.models.tag import ChangeTag
+
+    allowed = can(request.user, "apply_change_tags")
+    return {
+        "can_apply_tags": allowed,
+        "available_tags": (
+            list(
+                ChangeTag.objects.filter(active=True)
+                .order_by("name")
+                .values_list("name", flat=True)[:200]
+            )
+            if allowed
+            else []
+        ),
+    }
 
 
 def _render_edit_form(
@@ -1190,6 +1375,7 @@ def _render_edit_form(
     page_exists: bool = True,
     captcha_question: str = "",
     content_model: str = ContentModel.MARKDOWN,
+    conflict: dict | None = None,
 ) -> HttpResponse:
     """Render the content editor with its canonical title and supplied status."""
     allow_code_models = can(request.user, "edit_content_model")
@@ -1210,6 +1396,8 @@ def _render_edit_form(
             "is_code_model": content_model in CODE_CONTENT_MODELS,
             "content_model_choices": content_model_choices(allow_code_models),
             "allow_code_models": allow_code_models,
+            **_tag_input_context(request),
+            "conflict": conflict,
         },
         status=status,
     )
@@ -1240,7 +1428,10 @@ def _category_rows_from_properties(properties: dict) -> list[dict[str, str]]:
     if not isinstance(raw_categories, list):
         return []
     rows: dict[str, dict[str, str]] = {}
-    for raw in raw_categories:
+    for entry in raw_categories:
+        # Entries are plain strings or {title, sort_key} objects; a sort key
+        # must not make the category vanish from the page footer.
+        raw, _sort_key = _category_entry_text(entry)
         if not _is_text(raw):
             continue
         try:
@@ -1276,10 +1467,11 @@ def _visible_category_rows(properties: dict) -> list[dict[str, str]]:
 
 def _category_member_rows(
     user, normalized_title
-) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
-    """Return ``(subcategories, pages)`` for one category, titles resolved in a prefetch."""
+) -> tuple[list[dict[str, str]], list[dict[str, str]], list[dict[str, str]]]:
+    """Return ``(subcategories, pages, files)`` for one category."""
     subcategories: list[dict[str, str]] = []
     pages: list[dict[str, str]] = []
+    files: list[dict[str, str]] = []
     bindings = category_members(
         normalized_title.key,
         namespace=CATEGORY,
@@ -1296,9 +1488,11 @@ def _category_member_rows(
         }
         if binding.page.namespace == CATEGORY:
             subcategories.append(row)
+        elif binding.page.namespace == FILE:
+            files.append(row)
         else:
             pages.append(row)
-    return subcategories, pages
+    return subcategories, pages, files
 
 
 FILE_VERSION_LIMIT = 50
@@ -1320,14 +1514,15 @@ def _file_record_for_title(title: str, *, deleted: bool) -> File | None:
     )
 
 
-def _file_revision_rows(file_record: File) -> tuple[list[dict], bool]:
+def _file_revision_rows(file_record: File, page_number: int = 1) -> tuple[list[dict], bool]:
     """Return bounded upload-version rows and whether more exist.
 
     Each row pairs the immutable revision with its download URL and marks the
     file's current version so the template can render the history without extra
     queries or per-row service calls.
     """
-    revisions = list(file_revision_history(file_record, limit=FILE_VERSION_LIMIT + 1))
+    offset = max(0, page_number - 1) * FILE_VERSION_LIMIT
+    revisions = list(file_revision_history(file_record)[offset : offset + FILE_VERSION_LIMIT + 1])
     has_more = len(revisions) > FILE_VERSION_LIMIT
     rows = [
         {
@@ -1341,6 +1536,69 @@ def _file_revision_rows(file_record: File) -> tuple[list[dict], bool]:
         for revision in revisions[:FILE_VERSION_LIMIT]
     ]
     return rows, has_more
+
+
+def _file_extra_context(request, file_record: File | None) -> dict:
+    """Return preview, EXIF, usage and version-pagination context for a file."""
+    if file_record is None:
+        return {
+            "preview_url": "",
+            "exif_rows": [],
+            "usage_rows": [],
+            "versions_page": 1,
+            "versions_has_prev": False,
+        }
+    try:
+        versions_page = max(1, int(request.GET.get("versions") or "1"))
+    except ValueError:
+        versions_page = 1
+    exif_rows: list[dict[str, str]] = []
+    if file_record.exif:
+        try:
+            parsed = json.loads(file_record.exif)
+        except (TypeError, ValueError):
+            parsed = {}
+        if isinstance(parsed, dict):
+            exif_rows = [
+                {"key": str(key), "value": str(value)} for key, value in sorted(parsed.items())
+            ]
+    usage_rows = []
+    try:
+        key = normalize_title(file_record.title, FILE).key
+    except InvalidTitle:
+        key = ""
+    if key:
+        bindings = (
+            FileUsageBinding.objects.filter(
+                namespace=FILE, normalized_title=key, released_at__isnull=True
+            )
+            .select_related("page")
+            .order_by("page_id")[:100]
+        )
+        for binding in bindings:
+            page = binding.page
+            if page.is_deleted or not can(request.user, "read", page):
+                continue
+            title = page.primary_title or f"Page {page.pk}"
+            usage_rows.append(
+                {
+                    "title": _full_title(page.namespace, title),
+                    "url": reverse(
+                        "wiki-page", kwargs={"title": _full_title(page.namespace, title)}
+                    ),
+                }
+            )
+    return {
+        "preview_url": (
+            reverse("api-file-inline", kwargs={"file_id": file_record.pk})
+            if is_raster_image(file_record.mime_type) and not file_record.is_deleted
+            else ""
+        ),
+        "exif_rows": exif_rows,
+        "usage_rows": usage_rows,
+        "versions_page": versions_page,
+        "versions_has_prev": versions_page > 1,
+    }
 
 
 def _file_version_upload_url(title: str) -> str:
@@ -1406,7 +1664,9 @@ def _file_page_response(
     revision_rows: list[dict] = []
     has_more_revisions = False
     if file_record is not None:
-        revision_rows, has_more_revisions = _file_revision_rows(file_record)
+        revision_rows, has_more_revisions = _file_revision_rows(
+            file_record, _file_extra_context(request, file_record)["versions_page"]
+        )
     player_type = playback_kind(file_record)
     media_url = (
         reverse("api-file-inline", kwargs={"file_id": file_record.pk})
@@ -1435,13 +1695,14 @@ def _file_page_response(
             "page": page,
             "revision": revision,
             "can_edit": can(request.user, "edit", page),
-            "can_move": can(request.user, "move", page),
+            "can_move": can(request.user, "move", page) and can(request.user, "move_file", page),
             "can_delete": can(request.user, "delete", page),
             "can_protect": can(request.user, "protect", page),
             "can_upload": file_record is not None and can(request.user, "upload"),
             "version_upload_url": _file_version_upload_url(canonical_title),
             "revision_rows": revision_rows,
             "has_more_revisions": has_more_revisions,
+            **_file_extra_context(request, file_record),
             "edit_url": wiki_edit_url(canonical_title),
             "properties_url": wiki_properties_url(canonical_title),
             "move_url": wiki_move_url(canonical_title),
@@ -1474,7 +1735,9 @@ def _file_view(request, raw_title: str) -> HttpResponse | None:
 
     file_record = _file_record_for_title(normalized.full_title, deleted=False)
     if file_record is not None:
-        revision_rows, has_more_revisions = _file_revision_rows(file_record)
+        revision_rows, has_more_revisions = _file_revision_rows(
+            file_record, _file_extra_context(request, file_record)["versions_page"]
+        )
         player_type = playback_kind(file_record)
         return render(
             request,
@@ -1492,11 +1755,16 @@ def _file_view(request, raw_title: str) -> HttpResponse | None:
                     else ""
                 ),
                 "can_create": can(request.user, "edit"),
+                "can_move": can(request.user, "move"),
+                "can_delete": can(request.user, "delete"),
+                "move_url": wiki_move_url(normalized.full_title),
+                "delete_url": reverse("wiki-delete", kwargs={"title": normalized.full_title}),
                 "can_upload": can(request.user, "upload"),
                 "version_upload_url": _file_version_upload_url(normalized.full_title),
                 "create_url": wiki_edit_url(normalized.full_title),
                 "revision_rows": revision_rows,
                 "has_more_revisions": has_more_revisions,
+                **_file_extra_context(request, file_record),
                 "file_info": {},
                 "category_rows": [],
                 "content": "",
@@ -1506,7 +1774,9 @@ def _file_view(request, raw_title: str) -> HttpResponse | None:
     deleted_record = _file_record_for_title(normalized.full_title, deleted=True)
     if deleted_record is None or not can_view_deleted(request.user):
         return None
-    revision_rows, has_more_revisions = _file_revision_rows(deleted_record)
+    revision_rows, has_more_revisions = _file_revision_rows(
+        deleted_record, _file_extra_context(request, deleted_record)["versions_page"]
+    )
     return render(
         request,
         "webui/file.html",
@@ -1525,6 +1795,7 @@ def _file_view(request, raw_title: str) -> HttpResponse | None:
             "version_upload_url": "",
             "revision_rows": revision_rows,
             "has_more_revisions": has_more_revisions,
+            **_file_extra_context(request, deleted_record),
             "file_info": {},
             "category_rows": [],
             "content": "",
@@ -1556,11 +1827,6 @@ def _diff_view(request, page, oldid: str | None, diff_value: str) -> HttpRespons
             raise Http404
 
     result = diff_revisions(old_revision, new_revision)
-    main_slot = result["slots"].get(SlotRole.MAIN, {})
-    unified = main_slot.get("unified", "")
-    # The diff shows source lines; convert their visible text for the reader while
-    # leaving link destinations and other protected constructs unchanged.
-    unified = convert_markup(unified, variant_for_request(request))
     return render(
         request,
         "webui/diff.html",
@@ -1568,7 +1834,7 @@ def _diff_view(request, page, oldid: str | None, diff_value: str) -> HttpRespons
             "title": page.primary_title or f"Page {page.pk}",
             "old_revid": old_revision.pk,
             "new_revid": new_revision.pk,
-            "unified": unified,
+            "slot_diffs": slot_diff_rows(result, variant_for_request(request)),
         },
     )
 
@@ -1623,34 +1889,50 @@ def move_view(request, title: str) -> HttpResponse:
     if request.method not in ("GET", "POST"):
         return HttpResponseNotAllowed(["GET", "POST"])
 
+    page = None
+    file_record = None
     try:
         resolution = resolve_title(title)
     except PageNotFound:
-        return page_not_found(request, action="move", title=title)
+        # A legacy file without a description page can still be moved.
+        try:
+            normalized = normalize_title(title)
+        except InvalidTitle as exc:
+            raise Http404 from exc
+        if normalized.namespace != FILE:
+            return page_not_found(request, action="move", title=title)
+        file_record = _file_record_for_title(normalized.full_title, deleted=False)
+        if file_record is None:
+            return page_not_found(request, action="move", title=title)
+        canonical_title = normalized.full_title
+        if not can(request.user, "move") or not can(request.user, "move_file"):
+            return permission_denied(request, "move_file", target_title=canonical_title)
     except (InvalidTitle, RedirectLoop) as exc:
         raise Http404 from exc
+    else:
+        page = resolution.page
+        canonical_title = _full_title(
+            resolution.canonical_binding.namespace,
+            resolution.canonical_binding.display_title,
+        )
+        if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
+            return HttpResponsePermanentRedirect(wiki_move_url(canonical_title))
+        move_action = "move_file" if page.namespace == FILE else "move"
+        if not can(request.user, "move", page) or not can(request.user, move_action, page):
+            return permission_denied(request, move_action, page, target_title=canonical_title)
+        if page.current_revision_id is None:
+            raise Http404
+        if page.namespace == FILE:
+            file_record = _file_record_for_title(canonical_title, deleted=False)
+            if file_record is None:
+                raise Http404
 
-    page = resolution.page
-    canonical_title = _full_title(
-        resolution.canonical_binding.namespace,
-        resolution.canonical_binding.display_title,
-    )
-    if request.method == "GET" and (resolution.is_alias or resolution.is_redirect):
-        return HttpResponsePermanentRedirect(wiki_move_url(canonical_title))
-    if not can(request.user, "move", page):
-        return permission_denied(request, "move", page, target_title=canonical_title)
-    if page.current_revision_id is None:
-        raise Http404
-
-    is_file = page.namespace == FILE
-    file_record = _file_record_for_title(canonical_title, deleted=False) if is_file else None
-    if is_file and file_record is None:
-        raise Http404
+    is_file = file_record is not None
 
     if request.method == "GET":
         form = MovePageForm(
             initial={
-                "new_title": resolution.canonical_binding.display_title,
+                "new_title": canonical_title.split(":", 1)[-1],
                 "reason": "",
                 "create_redirect": True,
             }
@@ -1675,10 +1957,13 @@ def move_view(request, title: str) -> HttpResponse:
                 file_id=file_record.pk,
                 new_title=form.cleaned_data["new_title"],
                 author=request.user,
+                reason=form.cleaned_data["reason"],
                 request_ip=client_ip(request),
             ).value
             new_title = _full_title(FILE, moved.title)
         else:
+            assert page is not None
+            assert page.current_revision_id is not None
             result = move_page(
                 page_id=page.pk,
                 new_title=form.cleaned_data["new_title"],
@@ -1686,6 +1971,7 @@ def move_view(request, title: str) -> HttpResponse:
                 base_revid=page.current_revision_id,
                 reason=form.cleaned_data["reason"],
                 create_redirect=form.cleaned_data["create_redirect"],
+                conflict_policy=form.cleaned_data.get("conflict_policy") or "fail",
                 request_ip=client_ip(request),
             ).value
             new_title = _full_title(result.page.namespace, result.new_primary)
@@ -1842,6 +2128,28 @@ def delete_view(request, title: str) -> HttpResponse:
     return HttpResponseRedirect(reverse("wiki-home"))
 
 
+def _deleted_preview(page, file_record) -> dict:
+    """Return a bounded preview of deleted content for the restore page."""
+    preview: dict[str, object] = {"text": "", "author": "", "saved_at": None, "revisions": 0}
+    if page is not None and page.current_revision_id:
+        revision = page.current_revision
+        if revision is not None and not revision.suppressed:
+            try:
+                preview["text"] = get_revision_state(revision)[SlotRole.MAIN].text[:4000]
+            except Exception:  # noqa: BLE001 - preview is best-effort
+                preview["text"] = ""
+            preview["author"] = revision.author_name or ""
+            preview["saved_at"] = revision.created_at
+        preview["revisions"] = page.revisions.count()
+    elif file_record is not None:
+        preview["text"] = (
+            f"{file_record.original_name} · {file_record.mime_type} · "
+            f"{file_record.revision_count} version(s)"
+        )
+        preview["revisions"] = file_record.revision_count
+    return preview
+
+
 def undelete_view(request, title: str) -> HttpResponse:
     """Restore a soft-deleted page or file found through binding history.
 
@@ -1884,12 +2192,13 @@ def undelete_view(request, title: str) -> HttpResponse:
     if base_revid is None:
         raise Http404
 
+    preview = _deleted_preview(page, file_record)
     if request.method == "GET":
         form = UndeletePageForm(initial={"base_revid": base_revid})
         return render(
             request,
             "webui/undelete.html",
-            {"title": deleted_title, "form": form},
+            {"title": deleted_title, "form": form, "preview": preview},
         )
 
     form = UndeletePageForm(request.POST)
@@ -1948,8 +2257,23 @@ def undelete_view(request, title: str) -> HttpResponse:
     return HttpResponseRedirect(reverse("wiki-page", kwargs={"title": restored_title}))
 
 
+def _protection_form_rows(form: ProtectPageForm) -> list[dict[str, object]]:
+    """Return bound level/expiry/cascade fields grouped by protection action."""
+    labels = {"edit": "Edit", "move": "Move", "delete": "Delete", "create": "Create"}
+    return [
+        {
+            "action": action,
+            "label": labels[action],
+            "level": form[f"{action}_level"],
+            "expires": form[f"{action}_expires"],
+            "cascade": form[f"{action}_cascade"],
+        }
+        for action in PROTECTION_FORM_ACTIONS
+    ]
+
+
 def protect_view(request, title: str) -> HttpResponse:
-    """Render and apply structured edit/move/create protection for a page."""
+    """Render and apply structured edit/move/delete/create protection for a page."""
     if request.method not in ("GET", "POST"):
         return HttpResponseNotAllowed(["GET", "POST"])
 
@@ -1975,23 +2299,24 @@ def protect_view(request, title: str) -> HttpResponse:
     if revision is None:
         raise Http404
 
-    actions = ("edit", "move", "create")
+    actions = PROTECTION_FORM_ACTIONS
     if request.method == "GET":
         active = [row for row in page.protections.all() if row.is_active]
-        initial: dict[str, object] = {"base_revid": revision.pk}
+        initial: dict[str, object] = {"base_revid": revision.pk, "protection_form_version": "2"}
         for action in actions:
             row = next((row for row in active if row.action == action), None)
             initial[f"{action}_level"] = row.level if row is not None else "open"
-        expiries = {
-            row.expires_at for row in active if row.action in actions and row.expires_at is not None
-        }
-        if len(expiries) == 1:
-            initial["expires"] = expiries.pop()
+            initial[f"{action}_expires"] = row.expires_at if row is not None else None
+            initial[f"{action}_cascade"] = bool(row.cascade) if row is not None else False
         form = ProtectPageForm(initial=initial)
         return render(
             request,
             "webui/protect.html",
-            {"title": canonical_title, "form": form},
+            {
+                "title": canonical_title,
+                "form": form,
+                "protection_rows": _protection_form_rows(form),
+            },
         )
 
     form = ProtectPageForm(request.POST)
@@ -1999,17 +2324,50 @@ def protect_view(request, title: str) -> HttpResponse:
         return render(
             request,
             "webui/protect.html",
-            {"title": canonical_title, "form": form},
+            {
+                "title": canonical_title,
+                "form": form,
+                "protection_rows": _protection_form_rows(form),
+            },
             status=400,
         )
     try:
+        if form.cleaned_data.get("protection_form_version") == "2":
+            protection = {
+                action: form.cleaned_data[f"{action}_level"] or "open" for action in actions
+            }
+            expiries = form.cleaned_data["expiries"]
+            cascades = form.cleaned_data["cascades"]
+        else:
+            # Legacy shape (no delete/cascade/per-action-expiry fields): only
+            # touch actions the caller actually posted, preserving the current
+            # expiry and cascade flag for each instead of clearing them.
+            current = {row.action: row for row in page.protections.all() if row.is_active}
+            protection = {}
+            expiries = {}
+            cascades = {}
+            for action in actions:
+                if f"{action}_level" not in request.POST:
+                    continue
+                protection[action] = form.cleaned_data[f"{action}_level"] or "open"
+                row = current.get(action)
+                if f"{action}_expires" in request.POST or form.cleaned_data.get("expires"):
+                    expiries[action] = form.cleaned_data["expiries"][action]
+                else:
+                    expiries[action] = row.expires_at if row is not None else None
+                cascades[action] = (
+                    form.cleaned_data["cascades"][action]
+                    if f"{action}_cascade" in request.POST
+                    else bool(row.cascade) if row is not None else False
+                )
         protect_page(
             page_id=page.pk,
             author=request.user,
-            protection={action: form.cleaned_data[f"{action}_level"] for action in actions},
+            protection=protection,
             base_revid=form.cleaned_data["base_revid"],
             reason=form.cleaned_data["reason"],
-            expires_at=form.cleaned_data["expires"],
+            expiries=expiries,
+            cascades=cascades,
         )
     except EditConflict:
         form.add_error(
@@ -2019,7 +2377,11 @@ def protect_view(request, title: str) -> HttpResponse:
         return render(
             request,
             "webui/protect.html",
-            {"title": canonical_title, "form": form},
+            {
+                "title": canonical_title,
+                "form": form,
+                "protection_rows": _protection_form_rows(form),
+            },
             status=409,
         )
     except PermissionDenied:
@@ -2029,7 +2391,11 @@ def protect_view(request, title: str) -> HttpResponse:
         return render(
             request,
             "webui/protect.html",
-            {"title": canonical_title, "form": form},
+            {
+                "title": canonical_title,
+                "form": form,
+                "protection_rows": _protection_form_rows(form),
+            },
             status=exc.http_status,
         )
 
@@ -2183,24 +2549,28 @@ def _render_upload_form(
     existing_file: File | None = None,
     posted: bool = False,
     status: int = 200,
+    category_rows: list[dict] | None = None,
 ) -> HttpResponse:
     """Render the upload form, preserving category rows and posted file metadata."""
     posted_file = request.FILES.get("file") if posted else None
+    if category_rows is None:
+        category_rows = (
+            _posted_text_rows(request.POST, "category", "remove_category")
+            if posted
+            else _text_rows([])
+        )
     return render(
         request,
         "webui/upload.html",
         {
             "form": form,
             "max_bytes": settings.MAX_FILE_UPLOAD_BYTES,
-            "category_rows": (
-                _posted_text_rows(request.POST, "category", "remove_category")
-                if posted
-                else _text_rows([])
-            ),
+            "category_rows": category_rows,
             "version_upload": existing_file is not None,
             "existing_file": existing_file,
             "posted_file_name": getattr(posted_file, "name", "") if posted_file is not None else "",
             "posted_file_size": getattr(posted_file, "size", 0) if posted_file is not None else 0,
+            **_tag_input_context(request),
         },
         status=status,
     )
@@ -2217,17 +2587,28 @@ def upload_view(request) -> HttpResponse:
         title_param = request.GET.get("title", "").strip()
         existing = _file_record_for_title(title_param, deleted=False) if title_param else None
         initial: dict[str, object] = {}
+        category_rows = None
         if existing is not None:
+            # Preload the description metadata so a version upload edits the
+            # current values instead of starting blank (and then either
+            # ignoring or blanking them on save).
+            properties = description_properties(existing)
             initial = {
                 "title": existing.title,
                 "base_revision": existing.current_revision_id,
+                **_file_property_initial(properties),
             }
+            raw_categories = properties.get("categories")
+            category_rows = _category_text_rows(
+                raw_categories if isinstance(raw_categories, list) else []
+            )
         elif title_param:
             initial = {"title": title_param}
         return _render_upload_form(
             request,
             UploadFileForm(initial=initial),
             existing_file=existing,
+            category_rows=category_rows,
         )
 
     form = UploadFileForm(request.POST, request.FILES)
@@ -2241,7 +2622,15 @@ def upload_view(request) -> HttpResponse:
             posted=True,
             status=400,
         )
-    categories = [value.strip() for value in request.POST.getlist("category") if value.strip()]
+    removed_categories = set(request.POST.getlist("remove_category"))
+    sort_keys = request.POST.getlist("category_sort_key")
+    categories = []
+    for index, value in enumerate(request.POST.getlist("category")):
+        title = value.strip()
+        if not title or str(index) in removed_categories:
+            continue
+        sort_key = sort_keys[index].strip() if index < len(sort_keys) else ""
+        categories.append({"title": title, "sort_key": sort_key} if sort_key else title)
     try:
         file_record = upload_file(
             uploaded_file=form.cleaned_data["file"],
@@ -2249,11 +2638,13 @@ def upload_view(request) -> HttpResponse:
             title=form.cleaned_data["title"] or None,
             base_revision=form.cleaned_data.get("base_revision") or None,
             comment=form.cleaned_data["comment"],
+            main=form.cleaned_data.get("body", "") or form.cleaned_data["description"],
             description=form.cleaned_data["description"],
             license=form.cleaned_data["license"],
             author_text=form.cleaned_data["author"],
             source=form.cleaned_data["source"],
             categories=categories,
+            replace_metadata=existing is not None,
             tags=parse_tag_names(form.cleaned_data.get("tags", "")),
             request_ip=client_ip(request),
         ).value

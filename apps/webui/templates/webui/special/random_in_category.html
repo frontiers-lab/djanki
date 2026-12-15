@@ -1,0 +1,26 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+
+{% block title %}{% ui "Random page in category" %} — Djanki{% endblock %}
+
+{% block special %}
+  <header class="doc-head">
+    <h1 class="doc-title">{% ui "Random page in category" %}</h1>
+    <p class="doc-subtitle">{% ui "Choose a category and jump to a random page in it." %}</p>
+  </header>
+
+  <form class="filter" method="get">
+    <div class="field">
+      <label class="field__label" for="random-category">{% ui "Category" %}</label>
+      <input class="input" id="random-category" name="category" list="random-category-options" value="{{ category }}">
+      <datalist id="random-category-options">
+        {% for name in categories %}<option value="{{ name }}"></option>{% endfor %}
+      </datalist>
+    </div>
+    <button class="button button--primary" type="submit">{% icon "random" %}{% ui "Go" %}</button>
+  </form>
+
+  {% if error %}
+    <div class="message message--error">{{ error }}</div>
+  {% endif %}
+{% endblock %}

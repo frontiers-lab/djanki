@@ -1,4 +1,9 @@
-"""Config-driven title, username and external-link blacklists (ADR 0041).
+"""Title, username and external-link blacklists (ADR 0041, issue #27).
+
+Patterns come from two unioned layers: the DB-backed ``SiteConfig`` fields
+edited through the native governance UI (effective on the next request, no
+restart) and the operator's environment settings, which stay available as a
+deployment-owned floor that the UI cannot remove.
 
 Each setting holds one case-insensitive regular expression per line. Blank lines
 and lines starting with ``#`` are ignored. Matching uses :meth:`re.Pattern.search`,
@@ -56,19 +61,63 @@ def _compiled_patterns(raw: str) -> tuple[re.Pattern[str], ...]:
     return tuple(patterns)
 
 
+DB_FIELD_BY_SETTING = {
+    TITLE_BLACKLIST_SETTING: "title_blacklist",
+    USERNAME_BLACKLIST_SETTING: "username_blacklist",
+    SPAM_BLACKLIST_SETTING: "spam_blacklist",
+}
+"""SiteConfig field holding the DB layer for each blacklist setting."""
+
+
 def _setting_patterns(setting_name: str) -> tuple[re.Pattern[str], ...]:
     """Return the compiled patterns configured under ``setting_name``."""
     raw = getattr(settings, setting_name, "") or ""
     return _compiled_patterns(raw)
 
 
-def matches_blacklist(value: str, setting_name: str) -> bool:
-    """Return whether ``value`` matches any pattern in ``setting_name``.
+def _db_patterns(setting_name: str) -> tuple[re.Pattern[str], ...]:
+    """Return compiled DB-layer patterns for ``setting_name``.
 
-    Matching is case-insensitive and uses ``search`` semantics. An empty setting
-    never matches, so the default configuration is a no-op.
+    The row is read fresh on every check so a governance-UI edit applies to
+    the very next write; only compilation is cached, keyed by the raw text.
+    A missing table (early migration) degrades to the environment layer.
     """
-    return any(pattern.search(value) for pattern in _setting_patterns(setting_name))
+    field = DB_FIELD_BY_SETTING.get(setting_name)
+    if field is None:
+        return ()
+    from django.db import DatabaseError
+
+    from apps.core.models.site import SiteConfig
+
+    try:
+        raw = SiteConfig.objects.filter(pk=1).values_list(field, flat=True).first() or ""
+    except DatabaseError:
+        return ()
+    return _compiled_patterns(raw)
+
+
+def invalid_blacklist_lines(raw: str) -> list[str]:
+    """Return the non-comment lines of ``raw`` that do not compile as regexes."""
+    invalid: list[str] = []
+    for line in (raw or "").splitlines():
+        candidate = line.strip()
+        if not candidate or candidate.startswith("#"):
+            continue
+        try:
+            re.compile(candidate, re.IGNORECASE)
+        except re.error:
+            invalid.append(candidate)
+    return invalid
+
+
+def matches_blacklist(value: str, setting_name: str) -> bool:
+    """Return whether ``value`` matches the DB or environment blacklist layer.
+
+    Matching is case-insensitive and uses ``search`` semantics. Empty layers
+    never match, so the default configuration is a no-op.
+    """
+    patterns = _db_patterns(setting_name) + _setting_patterns(setting_name)
+    return any(pattern.search(value) for pattern in patterns)
 
 
 def check_title_allowed(normalized: NormalizedTitle) -> None:

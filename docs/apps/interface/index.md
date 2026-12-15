@@ -116,7 +116,11 @@ the normalized path for URL and `Special:` links.
 
 Interface administrators also get an "Edit sidebar" link to
 `/edit/Djanki:Sidebar` in the navigation, and `Special:AllMessages` documents the
-syntax and links to the same editor.
+syntax and links to the same editor. `sidebar_status()` reports the honest state
+(absent/empty/invalid/no resolvable links/active) with parse errors, so a broken
+page is never reported as supplying the navigation while the fallback renders.
+`Djanki:Common.json` is not a site asset: nothing consumes it, so it is not
+listed among the injected `Common.css`/`Common.js` assets.
 
 ## Gadgets
 

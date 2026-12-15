@@ -18,6 +18,7 @@ from rest_framework.request import Request
 from rest_framework.authentication import get_authorization_header
 
 from apps.user.models import ApiToken, BotCredential, WikiUser
+from apps.user.services.rights import sync_expired_grants
 
 _DUMMY_PASSWORD_HASH = make_password("not-a-real-bot-password")
 
@@ -54,6 +55,7 @@ class ApiTokenAuthentication(TokenAuthentication):
         if token.last_used_at is None or now - token.last_used_at >= timedelta(seconds=60):
             self.model.objects.filter(pk=token.pk).update(last_used_at=now)
             token.last_used_at = now
+        sync_expired_grants(user)
         return user, token
 
     def authenticate(self, request: Request):
@@ -89,6 +91,8 @@ class BotPasswordAuthentication(BaseAuthentication):
         credential = (
             BotCredential.objects.select_related("user").filter(credential_id=parsed_id).first()
         )
+        if credential is not None:
+            sync_expired_grants(credential.user)
         password_hash = credential.password_hash if credential else _DUMMY_PASSWORD_HASH
         secret_matches = check_password(secret, password_hash)
         if (
@@ -173,6 +177,7 @@ class OAuth2IntrospectionAuthentication(BaseAuthentication):
         ).first()
         if user is None:
             raise AuthenticationFailed("OAuth2 token user is not registered")
+        sync_expired_grants(user)
         user.record_last_used_ip(request.META.get("REMOTE_ADDR"))
         return user, {"provider": "oauth2"}
 

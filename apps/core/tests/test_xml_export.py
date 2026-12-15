@@ -5,7 +5,7 @@ from __future__ import annotations
 from xml.etree import ElementTree
 
 import pytest
-from django.contrib.auth.models import AnonymousUser, Group
+from django.contrib.auth.models import AnonymousUser, Group, Permission
 
 from apps.core.exceptions import PermissionDenied
 from apps.core.models.site import SiteConfig
@@ -43,9 +43,12 @@ def _first(root, name: str):
 
 
 def _reader(username: str = "xml-reader"):
-    """Return an account that may read the wiki but holds no review rights."""
+    """Return an exporter that may read but holds no suppression-review rights."""
     account = make_user(username=username)
     account.groups.add(Group.objects.get(name="user"))
+    account.user_permissions.add(
+        Permission.objects.get(content_type__app_label="core", codename="export_data")
+    )
     return account
 
 

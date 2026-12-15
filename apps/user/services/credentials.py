@@ -41,6 +41,16 @@ def create_bot_credential(
     secret = secrets.token_urlsafe(32)
     try:
         with transaction.atomic():
+            existing = (
+                BotCredential.objects.select_for_update()
+                .filter(user=user, name=name.strip())
+                .first()
+            )
+            if existing is not None and not existing.is_active:
+                # Free the name for reuse while keeping the old row for audit.
+                suffix = f" (inactive {existing.pk})"
+                existing.name = (existing.name[: 80 - len(suffix)] + suffix).strip()
+                existing.save(update_fields=["name"])
             credential = BotCredential(
                 user=user,
                 name=name.strip(),

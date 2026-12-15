@@ -218,6 +218,18 @@ BUILTIN_SPECS: tuple[HookSpec, ...] = (
         parameters=_OPERATION_PARAMETERS,
     ),
     HookSpec(
+        name="revision.suppressed",
+        kind=HookKind.ACTION,
+        description="A revision was suppressed from public view.",
+        parameters=_OPERATION_PARAMETERS,
+    ),
+    HookSpec(
+        name="revision.unsuppressed",
+        kind=HookKind.ACTION,
+        description="A suppressed revision was made visible again.",
+        parameters=_OPERATION_PARAMETERS,
+    ),
+    HookSpec(
         name="page.patrolled",
         kind=HookKind.ACTION,
         description="A revision was marked patrolled.",

@@ -222,6 +222,37 @@ def sync_user_groups(user) -> dict[str, list[str]]:
     return {"added": added, "removed": removed}
 
 
+def sync_expired_grants(user, now=None) -> bool:
+    """Remove ``user``'s memberships whose grants have expired, if any.
+
+    Called on every authenticated request (middleware and the token/bot/OAuth
+    authenticators) so a temporary grant stops working when it expires, not
+    only at the next login inside a long-lived session. Returns whether any
+    expired grant was found; the user's cached permission sets are dropped so
+    ``has_perm`` re-reads group membership in the same request.
+    """
+    if not getattr(user, "pk", None) or not getattr(user, "is_authenticated", False):
+        return False
+    moment = now or timezone.now()
+    # Only an expired grant whose group the user still belongs to needs sync;
+    # the expired history row itself stays, so checking it alone would
+    # re-sync on every request forever.
+    expired = GroupGrant.objects.filter(
+        user=user,
+        revoked_at__isnull=True,
+        expires_at__isnull=False,
+        expires_at__lte=moment,
+        group__in=user.groups.all(),
+    ).exists()
+    if not expired:
+        return False
+    sync_user_groups(user)
+    for cache_attr in ("_perm_cache", "_user_perm_cache", "_group_perm_cache"):
+        if hasattr(user, cache_attr):
+            delattr(user, cache_attr)
+    return True
+
+
 def expire_group_grants(now=None) -> int:
     """Re-sync every user whose grant has just expired.
 
@@ -245,13 +276,17 @@ def expire_group_grants(now=None) -> int:
 
 
 def _validate_target_and_actor(target, actor) -> None:
-    """Reject missing, deleted or self targets."""
+    """Reject missing or deleted targets.
+
+    Self-changes are allowed: an administrator may grant or revoke their own
+    membership of groups they can manage. Privileged groups stay reserved for
+    bureaucrats through :func:`actor_can_manage_group`, and removing the last
+    bureaucrat stays refused in :func:`change_user_groups`.
+    """
     if not getattr(target, "pk", None):
         raise UserNotFound()
     if getattr(target, "is_deleted", False):
         raise InvalidUserRights("Deleted accounts cannot be changed.")
-    if getattr(actor, "pk", None) == target.pk:
-        raise InvalidUserRights("You cannot change your own user rights.")
 
 
 def _is_last_active_bureaucrat(target) -> bool:
@@ -277,7 +312,8 @@ def change_user_groups(
 ) -> dict[str, Any]:
     """Apply a set of group additions and removals as one audited change.
 
-    Requires ``user.change_user_rights``. Self-changes are refused, implicit groups
+    Requires ``user.change_user_rights``. Self-changes are allowed for groups the
+    actor can manage (privileged groups still need a bureaucrat), implicit groups
     cannot be assigned, and the last active bureaucrat cannot be removed.
 
     Returns:

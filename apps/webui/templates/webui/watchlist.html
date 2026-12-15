@@ -111,7 +111,8 @@
                       <form class="inline-form" method="post" action="{% url 'wiki-patrol-revision' revision_id=row.revision.pk %}">
                         {% csrf_token %}
                         <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                        <button class="button button--link" type="submit">{% ui "mark patrolled" %}</button>
+                        <input type="hidden" name="patrolled" value="{% if row.patrolled %}false{% else %}true{% endif %}">
+                        <button class="button button--link" type="submit">{% if row.patrolled %}{% ui "mark unpatrolled" %}{% else %}{% ui "mark patrolled" %}{% endif %}</button>
                       </form>
                     {% endif %}
                     {% if row.can_rollback and row.rollback_title %}

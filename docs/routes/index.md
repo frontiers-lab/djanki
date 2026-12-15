@@ -94,13 +94,14 @@ See [API app](../apps/api/index.md) for request/response details.
 | GET | `/r/{revid-or-slug}` |
 | GET | `/recent-changes/?days=&limit=&namespace=&user=&hideminor=&hidebots=&hideanons=&hideliu=&hidemyself=&hidepatrolled=&since=last` |
 | GET | `/recent-changes/feed/` |
-| POST | `/patrol/{revision_id}` |
+| POST | `/patrol/{revision_id}` (`patrolled=false` unpatrols) |
 | POST | `/rollback/{title}` |
 | GET | `/watchlist/` |
 | GET | `/watchlist/pages/` |
 | GET/POST | `/upload/` |
 | GET | `/wiki/Category:{name}` |
-| GET | `/search/?q=...` |
+| GET | `/search/?q=...&namespace=` (repeated `namespace` for multi-namespace search) |
+| GET | `/opensearch.xml` (OpenSearch description document) |
 | GET | `/special/` |
 | GET | `/special/<slug>/` |
 | GET | `/special/random/` |
@@ -109,7 +110,7 @@ See [API app](../apps/api/index.md) for request/response details.
 | GET | `/special/statistics/` |
 | GET | `/special/version/` |
 | GET | `/special/namespaces/` |
-| GET | `/special/all-messages/?q=...` (MediaWiki-namespace interface catalogue) |
+| GET | `/special/all-messages/?q=...&lang=...` (interface catalogue, language switch) |
 | GET | `/special/maintenance/` |
 | POST | `/special/maintenance/<slug>/` |
 | GET/POST | `/special/user-rights/` |
@@ -148,9 +149,16 @@ See [API app](../apps/api/index.md) for request/response details.
 | GET/PUT/POST | `/api/v1/templates/{lookup}/templatedata` |
 | GET | `/api/v1/files/{id}/revisions/{revision_id}/download` |
 | GET/POST | `/special/merge-history/`, `/special/compare-pages/`, `/special/expand-templates/`, `/special/purge/`, `/special/api-help/` (ADR 0058) |
+| GET/POST | `/special/site-config/` (site switches + DB blacklists, `core.manage_site_config`, ADR 0078) |
+| GET/POST | `/special/account-admin/` (create/delete accounts, revoke others' tokens/bot credentials/sessions) |
+| GET/POST | `/special/redirects/` (manual redirects; `?redirect=no` on `/wiki/{title}` and `/edit/{title}` shows/edits the source) |
+| GET/POST | `/slots/{title}` (all revision slots; add/edit/remove additional slots) |
+| GET | `/special/binding-history/?kind=title|category&q=...` (incl. released bindings) |
+| GET | `/special/tag-audit/?tag=...&user=...` |
+| POST | `/revision/{id}/tags`, `/revision/{id}/deleted`, `/suppress-page/{page_id}` |
 | GET/POST | `/special/abuse-filter/`, `/special/abuse-filter/log/` (ADR 0062) |
 | GET | `/special/checkuser/` (superuser only, ADR 0063) |
-| GET | `/notifications/`, `/watchlist/feed/<token>/`, `/recent-changes/feed/atom/` |
+| GET/POST | `/notifications/` (`?type=` filter; POST `action=open` marks read and redirects), `/watchlist/feed/<token>/`, `/recent-changes/feed/atom/` |
 | POST | `/thanks/{revision_id}`, `/api/v1/revisions/{lookup}/thanks`, `action=thank` |
 | GET/POST | `/special/replace-text/`, `/special/gadgets/`, `/templatedata/{title}` |
 

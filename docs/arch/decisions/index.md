@@ -84,3 +84,4 @@ Each ADR follows the same structure: status, context, decision, consequences, re
 - [0074: CodeEditor content models](0074-codeeditor-content-models.md)
 - [0075: Gadgets](0075-gadgets.md)
 - [0077: Frontend coherence pass](0077-frontend-coherence-pass.md)
+- [0078: Native governance UI instead of Django admin](0078-native-governance-ui.md)

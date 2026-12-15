@@ -68,7 +68,7 @@ def search_service():
                             "page_id": state.get("hit_page_id", 1),
                             "revision_id": 10,
                             "title": state.get("hit_title", "Remote Page"),
-                            "snippet": "…lighthouse…",
+                            "snippet": state.get("hit_snippet", "…lighthouse…"),
                         }
                     ]
                 },
@@ -251,3 +251,88 @@ def test_internal_search_proxy_still_enforces_read(search_service, user):
         )
 
     assert response.status_code == 403
+
+
+def test_document_payload_carries_namespace_and_blanks_code_pages(user):
+    """Remote documents mirror the DB projection: namespace, title-only code."""
+    from apps.core.namespaces import TEMPLATE
+
+    templated = create_page(
+        title="Remote Template",
+        namespace=TEMPLATE,
+        main_content="Body",
+        author=user,
+    ).value
+    payload = document_payload(templated)
+    assert payload is not None
+    assert payload["namespace"] == TEMPLATE
+    assert payload["text"] == "Body"
+
+    code = create_page(
+        title="Remote Code",
+        main_content=".unique_remote_selector { margin: 0; }",
+        author=user,
+        content_model="css",
+    ).value
+    payload = document_payload(code)
+    assert payload is not None
+    assert payload["title"] == "Remote Code"
+    assert payload["text"] == ""
+    assert "unique_remote_selector" not in payload["properties"]
+
+
+def test_user_search_uses_the_remote_index_when_configured(search_service, user):
+    """REST search answers from Rust hits, re-checked and snippet-cleaned."""
+    url, state = search_service
+    page = make_page(title="Remote User Hit", main="A lighthouse stands.", author=user)
+    state["hit_page_id"] = page.pk
+    state["hit_title"] = "Remote User Hit"
+    state["hit_snippet"] = "## 章节 [[海岸|lighthouse]] **重点**"
+
+    with override_settings(
+        DJANKI_SEARCH_SERVICE_URL=url,
+        DJANKI_INTERNAL_TOKEN=TOKEN,
+        DJANKI_OUTBOX_SINK="apps.search.services.remote.push_event",
+    ):
+        response = APIClient().get("/api/v1/search/", {"q": "lighthouse", "namespace": "0"})
+
+    assert response.status_code == 200
+    assert response.data["count"] == 1
+    assert response.data["results"][0]["page_id"] == page.pk
+    snippet = response.data["results"][0]["snippet"]
+    assert "lighthouse" in snippet
+    assert "##" not in snippet and "[[" not in snippet and "**" not in snippet
+    get_paths = [path for method, path, _ in state["requests"] if method == "GET"]
+    assert get_paths and "namespace=0" in get_paths[0]
+
+
+def test_user_search_falls_back_to_database_on_service_failure(user):
+    """An unreachable Rust service degrades to the DB projection, not a 502."""
+    make_page(title="Fallback Hit", main="A lighthouse stands.", author=user)
+
+    with override_settings(
+        DJANKI_SEARCH_SERVICE_URL="http://127.0.0.1:9",
+        DJANKI_INTERNAL_TOKEN=TOKEN,
+        DJANKI_OUTBOX_SINK="apps.search.services.remote.push_event",
+    ):
+        response = APIClient().get("/api/v1/search/", {"q": "lighthouse"})
+
+    assert response.status_code == 200
+    assert response.data["count"] == 1
+    assert response.data["results"][0]["title"] == "Fallback Hit"
+
+
+def test_remote_search_documents_gates_on_the_maintained_sink(search_service, user):
+    """A URL without the outbox sink is not trusted for user search either."""
+    from apps.search.services.index import remote_search_documents
+
+    url, state = search_service
+    make_page(title="Gate Hit", main="A lighthouse stands.", author=user)
+
+    with override_settings(
+        DJANKI_SEARCH_SERVICE_URL=url,
+        DJANKI_INTERNAL_TOKEN=TOKEN,
+        DJANKI_OUTBOX_SINK="apps.core.services.outbox.log_sink",
+    ):
+        assert remote_search_documents(query="lighthouse", user=user) is None
+    assert not any(method == "GET" for method, _, _ in state["requests"])

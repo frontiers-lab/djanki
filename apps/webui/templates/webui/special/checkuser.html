@@ -7,7 +7,7 @@
   <header class="doc-head">
     <h1 class="doc-title">{% trans "CheckUser" %}</h1>
     <p class="doc-subtitle">
-      {% blocktrans %}Look up an account, IP address or user agent and correlate the events recorded for each.{% endblocktrans %}
+      {% if target and target.is_deleted %}<span class="chip chip--danger">{% trans "deleted account" %}</span> {% endif %}{% blocktrans %}Look up an account, IP address or user agent and correlate the events recorded for each.{% endblocktrans %}
     </p>
   </header>
 
@@ -95,6 +95,7 @@
                 <th>{% trans "IP address" %}</th>
                 <th>{% trans "User agent" %}</th>
                 <th>{% trans "Request" %}</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -113,9 +114,14 @@
                   <td>{{ event.ip_address|default:"—" }}</td>
                   <td>{{ event.user_agent|default:"—"|truncatechars:80 }}</td>
                   <td>{{ event.request_id|default:"—" }}</td>
+                  <td><form class="inline-form" method="post">{% csrf_token %}
+                    <input type="hidden" name="action" value="{% if event.hidden %}unhide{% else %}hide{% endif %}">
+                    <input type="hidden" name="event_id" value="{{ event.pk }}">
+                    <button class="button button--small" type="submit">{% if event.hidden %}{% trans "Unhide" %}{% else %}{% trans "Hide" %}{% endif %}</button>
+                  </form></td>
                 </tr>
               {% empty %}
-                <tr><td colspan="7">{% trans "No events matched this lookup." %}</td></tr>
+                <tr><td colspan="8">{% trans "No events matched this lookup." %}</td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -133,7 +139,7 @@
             <thead><tr><th>{% trans "IP address" %}</th><th>{% trans "Events" %}</th></tr></thead>
             <tbody>
               {% for item in result.ips %}
-                <tr><td>{{ item.value }}</td><td>{{ item.count }}</td></tr>
+                <tr><td><a href="?mode=ip&ip={{ item.value|urlencode }}">{{ item.value }}</a></td><td>{{ item.count }}</td></tr>
               {% empty %}
                 <tr><td colspan="2">{% trans "No IP addresses recorded." %}</td></tr>
               {% endfor %}
@@ -153,7 +159,7 @@
             <thead><tr><th>{% trans "User agent" %}</th><th>{% trans "Events" %}</th></tr></thead>
             <tbody>
               {% for item in result.user_agents %}
-                <tr><td>{{ item.value }}</td><td>{{ item.count }}</td></tr>
+                <tr><td><a href="?mode=ua&ua={{ item.value|urlencode }}">{{ item.value }}</a></td><td>{{ item.count }}</td></tr>
               {% empty %}
                 <tr><td colspan="2">{% trans "No user agents recorded." %}</td></tr>
               {% endfor %}
@@ -174,7 +180,7 @@
             <tbody>
               {% for item in result.accounts %}
                 <tr>
-                  <td><a href="{% url 'wiki-contributions' username=item.value %}">{{ item.value }}</a></td>
+                  <td><a href="?mode=user&user={{ item.value|urlencode }}">{{ item.value }}</a> · <a href="{% url 'wiki-contributions' username=item.value %}">{% trans "contributions" %}</a></td>
                   <td>{{ item.count }}</td>
                 </tr>
               {% empty %}

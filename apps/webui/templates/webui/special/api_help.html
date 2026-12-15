@@ -24,6 +24,23 @@
   </section>
 
   <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Authentication" %}</h2></div>
+    <div class="card__body">
+      <p>{% ui "Send a session cookie, or an API token / bot password in the Authorization header:" %}</p>
+      <pre><code>Authorization: Token &lt;key&gt;</code></pre>
+      <p class="muted">{% ui "Create tokens and bot passwords in your preferences; write actions require POST." %}</p>
+      <p>
+        <a class="button" href="{% url 'wiki-preferences' %}?section=tokens">{% ui "API tokens and bot passwords" %}</a>
+        <a class="button" href="{% url 'wiki-special-bot-passwords' %}">{% ui "Bot passwords" %}</a>
+      </p>
+      <h3 class="section__title">{% ui "Paraminfo modules" %}</h3>
+      <ul class="chip-list">
+        {% for module in paraminfo_modules %}<li class="chip"><code>{{ module }}</code></li>{% endfor %}
+      </ul>
+    </div>
+  </section>
+
+  <section class="card">
     <div class="card__header"><h2 class="card__title">{% ui "Actions" %}</h2></div>
     <div class="card__body">
       <p class="muted">{% ui "Every action accepted by /api.php. Write actions require POST." %}</p>
@@ -46,9 +63,9 @@
         {% for prop in revision_props %}<li class="chip"><code>{{ prop }}</code></li>{% endfor %}
       </ul>
 
-      <h3 class="section__title">{% ui "Image info properties" %}</h3>
+      <h3 class="section__title">{% ui "Info properties (inprop)" %}</h3>
       <ul class="chip-list">
-        {% for prop in image_info_props %}<li class="chip"><code>{{ prop }}</code></li>{% endfor %}
+        {% for prop in info_props %}<li class="chip"><code>{{ prop }}</code></li>{% endfor %}
       </ul>
 
       <h3 class="section__title">{% ui "Page image properties" %}</h3>

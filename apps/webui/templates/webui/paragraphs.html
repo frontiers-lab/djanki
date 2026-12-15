@@ -52,6 +52,13 @@
                 <input type="hidden" name="action" value="release">
                 <button class="button button--quiet" type="submit">{% ui "Release the lock" %}</button>
               </form>
+              <form class="inline-form" method="post" action="{% url 'wiki-paragraph-lock' title=title %}">
+                {% csrf_token %}
+                <input type="hidden" name="paragraph_index" value="{{ paragraph.index }}">
+                <input type="hidden" name="base_revid" value="{{ base_revid }}">
+                <input type="hidden" name="action" value="claim">
+                <button class="button button--quiet" type="submit">{% ui "Renew the lock" %}</button>
+              </form>
             {% elif can_edit and not paragraph.lock %}
               <form class="inline-form" method="post" action="{% url 'wiki-paragraph-lock' title=title %}">
                 {% csrf_token %}
@@ -95,6 +102,32 @@
       {% endfor %}
     </div>
   </section>
+
+  {% if can_edit %}
+  <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Insert a paragraph" %}</h2></div>
+    <div class="card__body">
+      <form class="paragraph__forms" method="post" action="{% url 'wiki-paragraph-edit' title=title %}">
+        {% csrf_token %}
+        <input type="hidden" name="insert" value="1">
+        <input type="hidden" name="base_revid" value="{{ base_revid }}">
+        <div class="field">
+          <label class="field__label" for="insert-index">{% ui "Insert before paragraph index" %}</label>
+          <input class="input" id="insert-index" type="number" name="paragraph_index" min="0" max="{{ paragraph_count }}" value="{{ paragraph_count }}">
+        </div>
+        <div class="field">
+          <label class="field__label" for="insert-text">{% ui "Paragraph text" %}</label>
+          <textarea class="textarea textarea--source" id="insert-text" name="text" rows="4"></textarea>
+        </div>
+        <div class="field">
+          <label class="field__label" for="insert-comment">{% ui "Edit summary" %}</label>
+          <input class="input" id="insert-comment" name="comment" maxlength="255">
+        </div>
+        <button class="button button--primary" type="submit">{% ui "Insert paragraph" %}</button>
+      </form>
+    </div>
+  </section>
+  {% endif %}
 
   <section class="card">
     <div class="card__header"><h2 class="card__title">{% ui "Pending merge proposals" %}</h2></div>
@@ -176,4 +209,21 @@
     </div>
   </section>
 </div>
+  <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Proposal history" %}</h2></div>
+    <div class="card__body">
+      {% for row in proposal_history %}
+        <p>
+          <strong>{% ui "Proposal %(id)s" id=row.proposal.pk %}</strong>
+          <span class="chip">{{ row.proposal.status }}</span>
+          <span class="muted">{{ row.proposal.created_at|date:"Y-m-d H:i" }} · {{ row.proposal.proposer_name|default:"unknown" }}</span>
+        </p>
+        <ul>
+          {% for item in row.items %}<li>#{{ item.paragraph_index }} {{ item.change_type }} — {{ item.decision }}</li>{% endfor %}
+        </ul>
+      {% empty %}
+        <p class="muted">{% ui "No past proposals." %}</p>
+      {% endfor %}
+    </div>
+  </section>
 {% endblock %}

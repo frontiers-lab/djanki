@@ -56,11 +56,20 @@
         </form>
       {% endif %}
     {% endif %}
+    {% if can_patrol %}
+      <form class="doc-actions__form" method="post" action="{% url 'wiki-patrol-revision' revision_id=revision.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <input type="hidden" name="patrolled" value="{% if revision.patrolled %}false{% else %}true{% endif %}">
+        <button class="button" type="submit">{% if revision.patrolled %}{% ui "Mark unpatrolled" %}{% else %}{% ui "Mark patrolled" %}{% endif %}</button>
+      </form>
+    {% endif %}
     {% if can_suppress %}
       <form class="doc-actions__form" method="post" action="{% url 'wiki-suppress-revision' revision_id=revision.pk %}">
         {% csrf_token %}
         <input type="hidden" name="suppressed" value="{{ suppress_value }}">
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <input class="input" type="text" name="reason" maxlength="255" placeholder="{% ui 'Reason' %}" aria-label="{% ui 'Reason' %}">
         <button class="button {% if revision.suppressed %}button--quiet{% else %}button--danger{% endif %}" type="submit">
           {% icon "eye" %}{% if revision.suppressed %}{% ui "Restore revision" %}{% else %}{% ui "Suppress revision" %}{% endif %}
         </button>

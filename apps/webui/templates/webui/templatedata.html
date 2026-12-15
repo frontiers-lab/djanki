@@ -56,6 +56,26 @@
 
     <section class="card">
       <div class="card__header">
+        <h2 class="card__title">{% ui "Format and maps" %}</h2>
+      </div>
+      <div class="card__body">
+        <div class="field">
+          {{ form.format.label_tag }}
+          {{ form.format }}
+          {{ form.format.errors }}
+          <p class="field__hint">{% ui "How template insertion tools lay out this template: inline or block." %}</p>
+        </div>
+        <div class="field">
+          {{ form.maps.label_tag }}
+          {{ form.maps }}
+          {{ form.maps.errors }}
+          <p class="field__hint">{% ui "Optional JSON object mapping parameter names for other tools. Leave blank for none." %}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card__header">
         <h2 class="card__title">{% ui "Parameters" %}</h2>
       </div>
       <div class="card__body">
@@ -91,6 +111,16 @@
                 <div class="field">
                   <label for="param-default-{{ forloop.counter0 }}">{% ui "Default" %}</label>
                   <input class="input" id="param-default-{{ forloop.counter0 }}" type="text" name="param_default" value="{{ row.default }}">
+                  <label for="param-default-type-{{ forloop.counter0 }}">{% ui "Default type" %}</label>
+                  <select class="input" id="param-default-type-{{ forloop.counter0 }}" name="param_default_type">
+                    <option value="string"{% if row.default_type == "string" %} selected{% endif %}>string</option>
+                    <option value="number"{% if row.default_type == "number" %} selected{% endif %}>number</option>
+                    <option value="boolean"{% if row.default_type == "boolean" %} selected{% endif %}>boolean</option>
+                  </select>
+                </div>
+                <div class="field field--wide">
+                  <label for="param-suggestedvalues-{{ forloop.counter0 }}">{% ui "Suggested values" %}</label>
+                  <textarea class="textarea" id="param-suggestedvalues-{{ forloop.counter0 }}" name="param_suggestedvalues" rows="2" placeholder="{% ui 'One value per line, or a JSON list' %}">{{ row.suggestedvalues }}</textarea>
                 </div>
                 <div class="field">
                   <label for="param-example-{{ forloop.counter0 }}">{% ui "Example" %}</label>
@@ -174,6 +204,16 @@
           <div class="field">
             <label>{% ui "Default" %}</label>
             <input class="input" type="text" name="param_default" value="">
+            <label>{% ui "Default type" %}</label>
+            <select class="input" name="param_default_type">
+              <option value="string" selected>string</option>
+              <option value="number">number</option>
+              <option value="boolean">boolean</option>
+            </select>
+          </div>
+          <div class="field field--wide">
+            <label>{% ui "Suggested values" %}</label>
+            <textarea class="textarea" name="param_suggestedvalues" rows="2" placeholder="{% ui 'One value per line, or a JSON list' %}"></textarea>
           </div>
           <div class="field">
             <label>{% ui "Example" %}</label>

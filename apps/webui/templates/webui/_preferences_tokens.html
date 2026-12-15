@@ -3,7 +3,7 @@
 <section class="card">
   <div class="card__header"><h2 class="card__title">{% ui "API tokens" %}</h2></div>
   <div class="card__body">
-    <p class="muted">{% ui "Tokens let scripts and tools act as you. Treat them like passwords and revoke any you no longer use." %}</p>
+    <p class="muted">{% ui "Tokens let scripts and tools act as you. Treat them like passwords and revoke any you no longer use." %} <a href="{% url 'wiki-special-api-help' %}">{% ui "API help" %}</a></p>
 
     {% if issued_token %}
       <div class="notice notice--attention" role="status">
@@ -35,8 +35,10 @@
               <td>{{ token.expires_at|date:"Y-m-d" }}</td>
               <td>{{ token.last_used_at|date:"Y-m-d H:i"|default:"—" }}</td>
               <td>
-                {% if token.is_active %}
+                {% if token.status == "active" %}
                   <span class="chip chip--success">{% ui "active" %}</span>
+                {% elif token.status == "expired" %}
+                  <span class="chip chip--attention">{% ui "expired" %}</span>
                 {% else %}
                   <span class="chip chip--danger">{% ui "revoked" %}</span>
                 {% endif %}
@@ -48,6 +50,11 @@
                     <input type="hidden" name="section" value="tokens">
                     <input type="hidden" name="action" value="rotate_token">
                     <input type="hidden" name="token_id" value="{{ token.id }}">
+                    <label class="visually-hidden" for="rotate-days-{{ token.id }}">{% ui "New token lifetime" %}</label>
+                    <select class="select" id="rotate-days-{{ token.id }}" name="rotate_days">
+                      <option value="">{% ui "Default lifetime" %}</option>
+                      {% for value, label in token_day_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                    </select>
                     <button class="button button--quiet" type="submit">{% ui "Rotate" %}</button>
                   </form>
                   <form method="post">

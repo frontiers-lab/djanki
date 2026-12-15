@@ -78,6 +78,12 @@
           {{ form.description.errors }}
         </div>
         <div class="field">
+          {{ form.body.label_tag }}
+          {{ form.body }}
+          {{ form.body.errors }}
+          <p class="field__hint">{{ form.body.help_text }}</p>
+        </div>
+        <div class="field">
           {{ form.author.label_tag }}
           {{ form.author }}
           {{ form.author.errors }}
@@ -98,6 +104,7 @@
           {% for row in category_rows %}
             <div class="property-row{% if row.removed %} is-removed{% endif %}">
               <input class="input" type="text" name="category" value="{{ row.value }}" aria-label="{% ui 'Category' %}">
+              <input class="input" type="text" name="category_sort_key" value="{{ row.sort_key|default:'' }}" placeholder="{% ui 'Sort key' %}" aria-label="{% ui 'Sort key' %}">
               <span class="property-row__remove">
                 <input type="checkbox" name="remove_category" value="{{ forloop.counter0 }}"{% if row.removed %} checked{% endif %}>
                 <button class="button button--small button--quiet" type="button" data-remove-row
@@ -118,12 +125,15 @@
           {{ form.comment }}
           {{ form.comment.errors }}
         </div>
+        {% if can_apply_tags %}
         <div class="field">
           {{ form.tags.label_tag }}
           {{ form.tags }}
+          <datalist id="available-tags">{% for tag in available_tags %}<option value="{{ tag }}"></option>{% endfor %}</datalist>
           {{ form.tags.errors }}
-          {% if form.tags.help_text %}<p class="field__hint">{{ form.tags.help_text }}</p>{% endif %}
+          {% if available_tags %}<p class="field__hint">{% ui "Available tags" %}: {{ available_tags|join:", " }}</p>{% endif %}
         </div>
+        {% endif %}
         <div class="form-actions">
           <button class="button button--primary" type="submit">{% icon "upload" %}{% if version_upload %}{% ui "Upload new version" %}{% else %}{% ui "Upload file" %}{% endif %}</button>
           <a class="button button--quiet" href="{% url 'wiki-home' %}">{% ui "Cancel" %}</a>
@@ -134,6 +144,7 @@
     <template data-property-template="category">
       <div class="property-row">
         <input class="input" type="text" name="category" value="" aria-label="{% ui 'Category' %}">
+        <input class="input" type="text" name="category_sort_key" value="" placeholder="{% ui 'Sort key' %}" aria-label="{% ui 'Sort key' %}">
         <span class="property-row__remove">
           <input type="checkbox" name="remove_category" value="">
           <button class="button button--small button--quiet" type="button" data-remove-row

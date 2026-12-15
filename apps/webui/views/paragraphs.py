@@ -108,6 +108,11 @@ def paragraphs_view(request, title: str) -> HttpResponse:
     proposals = []
     for proposal in get_page_merge_proposals(page, status="pending"):
         proposals.append({"proposal": proposal, "items": list(proposal.items.all())})
+    proposal_history = [
+        {"proposal": proposal, "items": list(proposal.items.all())}
+        for proposal in get_page_merge_proposals(page)
+        if proposal.status != "pending"
+    ][:50]
     return render(
         request,
         "webui/paragraphs.html",
@@ -117,6 +122,8 @@ def paragraphs_view(request, title: str) -> HttpResponse:
             "base_revid": revision_id,
             "paragraphs": paragraphs,
             "proposals": proposals,
+            "proposal_history": proposal_history,
+            "paragraph_count": len(paragraphs),
             "can_edit": can(request.user, "edit", page),
             "page_url": reverse("wiki-page", kwargs={"title": _full_title(page)}),
         },
@@ -177,6 +184,8 @@ def paragraph_edit_view(request, title: str) -> HttpResponse:
         return HttpResponseBadRequest(ui("paragraph_index is required."))
     if request.POST.get("delete") == "1":
         operation = ParagraphOp(index=index, deleted=True)
+    elif request.POST.get("insert") == "1":
+        operation = ParagraphOp(index=index, text=request.POST.get("text", ""), insert=True)
     else:
         operation = ParagraphOp(index=index, text=request.POST.get("text", ""))
     base_revid = _submitted_base_revid(request, page)

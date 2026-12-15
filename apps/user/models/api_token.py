@@ -44,6 +44,13 @@ class ApiToken(models.Model):
             and not self.user.is_deleted
         )
 
+    @property
+    def status(self) -> str:
+        """Return ``active``, ``expired`` or ``revoked`` for display."""
+        if self.revoked_at is not None:
+            return "revoked"
+        return "active" if self.is_active else "expired"
+
     def __str__(self) -> str:
         """Return the token label without exposing the key."""
         return f"{self.user.get_username()} — {self.label}"

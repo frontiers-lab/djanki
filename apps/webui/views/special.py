@@ -71,11 +71,12 @@ from apps.special.services.cells import page_url
 from apps.special.services.listings import (
     get_listing,
     listing_sections,
+    param_choices,
     resolve_params,
     section_label,
     translate_listing,
 )
-from apps.special.services.maintenance import MAINTENANCE_ACTIONS
+from apps.special.services.maintenance import MAINTENANCE_ACTIONS, queue_status
 from apps.special.services.operations import record_operation
 from apps.special.services.visibility import apply_visibility
 from apps.api.mediawiki.serializers import MediaWikiActionSerializer
@@ -159,7 +160,12 @@ def _render_listing(request, entry, *, log_type: str | None = None) -> HttpRespo
             "page_query": f"&{query}" if query else "",
             "log_tabs": log_tabs,
             "param_inputs": [
-                {"name": param.name, "label": param.label, "value": params[param.name]}
+                {
+                    "name": param.name,
+                    "label": param.label,
+                    "value": params[param.name],
+                    "choices": param_choices(param),
+                }
                 for param in entry.params
             ],
         },
@@ -441,7 +447,7 @@ def special_version_view(request) -> HttpResponse:
     """Render runtime and application versions."""
     if not can(request.user, "read"):
         return HttpResponseForbidden(ui("You may not read this wiki."))
-    return render(request, "webui/special/version.html", version_context())
+    return render(request, "webui/special/version.html", version_context(request.user))
 
 
 def special_namespaces_view(request) -> HttpResponse:
@@ -462,7 +468,10 @@ def special_maintenance_view(request) -> HttpResponse:
     return render(
         request,
         "webui/special/action.html",
-        {"actions": list(MAINTENANCE_ACTIONS.values())},
+        {
+            "actions": list(MAINTENANCE_ACTIONS.values()),
+            "queue": queue_status() if can(request.user, "import") else None,
+        },
     )
 
 
@@ -550,7 +559,10 @@ def special_replace_text_view(request) -> HttpResponse:
         data = form.cleaned_data
         namespace = int(data["namespace"]) if data.get("namespace") else None
         try:
-            if data.get("dry_run"):
+            selected_ids = [
+                int(value) for value in request.POST.getlist("page_ids") if value.isdigit()
+            ]
+            if data.get("dry_run") and not selected_ids:
                 preview = preview_text(
                     search=data["search"],
                     replacement=data.get("replacement", ""),
@@ -574,6 +586,7 @@ def special_replace_text_view(request) -> HttpResponse:
                     summary=data.get("summary", ""),
                     minor=bool(data.get("minor")),
                     tags=data.get("tags") or None,
+                    page_ids=selected_ids or None,
                 )
         except ContentValidationError as exc:
             form.add_error(None, exc.message)
@@ -730,6 +743,7 @@ def special_action_view(request, action: str) -> HttpResponse:
             "result": report,
             "result_action": definition,
             "check_only": check_only,
+            "queue": queue_status(),
         },
     )
 
@@ -1146,7 +1160,10 @@ def _api_help_context() -> dict[str, object]:
         "actions": sorted(str(choice) for choice in choices),
         "props": sorted(MediaWikiActionSerializer.SUPPORTED_PROPS),
         "revision_props": sorted(MediaWikiActionSerializer.SUPPORTED_RVPROPS),
-        "image_info_props": sorted(MediaWikiActionSerializer.SUPPORTED_INPROPS),
+        "info_props": sorted(MediaWikiActionSerializer.SUPPORTED_INPROPS),
+        "paraminfo_modules": sorted(
+            __import__("apps.api.mediawiki.views", fromlist=["PARAMINFO_MODULES"]).PARAMINFO_MODULES
+        ),
         "page_image_props": sorted(MediaWikiActionSerializer.SUPPORTED_PIPROPS),
         "meta_modules": sorted(MediaWikiActionSerializer.SUPPORTED_METAS),
         "list_modules": sorted(MediaWikiActionSerializer.SUPPORTED_LISTS),

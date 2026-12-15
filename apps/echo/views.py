@@ -89,6 +89,20 @@ def notifications_view(request: HttpRequest) -> HttpResponse:
             raw_id = (request.POST.get("notification_id") or "").strip()
             if raw_id.isdigit():
                 mark_read(request.user, int(raw_id))
+        elif action == "open":
+            raw_id = (request.POST.get("notification_id") or "").strip()
+            if raw_id.isdigit():
+                notification = (
+                    Notification.objects.filter(pk=int(raw_id), recipient=request.user)
+                    .select_related("target_page")
+                    .first()
+                )
+                if notification is not None:
+                    mark_read(request.user, notification.pk)
+                    target = _notification_url(notification) or _page_url(notification)
+                    if target:
+                        return HttpResponseRedirect(target)
+            return redirect(reverse("wiki-notifications"))
         elif action == "mark_all_read":
             mark_all_read(request.user)
         else:
@@ -96,7 +110,14 @@ def notifications_view(request: HttpRequest) -> HttpResponse:
         return redirect(reverse("wiki-notifications"))
 
     unread_only = (request.GET.get("unread") or "").strip().lower() in {"1", "true", "yes"}
-    rows = _notification_rows(notifications_for(request.user, unread_only=unread_only))
+    from apps.echo.models import NotificationType
+
+    type_filter = (request.GET.get("type") or "").strip()
+    if type_filter not in NotificationType.values:
+        type_filter = ""
+    rows = _notification_rows(
+        notifications_for(request.user, unread_only=unread_only, notification_type=type_filter)
+    )
     page_obj = Paginator(rows, 50).get_page(request.GET.get("page"))
     params = request.GET.copy()
     params.pop("page", None)
@@ -107,6 +128,10 @@ def notifications_view(request: HttpRequest) -> HttpResponse:
             "rows": page_obj,
             "page_obj": page_obj,
             "unread_only": unread_only,
+            "type_filter": type_filter,
+            "notification_types": [
+                {"value": value, "label": label} for value, label in NotificationType.choices
+            ],
             "unread_count": unread_notification_count(request.user),
             "query_prefix": f"{params.urlencode()}&" if params else "",
         },

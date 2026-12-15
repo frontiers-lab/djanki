@@ -66,7 +66,7 @@ from apps.core.services.parser import (
 from apps.core.services.patrol import patrol_revision
 from apps.core.services.protection import protect_page
 from apps.core.services.rollback import rollback_page
-from apps.file.services.files import file_revision_history, upload_file
+from apps.file.services.files import file_revision_history, render_file_maps, upload_file
 from apps.file.services.page_images import representative_image
 from apps.property.constants import is_system_hidden_category
 from apps.core.services.revisions import get_revision_state, resolve_revision
@@ -79,6 +79,7 @@ from apps.core.services.tags import (
 from apps.core.services.titles import resolve_title
 from apps.echo.services.thanks import give_thanks
 from apps.search.services.index import (
+    remote_search_documents,
     search_documents,
     search_opensearch,
     search_snippet,
@@ -230,6 +231,88 @@ PARAMINFO_MODULES: dict[str, dict] = {
         "parameters": {"modules": {"type": "string", "required": True}},
     },
     "help": {"class": "ApiHelp", "description": "Return static help text.", "parameters": {}},
+    "watch": {
+        "class": "ApiWatch",
+        "description": "Watch or unwatch a page.",
+        "parameters": {
+            "title": {"type": "string", "required": True},
+            "unwatch": {"type": "boolean"},
+            "expiry": {"type": "string"},
+        },
+    },
+    "options": {
+        "class": "ApiOptions",
+        "description": "Change the signed-in user's preferences.",
+        "parameters": {"change": {"type": "string"}, "reset": {"type": "boolean"}},
+    },
+    "userrights": {
+        "class": "ApiUserrights",
+        "description": "Add or remove user groups, optionally with an expiry.",
+        "parameters": {
+            "user": {"type": "string", "required": True},
+            "add": {"type": "string"},
+            "remove": {"type": "string"},
+            "expiry": {"type": "string"},
+            "reason": {"type": "string"},
+        },
+    },
+    "block": {
+        "class": "ApiBlock",
+        "description": "Block a user, IP address or range.",
+        "parameters": {
+            "user": {"type": "string", "required": True},
+            "expiry": {"type": "string"},
+            "reason": {"type": "string"},
+            "autoblock": {"type": "boolean"},
+            "nocreate": {"type": "boolean"},
+            "noemail": {"type": "boolean"},
+            "allowusertalk": {"type": "boolean"},
+            "hideuser": {"type": "boolean"},
+            "softblock": {"type": "boolean"},
+        },
+    },
+    "unblock": {
+        "class": "ApiUnblock",
+        "description": "Lift a block by id or target.",
+        "parameters": {
+            "id": {"type": "integer"},
+            "user": {"type": "string"},
+            "reason": {"type": "string"},
+        },
+    },
+    "patrol": {
+        "class": "ApiPatrol",
+        "description": "Mark a revision patrolled or unpatrolled.",
+        "parameters": {
+            "revid": {"type": "integer", "required": True},
+            "patrolled": {"type": "boolean", "default": True},
+        },
+    },
+    "maniptags": {
+        "class": "ApiManipulateTags",
+        "description": "Add or remove change tags on a revision.",
+        "parameters": {
+            "revid": {"type": "integer", "required": True},
+            "addtags": {"type": "string"},
+            "removetags": {"type": "string"},
+            "reason": {"type": "string"},
+        },
+    },
+    "rollback": {
+        "class": "ApiRollback",
+        "description": "Revert one editor's newest consecutive edits.",
+        "parameters": {
+            "title": {"type": "string", "required": True},
+            "user": {"type": "string", "required": True},
+            "summary": {"type": "string"},
+            "markbot": {"type": "boolean"},
+        },
+    },
+    "thank": {
+        "class": "ApiThank",
+        "description": "Thank a revision's author.",
+        "parameters": {"revid": {"type": "integer", "required": True}},
+    },
     "emailuser": {
         "class": "ApiEmailUser",
         "description": "Send a wiki-mediated email.",
@@ -1185,16 +1268,28 @@ class MediaWikiActionView(APIView):
                 user=request.user,
                 context_title=full_title,
             )
+            file_maps = render_file_maps(expanded)
             expanded = convert_markup(expanded, variant)
-            html = (
-                render_markdown_text(expanded)
-                if main_slot.content_model == ContentModel.MARKDOWN
-                else render_wikitext(
+            # Both content models get the same render maps as the web UI:
+            # file/thumbnail/media resolution, interwiki and red links.
+            if main_slot.content_model == ContentModel.MARKDOWN:
+                html = render_markdown_text(
                     expanded,
+                    image_map=file_maps.images,
+                    thumbnail_map=file_maps.thumbnails,
+                    media_map=file_maps.media,
                     interwiki_map=interwiki_render_map(),
                     existing_titles=existing_render_titles(expanded),
                 )
-            )
+            else:
+                html = render_wikitext(
+                    expanded,
+                    image_map=file_maps.images,
+                    thumbnail_map=file_maps.thumbnails,
+                    media_map=file_maps.media,
+                    interwiki_map=interwiki_render_map(),
+                    existing_titles=existing_render_titles(expanded),
+                )
             html = str(
                 apply_filters(
                     "render.html",
@@ -1381,6 +1476,11 @@ class MediaWikiActionView(APIView):
                     "help": {
                         "root": "Djanki Action API compatibility endpoint.",
                         "modules": ("Use action=paraminfo&modules=<name> for module metadata."),
+                        "authentication": (
+                            "Send a session cookie, or an API token / bot password as "
+                            "'Authorization: Token <key>'. Write actions require POST "
+                            "and a CSRF token for session authentication."
+                        ),
                         "description": (
                             "This endpoint implements a documented MediaWiki Action API "
                             "subset. Unknown actions, parameters and module names are "
@@ -2184,12 +2284,25 @@ class MediaWikiActionView(APIView):
         every page of an offset continuation, so clients must resend it alongside
         ``srcontinue``.
         """
-        documents = list(
-            search_documents(
-                query=query,
-                user=request.user,
-                namespaces=namespaces or None,
-            )[offset : offset + limit + 1]
+        # The maintained Rust index answers when configured; otherwise, and
+        # on service failure, the database projection does.
+        remote = remote_search_documents(
+            query=query,
+            user=request.user,
+            namespaces=namespaces or None,
+            limit=limit + 1,
+            offset=offset,
+        )
+        documents = (
+            remote
+            if remote is not None
+            else list(
+                search_documents(
+                    query=query,
+                    user=request.user,
+                    namespaces=namespaces or None,
+                )[offset : offset + limit + 1]
+            )
         )
         has_more = len(documents) > limit
         rows = [

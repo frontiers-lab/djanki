@@ -18,11 +18,17 @@
   </nav>
 
   {% if rows %}
+    <form method="get" action="{% url 'wiki-page' title=title %}">
+    <div class="form-actions">
+      <button class="button button--primary" type="submit">{% ui "Compare selected revisions" %}</button>
+      <span class="muted">{% ui "Pick an older and a newer revision." %}</span>
+    </div>
     <div class="table-card">
       <div class="table-wrap">
         <table class="table table--responsive">
           <thead>
             <tr>
+              <th scope="col">{% ui "Compare" %}</th>
               <th scope="col">{% ui "Date" %}</th>
               <th scope="col">{% ui "Editor" %}</th>
               <th scope="col">{% ui "Summary" %}</th>
@@ -33,6 +39,10 @@
           <tbody>
             {% for row in rows %}
               <tr>
+                <td class="is-nowrap" data-label="{% ui 'Compare' %}">
+                  <label><input type="radio" name="oldid" value="{{ row.revision.pk }}" aria-label="{% ui 'Older revision' %}"></label>
+                  <label><input type="radio" name="diff" value="{{ row.revision.pk }}" aria-label="{% ui 'Newer revision' %}"></label>
+                </td>
                 <td class="is-nowrap" data-label="{% ui 'Date' %}">
                   <a href="{{ row.revision_url }}">
                     <time datetime="{{ row.revision.created_at|date:'c' }}">{{ row.revision.created_at|date:"Y-m-d H:i" }}</time>
@@ -51,6 +61,7 @@
                     {% if row.revision.bot %}<span class="chip">{% ui "bot" %}</span>{% endif %}
                     {% if row.revision.patrolled %}<span class="chip chip--success">{% ui "patrolled" %}</span>{% else %}<span class="chip chip--attention" title="{% ui 'unpatrolled' %}">{% ui "unpatrolled" %}</span>{% endif %}
                     {% if row.revision.suppressed %}<span class="chip chip--danger">{% ui "suppressed" %}</span>{% endif %}
+                    {% if row.revision.deleted %}<span class="chip chip--danger">{% ui "deleted" %}</span>{% endif %}
                     {% for tag in row.tags %}<a class="chip chip--tag" href="{% url 'wiki-recent-changes' %}?tag={{ tag|urlencode }}">{{ tag }}</a>{% endfor %}
                   </span>
                   {% if row.can_rollback %}
@@ -62,12 +73,37 @@
                       <button class="button button--link" type="submit">{% ui "rollback" %}</button>
                     </form>
                   {% endif %}
+                  {% if row.can_patrol %}
+                    <form class="inline-form" method="post" action="{% url 'wiki-patrol-revision' revision_id=row.revision.pk %}">
+                      {% csrf_token %}
+                      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                      <input type="hidden" name="patrolled" value="{% if row.revision.patrolled %}false{% else %}true{% endif %}">
+                      <button class="button button--link" type="submit">{% if row.revision.patrolled %}{% ui "mark unpatrolled" %}{% else %}{% ui "mark patrolled" %}{% endif %}</button>
+                    </form>
+                  {% endif %}
                   {% if row.can_suppress %}
                     <form class="inline-form" method="post" action="{% url 'wiki-suppress-revision' revision_id=row.revision.pk %}">
                       {% csrf_token %}
                       <input type="hidden" name="suppressed" value="{{ row.suppress_value }}">
                       <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                      <input class="input" type="text" name="reason" maxlength="255" placeholder="{% ui 'Reason' %}" aria-label="{% ui 'Reason' %}">
                       <button class="button button--link" type="submit">{% if row.revision.suppressed %}{% ui "restore" %}{% else %}{% ui "suppress" %}{% endif %}</button>
+                    </form>
+                  {% endif %}
+                  {% if row.can_delete_revision %}
+                    <form class="inline-form" method="post" action="{% url 'wiki-revision-deleted' revision_id=row.revision.pk %}">
+                      {% csrf_token %}
+                      <input type="hidden" name="deleted" value="{{ row.deleted_value }}">
+                      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                      <button class="button button--link" type="submit">{% if row.revision.deleted %}{% ui "undelete revision" %}{% else %}{% ui "delete revision" %}{% endif %}</button>
+                    </form>
+                  {% endif %}
+                  {% if row.can_apply_tags %}
+                    <form class="inline-form" method="post" action="{% url 'wiki-revision-tags' revision_id=row.revision.pk %}">
+                      {% csrf_token %}
+                      <input class="input input--narrow" type="text" name="tags" placeholder="{% ui 'Change tags' %}" aria-label="{% ui 'Change tags' %}">
+                      <button class="button button--link" type="submit" name="action" value="add">{% ui "add tags" %}</button>
+                      <button class="button button--link" type="submit" name="action" value="remove">{% ui "remove tags" %}</button>
                     </form>
                   {% endif %}
                   {% if row.can_thank %}
@@ -97,6 +133,7 @@
         </table>
       </div>
     </div>
+    </form>
     {% ui "Newer" as prev_label %}
     {% ui "Older" as next_label %}
     {% include "webui/_pager.html" with prev_label=prev_label next_label=next_label %}

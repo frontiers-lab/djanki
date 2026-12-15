@@ -41,6 +41,7 @@ from apps.core.models.revision import Revision
 from apps.core.models.slot import RevisionSlot
 from apps.core.namespaces import (
     CATEGORY,
+    FILE,
     is_known_namespace,
     namespace_name,
     namespaces_info,
@@ -92,6 +93,7 @@ from apps.property.selectors import category_members
 from apps.search.services.highlight import highlight
 from apps.search.services.index import (
     SearchSuggestion,
+    remote_search_documents,
     search_documents,
     search_snippet,
     search_suggestions,
@@ -181,7 +183,11 @@ def history_view(request, title: str) -> HttpResponse:
             ),
             "rollback_user": revision.author.username if revision.author_id else "",
             "can_suppress": suppress_allowed,
+            "can_patrol": can(request.user, "patrol"),
             "suppress_value": "false" if revision.suppressed else "true",
+            "can_delete_revision": can(request.user, "delete", page),
+            "deleted_value": "false" if revision.deleted else "true",
+            "can_apply_tags": can(request.user, "apply_change_tags"),
             "can_thank": bool(
                 request.user.is_authenticated
                 and revision.author_id is not None
@@ -293,6 +299,7 @@ def revision_view(request, lookup: str) -> HttpResponse:
                 parent_absent=revision.parent_revision_id is None,
             ),
             "can_suppress": can(request.user, "suppress", page),
+            "can_patrol": can(request.user, "patrol"),
             "suppress_value": "false" if revision.suppressed else "true",
             "can_thank": can_thank,
             "already_thanked": already_thanked,
@@ -320,10 +327,21 @@ def _flag_param(request, name: str, default: bool) -> bool:
     return request.GET.get(name, "").strip().lower() not in {"0", "false", "no", "off", ""}
 
 
+def _active_tag_names() -> list[str]:
+    """Return active change-tag names for filter datalists."""
+    from apps.core.models.tag import ChangeTag
+
+    return list(
+        ChangeTag.objects.filter(active=True).order_by("name").values_list("name", flat=True)[:200]
+    )
+
+
 def _namespace_ids(request) -> list[int]:
     """Parse one or more namespace ids separated by commas or semicolons."""
-    raw = request.GET.get("namespace", "")
-    return sorted({int(part) for part in re.split(r"[;,]", raw) if part.strip().isdigit()})
+    values = request.GET.getlist("namespace")
+    return sorted(
+        {int(part) for raw in values for part in re.split(r"[;,]", raw) if part.strip().isdigit()}
+    )
 
 
 def _signed_byte_change(byte_change: int, *, parent_absent: bool = False) -> str:
@@ -388,7 +406,7 @@ def _revision_rows(
                     and revision.pk == page.current_revision_id
                     and revision.author_id is not None
                 ),
-                "can_patrol": can_patrol and not revision.patrolled,
+                "can_patrol": can_patrol,
                 "rollback_user": author.username if author is not None else "",
                 "can_thank": bool(
                     viewer_authenticated
@@ -932,6 +950,9 @@ def recent_changes_view(request) -> HttpResponse:
             "max_age_days": state["max_age_days"],
             "limit_options": sorted({20, 50, 100, 250, 500, state["limit"]}),
             "selected_namespace": namespace_ids[0] if len(namespace_ids) == 1 else None,
+            "selected_namespaces": set(namespace_ids),
+            "tag_choices": _active_tag_names(),
+            "hide_tags": request.GET.get("hidetags") in ("1", "true", "on"),
             "active_filter_count": active_filter_count,
             "namespaces": namespace_choices,
             "log_types": log_type_choices,
@@ -1013,6 +1034,26 @@ def recent_changes_updates_view(request) -> JsonResponse:
     )
 
 
+def opensearch_descriptor_view(request) -> HttpResponse:
+    """Return the OpenSearch description document for browser search boxes."""
+    from django.http import HttpResponse as _Response
+    from django.utils.html import escape as _escape
+
+    search_url = request.build_absolute_uri(reverse("wiki-search"))
+    suggest_url = request.build_absolute_uri(reverse("api-search-opensearch"))
+    body = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">\n'
+        "<ShortName>Djanki</ShortName>\n"
+        "<Description>Search this Djanki wiki</Description>\n"
+        f'<Url type="text/html" template="{_escape(search_url)}?q={{searchTerms}}"/>\n'
+        f'<Url type="application/x-suggestions+json" '
+        f'template="{_escape(suggest_url)}?q={{searchTerms}}"/>\n'
+        "</OpenSearchDescription>\n"
+    )
+    return _Response(body, content_type="application/opensearchdescription+xml")
+
+
 def search_view(request) -> HttpResponse:
     """Render the search form and, when ``q`` is present, the result list.
 
@@ -1029,10 +1070,21 @@ def search_view(request) -> HttpResponse:
     page_obj = None
     if query:
         try:
-            documents = search_documents(
+            # The maintained Rust index answers when configured (top 100
+            # hits); otherwise, and on failure, the database projection does.
+            remote = remote_search_documents(
                 query=query,
                 user=request.user,
                 namespaces=namespace_ids or None,
+            )
+            documents = (
+                remote
+                if remote is not None
+                else search_documents(
+                    query=query,
+                    user=request.user,
+                    namespaces=namespace_ids or None,
+                )
             )
             page_obj = Paginator(documents, 50).get_page(request.GET.get("page"))
             results = [
@@ -1047,6 +1099,8 @@ def search_view(request) -> HttpResponse:
                             "title": _full_title(document.page.namespace, document.title),
                         },
                     ),
+                    "namespace_name": namespace_name(document.page.namespace),
+                    "updated_at": document.updated_at,
                 }
                 for document in page_obj
             ]
@@ -1056,7 +1110,11 @@ def search_view(request) -> HttpResponse:
                         "title": suggestion.title,
                         "page_url": _suggestion_url(suggestion),
                     }
-                    for suggestion in search_suggestions(query=query, user=request.user)
+                    for suggestion in search_suggestions(
+                        query=query,
+                        user=request.user,
+                        namespaces=namespace_ids or None,
+                    )
                 ]
         except CorePermissionDenied:
             return HttpResponseForbidden(ui("You do not have permission to search this wiki."))
@@ -1065,6 +1123,7 @@ def search_view(request) -> HttpResponse:
         for entry in namespaces_info()
     ]
     selected_namespace = namespace_ids[0] if len(namespace_ids) == 1 else None
+    selected_namespaces = set(namespace_ids)
     page_params = {"q": query}
     if namespace_ids:
         page_params["namespace"] = ",".join(str(value) for value in namespace_ids)
@@ -1078,6 +1137,7 @@ def search_view(request) -> HttpResponse:
             "suggestions": suggestions,
             "namespaces": namespace_choices,
             "selected_namespace": selected_namespace,
+            "selected_namespaces": selected_namespaces,
             "page_query_prefix": f"{urlencode(page_params)}&",
         },
     )
@@ -1190,13 +1250,18 @@ def watchlist_view(request) -> HttpResponse:
 
 
 def patrol_revision_view(request, revision_id: int) -> HttpResponse:
-    """Mark one revision patrolled from the browser."""
+    """Mark one revision patrolled or unpatrolled from the browser."""
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     if not request.user.is_authenticated or not can(request.user, "patrol"):
         return HttpResponseForbidden(ui("You may not patrol revisions."))
+    raw = (request.POST.get("patrolled") or "true").strip().lower()
     try:
-        patrol_revision(revision_id=revision_id, actor=request.user)
+        patrol_revision(
+            revision_id=revision_id,
+            actor=request.user,
+            patrolled=raw not in {"false", "0", "no"},
+        )
     except RevisionNotFound as exc:
         raise Http404 from exc
     target = request.POST.get("next") or reverse("wiki-recent-changes")
@@ -1441,6 +1506,7 @@ def category_view(request, normalized) -> HttpResponse:
     )
     subcategories = []
     rows = []
+    file_rows = []
     for binding in bindings:
         row = {
             "page_url": _page_url(binding.page),
@@ -1448,14 +1514,20 @@ def category_view(request, normalized) -> HttpResponse:
         }
         if binding.page.namespace == CATEGORY:
             subcategories.append(row)
+        elif binding.page.namespace == FILE:
+            file_rows.append(row)
         else:
             rows.append(row)
+    page_obj = Paginator(rows, 50).get_page(request.GET.get("category_page"))
+    rows = list(page_obj)
     return render(
         request,
         "webui/category.html",
         {
             "title": normalized.full_title,
             "rows": rows,
+            "file_rows": file_rows,
+            "category_page_obj": page_obj,
             "subcategory_rows": subcategories,
             "page_category_rows": [],
             "is_category_page": True,

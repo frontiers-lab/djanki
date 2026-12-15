@@ -19,13 +19,13 @@
         <a class="button" href="{{ edit_url }}">{% icon "edit" %}{% ui "Edit" %}</a>
         <a class="button" href="{{ properties_url }}">{% icon "tag" %}{% ui "Properties" %}</a>
       {% endif %}
-      {% if has_page and can_move %}
+      {% if can_move and file and not file_deleted %}
         <a class="button" href="{{ move_url }}">{% icon "arrow-right" %}{% ui "Move" %}</a>
       {% endif %}
       {% if has_page and can_protect %}
         <a class="button" href="{{ protect_url }}">{% icon "shield" %}{% ui "Protect" %}</a>
       {% endif %}
-      {% if has_page and can_delete %}
+      {% if can_delete and file and not file_deleted %}
         <a class="button button--danger" href="{{ delete_url }}">{% icon "trash" %}{% ui "Delete" %}</a>
       {% endif %}
       {% if file_deleted and can_restore %}
@@ -87,6 +87,24 @@
     </section>
   {% endif %}
 
+  {% if preview_url %}
+    <section class="card">
+      <div class="card__body">
+        <img src="{{ preview_url }}" alt="{{ title }}" style="max-width:100%;height:auto">
+        {% if file.width %}<p class="muted">{{ file.width }} × {{ file.height }}</p>{% endif %}
+      </div>
+    </section>
+  {% endif %}
+
+  {% if exif_rows %}
+    <section class="card">
+      <div class="card__header"><h2 class="card__title">{% ui "EXIF metadata" %}</h2></div>
+      <div class="card__body"><dl class="facts">
+        {% for row in exif_rows %}<dt>{{ row.key }}</dt><dd>{{ row.value }}</dd>{% endfor %}
+      </dl></div>
+    </section>
+  {% endif %}
+
   {% if playback_type %}
     <section class="card">
       <div class="card__body">
@@ -141,9 +159,10 @@
           </tbody>
         </table>
       </div>
-      {% if has_more_revisions %}
-        <p class="muted">{% ui "Showing the newest 50 versions; the REST revision history lists the rest." %}</p>
-      {% endif %}
+      <div class="form-actions">
+        {% if versions_has_prev %}<a class="button button--quiet" href="?versions={{ versions_page|add:"-1" }}">{% ui "Newer versions" %}</a>{% endif %}
+        {% if has_more_revisions %}<a class="button button--quiet" href="?versions={{ versions_page|add:"1" }}">{% ui "Older versions" %}</a>{% endif %}
+      </div>
     </section>
   {% endif %}
 
@@ -177,6 +196,15 @@
             <a class="list__title" href="{{ row.url }}">{{ row.title }}</a>
           </li>
         {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if usage_rows %}
+    <section class="section">
+      <h2 class="section__title">{% ui "Pages using this file" %}</h2>
+      <ul class="list">
+        {% for row in usage_rows %}<li class="list__item"><a class="list__title" href="{{ row.url }}">{{ row.title }}</a></li>{% endfor %}
       </ul>
     </section>
   {% endif %}

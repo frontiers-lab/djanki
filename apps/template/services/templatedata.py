@@ -325,7 +325,13 @@ def strip_templatedata(text: str) -> str:
 
 
 def summarize_templatedata(data: dict[str, Any]) -> dict[str, Any]:
-    """Return the description and ordered parameter rows for the browser summary."""
+    """Return the description, format, maps and parameter rows for the browser.
+
+    ``default`` keeps its JSON type (string, number or boolean) alongside a
+    ``default_display`` string and ``has_default`` flag, so a default of ``0``
+    or ``false`` is neither hidden nor flattened to text. ``suggestedvalues``
+    rows carry the raw list plus a display string per entry.
+    """
     raw_description = data.get("description")
     description = raw_description if isinstance(raw_description, str) else ""
     raw_params = data.get("params")
@@ -355,6 +361,8 @@ def summarize_templatedata(data: dict[str, Any]) -> dict[str, Any]:
         description_value = param.get("description")
         param_type = param.get("type")
         default = param.get("default")
+        raw_suggested = param.get("suggestedvalues")
+        suggested = raw_suggested if isinstance(raw_suggested, list) else []
         rows.append(
             {
                 "name": name,
@@ -362,12 +370,36 @@ def summarize_templatedata(data: dict[str, Any]) -> dict[str, Any]:
                 "description": description_value if isinstance(description_value, str) else "",
                 "type": param_type if isinstance(param_type, str) else "unknown",
                 "required": param.get("required") is True,
-                "default": "" if default is None else str(default),
+                "has_default": "default" in param,
+                "default": default,
+                "default_display": (
+                    json.dumps(default, ensure_ascii=False) if "default" in param else ""
+                ),
                 "example": (param["example"] if isinstance(param.get("example"), str) else ""),
                 "aliases": aliases,
+                "suggestedvalues": suggested,
+                "suggestedvalues_display": [
+                    (
+                        item
+                        if isinstance(item, str)
+                        else (
+                            str(item.get("label") or item.get("value") or "")
+                            if isinstance(item, dict)
+                            else ""
+                        )
+                    )
+                    for item in suggested
+                ],
             }
         )
-    return {"description": description, "params": rows}
+    raw_format = data.get("format")
+    raw_maps = data.get("maps")
+    return {
+        "description": description,
+        "format": raw_format if isinstance(raw_format, str) else "",
+        "maps": raw_maps if isinstance(raw_maps, dict) else {},
+        "params": rows,
+    }
 
 
 def set_templatedata(

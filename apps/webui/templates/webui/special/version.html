@@ -15,7 +15,50 @@
         <dt>{% ui "Djanki" %}</dt><dd>{{ app }}</dd>
         <dt>{% ui "Django" %}</dt><dd>{{ django }}</dd>
         <dt>{% ui "Python" %}</dt><dd>{{ python }}</dd>
+        <dt>{% ui "Database" %}</dt><dd>{{ database }} ({% if database_ok %}{% ui "connected" %}{% else %}{% ui "unreachable" %}{% endif %})</dd>
+        <dt>{% ui "Cache" %}</dt><dd>{{ cache }}</dd>
+        <dt>{% ui "Parser service" %}</dt><dd>{% if parser_service %}{% ui "configured" %}{% else %}{% ui "built-in" %}{% endif %}</dd>
+        <dt>{% ui "Search service" %}</dt><dd>{% if search_service %}{% ui "configured" %}{% else %}{% ui "built-in" %}{% endif %}</dd>
       </dl>
+      <h2 class="card__title">{% ui "Plugins" %}</h2>
+      {% if plugins %}
+        <ul>
+          {% for plugin in plugins %}
+            <li><strong>{{ plugin.name }}</strong>{% if plugin.version %} {{ plugin.version }}{% endif %}
+              <span class="chip">{% if plugin.enabled %}{% ui "enabled" %}{% else %}{% ui "disabled" %}{% endif %}</span>
+              {% if plugin.description %}<span class="muted">{{ plugin.description }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">{% ui "No plugins registered." %}</p>
+      {% endif %}
     </div>
   </section>
+
+  {% if hook_specs is not None %}
+  <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Installed extensions" %}</h2></div>
+    <div class="card__body">
+      <div class="table-wrap"><table class="table table--responsive">
+        <thead><tr><th>{% ui "Plugin" %}</th><th>{% ui "Version" %}</th><th>{% ui "Source" %}</th>
+        <th>{% ui "State" %}</th><th>{% ui "Hooks" %}</th><th>{% ui "Error" %}</th></tr></thead>
+        <tbody>{% for plugin in plugins %}<tr>
+          <td>{{ plugin.name }}{% if plugin.description %}<br><span class="faint">{{ plugin.description }}</span>{% endif %}
+              {% if plugin.requires %}<br><span class="faint">{% ui "Requires" %}: {{ plugin.requires }}</span>{% endif %}</td>
+          <td>{{ plugin.version }}</td><td>{{ plugin.source }}</td>
+          <td>{% if plugin.enabled %}{% ui "enabled" %}{% else %}{% ui "disabled" %}{% endif %}</td>
+          <td>{{ plugin.implementations }}</td><td>{{ plugin.error }}</td>
+        </tr>{% empty %}<tr><td colspan="6">{% ui "No plugins are registered." %}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      <h3>{% ui "Hook contracts" %}</h3>
+      <ul>
+        {% for spec in hook_specs %}<li><code>{{ spec.name }}</code> ({{ spec.kind }}) — {{ spec.implementations }} {% ui "implementations" %}</li>{% endfor %}
+      </ul>
+      {% if hook_problems %}
+      <h3>{% ui "Hook problems" %}</h3>
+      <ul>{% for problem in hook_problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
 {% endblock %}

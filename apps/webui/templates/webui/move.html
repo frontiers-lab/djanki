@@ -47,6 +47,14 @@
         {{ form.create_redirect.errors }}
       {% endif %}
     </div>
+    {% if not is_file %}
+    <div class="field">
+      {{ form.conflict_policy.label_tag }}
+      {{ form.conflict_policy }}
+      {{ form.conflict_policy.errors }}
+      <p class="field__hint">{{ form.conflict_policy.help_text }}</p>
+    </div>
+    {% endif %}
     <div class="form-actions">
       <button class="button button--primary" type="submit">{% icon "arrow-right" %}{% if is_file %}{% ui "Move file" %}{% else %}{% ui "Move page" %}{% endif %}</button>
       <a class="button button--quiet" href="{% url 'wiki-page' title=title %}">{% ui "Cancel" %}</a>

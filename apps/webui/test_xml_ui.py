@@ -33,6 +33,13 @@ def _reader(username: str = "xml-ui-reader"):
     return account
 
 
+def _exporter(username: str = "xml-ui-exporter"):
+    """Return an account holding the export right (sysop group)."""
+    account = make_user(username=username)
+    account.groups.add(Group.objects.get(name="sysop"))
+    return account
+
+
 def _xml(*pages: str) -> str:
     """Return a minimal import document containing the supplied page elements."""
     return (
@@ -60,9 +67,9 @@ def _upload(content: str, name: str = "import.xml") -> SimpleUploadedFile:
 
 
 def test_export_form_and_streamed_document(user):
-    """A permitted reader receives a streamed XML document for a selected title."""
+    """An export-right holder receives a streamed XML document for a title."""
     page = make_page(title="UI Export", main="export body", author=user)
-    reader = _reader("ui-export-reader")
+    reader = _exporter("ui-export-reader")
     client = _login(reader)
 
     form_response = client.get(EXPORT_URL)
@@ -85,7 +92,7 @@ def test_export_history_checkbox_controls_revision_count(user):
     """The history checkbox exports every visible revision."""
     page = make_page(title="UI Export History", main="first", author=user)
     make_revision(page, author=user, main="second")
-    client = _login(_reader("ui-export-history-reader"))
+    client = _login(_exporter("ui-export-history-reader"))
 
     current = client.get(EXPORT_URL, {"titles": "UI Export History"})
     current_root = ElementTree.fromstring(b"".join(current.streaming_content))

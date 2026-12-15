@@ -321,6 +321,39 @@ def test_mediawiki_parse_action_renders_html(api_client):
     assert 'href="/wiki/Other"' in parsed["text"]["*"] and ">Other</a>" in parsed["text"]["*"]
 
 
+def test_mediawiki_parse_markdown_carries_render_maps(api_client, user):
+    """Markdown ``action=parse`` gets red links and interwiki like the web UI."""
+    from apps.core.services.interwiki import add_interwiki_prefix
+
+    add_interwiki_prefix(
+        prefix="w",
+        url_template="https://en.wikipedia.org/wiki/$1",
+        actor=user,
+    )
+    api_client.post(
+        "/api/v1/pages/",
+        {
+            "title": "Compat Parse Markdown",
+            "main": "See [[Missing Page]] and [[w:Foo|Wikipedia]].",
+            "content_model": "markdown",
+        },
+        format="json",
+    )
+
+    response = api_client.get(
+        "/api.php",
+        {"action": "parse", "page": "Compat_Parse_Markdown"},
+    )
+
+    assert response.status_code == 200
+    html = response.data["parse"]["text"]["*"]
+    assert '<a class="new" href="/wiki/Missing_Page">Missing Page</a>' in html
+    assert (
+        '<a class="external" rel="nofollow" '
+        'href="https://en.wikipedia.org/wiki/Foo">Wikipedia</a>'
+    ) in html
+
+
 def test_mediawiki_parse_requires_a_page(api_client):
     """Parsing without page or title is an explicit MediaWiki badvalue error."""
     response = api_client.get("/api.php", {"action": "parse"})

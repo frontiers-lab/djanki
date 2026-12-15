@@ -48,5 +48,32 @@
       </div>
     {% endif %}
   </section>
+  {% if file_rows %}
+    <section class="section">
+      <h2 class="section__title">
+        <span>{% ui "Files in this category" %}</span>
+        <span class="faint">{{ file_rows|length }}</span>
+      </h2>
+      <ul class="list">
+        {% for row in file_rows %}
+          <li class="list__item">
+            <a class="list__title" href="{{ row.page_url }}">{{ row.title }}</a>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if category_page_obj and category_page_obj.paginator.num_pages > 1 %}
+    <nav class="pager" aria-label="{% ui 'Category pages' %}">
+      {% if category_page_obj.has_previous %}
+        <a class="button" href="?category_page={{ category_page_obj.previous_page_number }}">{% ui "Previous" %}</a>
+      {% endif %}
+      <span class="faint">{{ category_page_obj.number }} / {{ category_page_obj.paginator.num_pages }}</span>
+      {% if category_page_obj.has_next %}
+        <a class="button" href="?category_page={{ category_page_obj.next_page_number }}">{% ui "Next" %}</a>
+      {% endif %}
+    </nav>
+  {% endif %}
 </div>
 {% endblock %}

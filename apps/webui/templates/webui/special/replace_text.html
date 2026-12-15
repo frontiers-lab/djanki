@@ -109,11 +109,24 @@
       </div>
     </section>
 
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="search" value="{{ form.search.value|default:'' }}">
+      <input type="hidden" name="replacement" value="{{ form.replacement.value|default:'' }}">
+      <input type="hidden" name="namespace" value="{{ form.namespace.value|default:'' }}">
+      <input type="hidden" name="category" value="{{ form.category.value|default:'' }}">
+      <input type="hidden" name="limit" value="{{ form.limit.value|default:'' }}">
+      <input type="hidden" name="summary" value="{{ form.summary.value|default:'' }}">
+      <input type="hidden" name="tags" value="{{ form.tags.value|default:'' }}">
+      {% if form.regex.value %}<input type="hidden" name="regex" value="on">{% endif %}
+      {% if form.case_sensitive.value %}<input type="hidden" name="case_sensitive" value="on">{% endif %}
+      {% if form.minor.value %}<input type="hidden" name="minor" value="on">{% endif %}
     <div class="table-card">
       <div class="table-wrap">
         <table class="table table--responsive">
           <thead>
             <tr>
+              <th scope="col">{% ui "Apply" %}</th>
               <th scope="col">{% ui "Page" %}</th>
               <th scope="col">{% ui "Namespace" %}</th>
               <th scope="col">{% ui "Matches" %}</th>
@@ -124,6 +137,7 @@
           <tbody>
             {% for item in preview.matches %}
               <tr>
+                <td data-label="{% ui 'Apply' %}">{% if item.replaceable %}<input type="checkbox" name="page_ids" value="{{ item.page_id }}" checked aria-label="{% ui 'Apply to this page' %}">{% endif %}</td>
                 <td data-label="{% ui 'Page' %}">{{ item.title }}</td>
                 <td data-label="{% ui 'Namespace' %}">{{ item.namespace }}</td>
                 <td data-label="{% ui 'Matches' %}">{{ item.match_count }}</td>
@@ -138,13 +152,17 @@
               </tr>
             {% empty %}
               <tr>
-                <td colspan="5"><span class="faint">{% ui "No pages match this search." %}</span></td>
+                <td colspan="6"><span class="faint">{% ui "No pages match this search." %}</span></td>
               </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
     </div>
+      <div class="form-actions">
+        <button class="button button--primary" type="submit">{% ui "Apply to selected pages" %}</button>
+      </div>
+    </form>
   {% endif %}
 
   {% if result %}

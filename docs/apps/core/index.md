@@ -74,7 +74,9 @@ properties JSON.
 
 | Module | Public functions |
 | --- | --- |
-| `services/blacklists.py` | `check_title_allowed`, `check_property_titles_allowed`, `check_content_allowed`, `is_username_blacklisted`, `extract_external_urls` — config-driven title/username/spam blacklists (ADR 0041) |
+| `services/blacklists.py` | `check_title_allowed`, `check_property_titles_allowed`, `check_content_allowed`, `is_username_blacklisted`, `extract_external_urls`, `invalid_blacklist_lines` — DB + environment title/username/spam blacklists (ADR 0041/0078) |
+| `services/site_config.py` | `update_site_config` — validated, permission-gated singleton updates incl. DB blacklists (ADR 0078) |
+| `services/redirects.py` | `set_manual_redirect`, `remove_manual_redirect` — manual redirect create/retarget/remove (ADR 0078) |
 | `services/rate_limits.py` | `check_rate_limit`, `load_rate_limits`, `rate_limits_exempt` — cache-backed per-action write limits (ADR 0061) |
 | `services/content.py` | `canonicalize`, `canonicalize_main`, `get_or_create_content`, `get_or_create_main_content`, `validate_properties`, `default_properties` |
 | `services/revisions.py` | `create_revision`, `get_revision_state`, `resolve_revision`, `edit_conflict` |
@@ -512,9 +514,13 @@ The registry feeds title-prefix parsing, case normalization, namespace validatio
 ## Title, username and spam blacklists
 
 `services/blacklists.py` implements the MediaWiki TitleBlacklist/SpamBlacklist
-equivalents (ADR 0041). Three settings hold one case-insensitive regular
-expression per line; blank lines and lines starting with `#` are ignored, and
-matching uses `search` semantics (anchor with `^`/`$` for an exact match):
+equivalents (ADR 0041, DB layer ADR 0078). Patterns come from two unioned
+layers: the `SiteConfig` text fields edited at `/special/site-config/`
+(read fresh per check, effective immediately) and the environment settings
+below, which remain an operator-owned floor. Each holds one case-insensitive
+regular expression per line; blank lines and lines starting with `#` are
+ignored, and matching uses `search` semantics (anchor with `^`/`$` for an
+exact match):
 
 | Setting | Checked value | Where enforced |
 | --- | --- | --- |

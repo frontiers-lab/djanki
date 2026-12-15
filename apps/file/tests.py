@@ -433,8 +433,8 @@ def test_version_upload_with_metadata_creates_missing_description_page(user, tmp
     assert updated.revision_count == 2
 
 
-def test_version_upload_leaves_existing_description_page_untouched(user, tmp_path):
-    """A binary version upload never overwrites the description page."""
+def test_version_upload_metadata_updates_existing_description_page(user, tmp_path):
+    """Version-upload metadata updates the description page; none leaves it alone."""
     from apps.core.services.revisions import get_revision_state
     from apps.file.services.description import description_page
 
@@ -448,18 +448,28 @@ def test_version_upload_leaves_existing_description_page_untouched(user, tmp_pat
         assert page is not None
         first_revision_id = page.current_revision_id
 
-        upload_file(
+        record = upload_file(
             uploaded_file=SimpleUploadedFile("Kept.txt", b"two"),
             author=user,
             base_revision=record.current_revision_id,
-            description="Should not replace",
+            description="Updated description",
+        ).value
+        page.refresh_from_db()
+        assert page.current_revision_id != first_revision_id
+        updated_revision_id = page.current_revision_id
+
+        # A version upload without metadata leaves the page untouched.
+        upload_file(
+            uploaded_file=SimpleUploadedFile("Kept.txt", b"three"),
+            author=user,
+            base_revision=record.current_revision_id,
         )
 
     page.refresh_from_db()
-    assert page.current_revision_id == first_revision_id
+    assert page.current_revision_id == updated_revision_id
     assert page.current_revision is not None
     properties = get_revision_state(page.current_revision)["properties"].as_json()
-    assert properties["file"]["description"] == "First description"
+    assert properties["file"]["description"] == "Updated description"
 
 
 def test_alias_resolves_for_inclusion_and_usage(user, tmp_path):

@@ -217,9 +217,9 @@ def render_wikitext(
 
     ``thumbnail_map`` and ``media_map`` are optional renderer hints: a numeric
     width may use a resolved thumbnail URL, and an allowlisted audio/video MIME
-    type selects media markup. Implementations that do not support them (such as
-    the Rust render service) ignore the maps and keep the original image URL, so
-    passing them never changes the render-v1 contract.
+    type selects media markup. The Rust render service honours both maps (as
+    the ``thumbnails``/``media`` request objects); older services ignore the
+    unknown fields and keep the original image URL.
 
     Raises:
         ParserNotConfigured: If no parser app has registered an implementation.
@@ -250,7 +250,8 @@ def render_markdown_text(
     """Render native Markdown through the registered parser implementation.
 
     ``thumbnail_map`` and ``media_map`` are optional renderer hints with the same
-    meaning as in :func:`render_wikitext`; implementations may ignore them.
+    meaning as in :func:`render_wikitext`; the Rust Markdown service honours
+    them like the wikitext renderer.
     ``existing_titles`` marks wiki links to missing pages with ``class="new"``
     exactly like the wikitext path, so red links work in native Markdown too.
 

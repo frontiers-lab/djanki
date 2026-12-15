@@ -1,0 +1,49 @@
+{% extends "webui/special/base.html" %}
+{% load i18n interface_tags webui_tags %}
+{% block title %}{% ui "Redirects" %} — Djanki{% endblock %}
+{% block special %}
+<header class="doc-head">
+  <h1 class="doc-title">{% ui "Redirects" %}</h1>
+  <p class="doc-subtitle">{% ui "Create, retarget and remove manual redirect pages. Add ?redirect=no to a redirect title to view the source page itself." %}</p>
+</header>
+<section class="card">
+  <div class="card__header"><h2 class="card__title">{% ui "Create or retarget a redirect" %}</h2></div>
+  <div class="card__body">
+    {% if form.non_field_errors %}<div class="notice notice--danger">{{ form.non_field_errors }}</div>{% endif %}
+    <form class="form" method="post">
+      {% csrf_token %}<input type="hidden" name="action" value="save">
+      <div class="field">{{ form.source_title.label_tag }}{{ form.source_title }}{{ form.source_title.errors }}</div>
+      <div class="field">{{ form.target_title.label_tag }}{{ form.target_title }}{{ form.target_title.errors }}</div>
+      <div class="field">{{ form.reason.label_tag }}{{ form.reason }}{{ form.reason.errors }}</div>
+      <button class="button button--primary" type="submit">{% ui "Save redirect" %}</button>
+    </form>
+  </div>
+</section>
+<section class="card">
+  <div class="card__header"><h2 class="card__title">{% ui "Existing redirects" %}</h2></div>
+  <div class="card__body">
+    <form class="filter" method="get">
+      <div class="field"><label class="field__label" for="redirect-q">{% ui "Filter" %}</label>
+      <input class="input" id="redirect-q" name="q" value="{{ q }}"></div>
+      <button class="button" type="submit">{% ui "Filter" %}</button>
+    </form>
+    <div class="table-wrap"><table class="table table--responsive">
+      <thead><tr><th>{% ui "Redirect title" %}</th><th>{% ui "Target title" %}</th><th></th></tr></thead>
+      <tbody>{% for row in rows %}<tr>
+        <td><a href="{% url 'wiki-page' title=row.source %}?redirect=no">{{ row.source }}</a></td>
+        <td><a href="{% url 'wiki-page' title=row.target %}">{{ row.target }}</a></td>
+        <td>
+          <a class="button button--small button--quiet" href="{% url 'wiki-edit' title=row.source %}">{% ui "Edit" %}</a>
+          <form class="inline-form" method="post">{% csrf_token %}
+            <input type="hidden" name="action" value="remove">
+            <input type="hidden" name="source_title" value="{{ row.source }}">
+            <button class="button button--small" type="submit">{% ui "Remove redirect" %}</button>
+          </form>
+        </td>
+      </tr>{% empty %}<tr><td colspan="3">{% ui "No redirects." %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% ui "Newer" as prev_label %}{% ui "Older" as next_label %}
+    {% include "webui/_pager.html" with prev_label=prev_label next_label=next_label %}
+  </div>
+</section>
+{% endblock %}

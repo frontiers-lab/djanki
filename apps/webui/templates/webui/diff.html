@@ -17,19 +17,51 @@
     </div>
   </header>
 
-  {% if unified %}
-    <div class="diff">
-      {% for row in unified|diff_rows %}
-        <div class="diff__line diff__line--{{ row.kind }}">
-          <span class="diff__text">{{ row.text }}</span>
+  {% for slot in slot_diffs %}
+    <section class="section">
+      <h2 class="section__title">{{ slot.role }}</h2>
+      {% if slot.unified %}
+        <div class="diff">
+          {% for row in slot.unified|diff_rows %}
+            <div class="diff__line diff__line--{{ row.kind }}">
+              <span class="diff__text">{{ row.text }}</span>
+            </div>
+          {% endfor %}
         </div>
-      {% endfor %}
-    </div>
-  {% else %}
-    <div class="empty">
-      <span class="empty__title">{% ui "No textual difference" %}</span>
-      <p>{% ui "The two revisions have the same text in this slot." %}</p>
-    </div>
-  {% endif %}
+      {% elif slot.changes %}
+        <div class="table-wrap">
+          <table class="table table--responsive">
+            <thead>
+              <tr>
+                <th scope="col">{% ui "Key" %}</th>
+                <th scope="col">{% ui "Change" %}</th>
+                <th scope="col">{% ui "Old value" %}</th>
+                <th scope="col">{% ui "New value" %}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for change in slot.changes %}
+                <tr>
+                  <th scope="row"><code>{{ change.key }}</code></th>
+                  <td>{{ change.change }}</td>
+                  <td><code>{{ change.old }}</code></td>
+                  <td><code>{{ change.new }}</code></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% elif slot.kind == "model_changed" %}
+        <p class="muted">{% ui "Content model changed from %(old)s to %(new)s." old=slot.old_model new=slot.new_model %}</p>
+      {% elif slot.kind == "missing_slot" %}
+        <p class="muted">{% ui "This slot exists in only one of the two revisions." %}</p>
+      {% else %}
+        <div class="empty">
+          <span class="empty__title">{% ui "No textual difference" %}</span>
+          <p>{% ui "The two revisions have the same text in this slot." %}</p>
+        </div>
+      {% endif %}
+    </section>
+  {% endfor %}
 </div>
 {% endblock %}

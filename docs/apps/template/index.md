@@ -190,8 +190,12 @@ blacklist, operation log and revision invariants. Text outside the JSON span is
 preserved exactly. Only Template-namespace pages are accepted.
 
 The browser editor lives at `/templatedata/{title}` and the API at
-`/api/v1/templates/{lookup}/templatedata`. Template pages render a read-only
-description and parameter table in the page body.
+`/api/v1/templates/{lookup}/templatedata`. It edits `format`, `maps` (JSON) and
+per-parameter `suggestedvalues` (one per line, or a JSON list for
+`{value, label}` entries), and a parameter `default` keeps its chosen JSON type
+(string/number/boolean) instead of being flattened to text. Template pages
+render a read-only description and parameter table — including defaults such as
+`0`/`false`, suggested values, format and maps — in the page body.
 
 ### Template insertion
 

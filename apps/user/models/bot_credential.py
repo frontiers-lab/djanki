@@ -54,6 +54,13 @@ class BotCredential(models.Model):
             self.expires_at is None or self.expires_at > timezone.now()
         )
 
+    @property
+    def status(self) -> str:
+        """Return ``active``, ``expired`` or ``revoked`` for display."""
+        if self.revoked_at is not None:
+            return "revoked"
+        return "active" if self.is_active else "expired"
+
     def __str__(self):
         """Return the credential label without exposing its secret."""
         return f"{self.user.get_username()} — {self.name}"

@@ -29,7 +29,7 @@ from apps.core.exceptions import (
 )
 from apps.core.models.content import Content
 from apps.core.models.link_binding import ExternalLinkBinding, LinkBinding
-from apps.core.hooks import emit_operation
+from apps.core.hooks import dispatch_hook, emit_operation
 from apps.core.models.page import Page
 from apps.core.models.revision import Revision
 from apps.core.namespaces import MEDIAWIKI
@@ -64,6 +64,7 @@ from apps.core.services.hooks_helpers import (
 from apps.core.services.protection import protect_page  # noqa: F401  (re-export)
 from apps.core.services.rate_limits import check_rate_limit
 from apps.core.services.results import WriteResult
+from apps.core.services.signatures import expand_signatures
 from apps.core.services.revisions import (
     REQUIRED_SLOT_ROLES,
     create_revision,
@@ -228,6 +229,8 @@ def create_page(
 
     _validate_main_model(content_model)
     _require_code_model_right(author, content_model)
+    if content_model in TEXTUAL_MAIN_MODELS:
+        main_content = expand_signatures(main_content, author)
     _check_main_content(content_model, main_content)
 
     with transaction.atomic():
@@ -280,6 +283,7 @@ def edit_page(
     ip: str | None = None,
     request_ip: str | None = None,
     additional_slots: dict[str, tuple[str, object]] | None = None,
+    remove_slots: Sequence[str] | None = None,
     tags: Sequence[str] | None = None,
 ) -> WriteResult[Revision]:
     """Create a new revision for an existing page.
@@ -289,6 +293,8 @@ def edit_page(
     applied in the same transaction and abort the edit when invalid. ``request_ip``
     keys the ``edit`` rate limit for anonymous callers.
 
+    ``remove_slots`` drops named additional slots from the new revision; the
+    required ``main``/``properties`` roles can never be removed.
     ``content_model`` is optional and exists only so a client that tries to change
     the main slot's model can be rejected with a clear validation error. A page's
     main model is fixed at creation; the existing model is always used for parsing,
@@ -296,8 +302,13 @@ def edit_page(
     """
     if base_revid is None:
         raise ContentValidationError("base_revid is required")
-    if main is None and properties is None and not additional_slots:
+    if main is None and properties is None and not additional_slots and not remove_slots:
         raise ContentValidationError("An edit must change at least one slot")
+    removed_roles = list(dict.fromkeys(remove_slots or ()))
+    if set(removed_roles) & REQUIRED_SLOT_ROLES:
+        raise ContentValidationError("The main and properties slots cannot be removed")
+    if set(removed_roles) & set(additional_slots or {}):
+        raise ContentValidationError("A slot cannot be both edited and removed")
 
     with transaction.atomic():
         try:
@@ -328,6 +339,8 @@ def edit_page(
         extra_content.update(
             _additional_slot_contents(additional_slots if additional_slots is not None else {})
         )
+        for role in removed_roles:
+            extra_content.pop(role, None)
 
         if content_model is not None and content_model != current_main.content_model:
             raise ContentValidationError(
@@ -338,6 +351,8 @@ def edit_page(
         if main is None:
             main_object = current_main
         else:
+            if current_main.content_model in TEXTUAL_MAIN_MODELS:
+                main = expand_signatures(main, author)
             _check_main_content(current_main.content_model, main)
             main_object, _ = get_or_create_main_content(current_main.content_model, main)
 
@@ -591,6 +606,15 @@ def suppress_revision(
             # messages (and comes back when the revision is restored).
             properties = get_revision_state(revision)["properties"].as_json()
             sync_projections(page=page, revision=revision, properties=properties)
+        emit_operation(
+            "revision.suppressed" if suppressed else "revision.unsuppressed",
+            target_type="revision",
+            target_id=revision.pk,
+            actor=author,
+            target_title=page.primary_title or "",
+            reason=reason,
+            details={"page_id": page.pk, "suppressed": suppressed},
+        )
         record_event(
             event_type=REVISION_DELETED if suppressed else REVISION_RESTORED,
             aggregate_type="revision",
@@ -602,4 +626,106 @@ def suppress_revision(
                 reason=reason,
             ),
         )
+    return WriteResult(None)
+
+
+def suppress_page(
+    *,
+    page_id: int,
+    author,
+    suppressed: bool = True,
+    base_revid: int | None = None,
+    reason: str = "",
+) -> WriteResult[Page]:
+    """Set or clear page-level suppression (issue #27).
+
+    Requires ``core.suppress_page``. A suppressed page is unreadable to
+    everyone without that right (see ``apps.core.permissions``) and its
+    projections are resynced so search/interface rows drop it; clearing the
+    flag resyncs them back. ``base_revid``, when supplied, must still be the
+    page's current revision.
+    """
+    with transaction.atomic():
+        try:
+            page = Page.objects.select_for_update().get(pk=page_id)
+        except Page.DoesNotExist as exc:
+            raise PageNotFound(details={"page_id": page_id}) from exc
+        require(author, "suppress", page)
+        if base_revid is not None and page.current_revision_id != base_revid:
+            raise edit_conflict(base_revid=base_revid, page=page)
+        if page.is_suppressed != bool(suppressed):
+            page.is_suppressed = bool(suppressed)
+            page.save(update_fields=["is_suppressed", "updated_at"])
+            revision = page.current_revision
+            if revision is not None and not page.is_deleted:
+                properties = get_revision_state(revision)["properties"].as_json()
+                sync_projections(page=page, revision=revision, properties=properties)
+            dispatch_hook(
+                "operation",
+                event="page.suppressed" if suppressed else "page.unsuppressed",
+                target_type="page",
+                target_id=page.pk,
+                actor=author,
+                target_title=page.primary_title or "",
+                reason=reason,
+                details={"revision_id": page.current_revision_id},
+            )
+    page.refresh_from_db()
+    return WriteResult(page)
+
+
+def set_revision_deleted(
+    *,
+    revision_id: int,
+    author,
+    deleted: bool = True,
+    base_revid: int | None = None,
+    reason: str = "",
+) -> WriteResult[None]:
+    """Set or clear a revision's ``deleted`` visibility flag (issue #27).
+
+    This is the MediaWiki revision-delete level below suppression: it
+    requires ``core.delete_page`` rather than ``core.suppress_page``.
+    Deleted revisions are hidden from ordinary history/export readers.
+    When the current revision changes state its projections resync, and a
+    visibility outbox event is recorded for downstream consumers.
+    """
+    with transaction.atomic():
+        try:
+            revision = (
+                Revision.objects.select_for_update().select_related("page").get(pk=revision_id)
+            )
+        except Revision.DoesNotExist as exc:
+            raise RevisionNotFound(details={"revision_id": revision_id}) from exc
+        require(author, "delete", revision.page)
+        if base_revid is not None and revision.page.current_revision_id != base_revid:
+            raise edit_conflict(base_revid=base_revid, page=revision.page)
+        if revision.deleted != bool(deleted):
+            revision.deleted = bool(deleted)
+            revision.save(update_fields=["deleted"])
+            page = revision.page
+            if page.current_revision_id == revision.pk and not page.is_deleted:
+                properties = get_revision_state(revision)["properties"].as_json()
+                sync_projections(page=page, revision=revision, properties=properties)
+            dispatch_hook(
+                "operation",
+                event="revision.deleted" if deleted else "revision.undeleted",
+                target_type="revision",
+                target_id=revision.pk,
+                actor=author,
+                target_title=page.primary_title or "",
+                reason=reason,
+                details={"page_id": page.pk},
+            )
+            record_event(
+                event_type=REVISION_DELETED if deleted else REVISION_RESTORED,
+                aggregate_type="revision",
+                aggregate_id=revision.pk,
+                data=revision_visibility_payload(
+                    page_id=revision.page_id,
+                    revision_id=revision.pk,
+                    suppressed=revision.suppressed,
+                    reason=reason,
+                ),
+            )
     return WriteResult(None)

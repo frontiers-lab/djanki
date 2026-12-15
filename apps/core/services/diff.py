@@ -1,4 +1,4 @@
-"""Revision comparison: slot-level diffs for the API and future web UI."""
+"""Revision comparison: slot-level diffs for the API and the web UI."""
 
 from __future__ import annotations
 
@@ -33,6 +33,12 @@ def _properties_semantic_diff(old_properties: dict, new_properties: dict) -> dic
         "added": sorted(new_keys - old_keys),
         "removed": sorted(old_keys - new_keys),
         "changed": sorted(changed),
+        # Old/new values per differing key so browser diffs can show what
+        # actually changed, not just which top-level keys moved.
+        "values": {
+            key: {"old": old_properties.get(key), "new": new_properties.get(key)}
+            for key in sorted((new_keys ^ old_keys) | set(changed))
+        },
     }
 
 

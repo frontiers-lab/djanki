@@ -13,6 +13,15 @@
     {% ui "%(valid)s valid · %(invalid)s with errors. A definition is injected for readers who enable it; a broken definition is never injected." valid=valid_count invalid=invalid_count %}
   </p>
 
+  <form class="filter" method="get">
+    <div class="field">
+      <label class="field__label" for="gadget-new">{% ui "New gadget name" %}</label>
+      <input class="input" id="gadget-new" name="new" placeholder="highlighter" pattern="[A-Za-z0-9_-]+">
+    </div>
+    <button class="button button--primary" type="submit">{% ui "Create gadget" %}</button>
+    <p class="field__hint">{% ui "Creates Djanki:Gadget-<name> as a JSON definition page; add its script/style asset pages from the links in the table." %}</p>
+  </form>
+
   {% if rows %}
     <div class="table-card">
       <div class="table-wrap">
@@ -39,8 +48,8 @@
                 <td data-label="{% ui 'Default' %}">{% if row.default %}{% ui "Yes" %}{% else %}{% ui "No" %}{% endif %}</td>
                 <td data-label="{% ui 'Targets' %}">{{ row.targets|join:", " }}</td>
                 <td data-label="{% ui 'Scripts and styles' %}">
-                  {% for script in row.scripts %}<code>{{ script }}</code><br>{% endfor %}
-                  {% for style in row.styles %}<code>{{ style }}</code><br>{% endfor %}
+                  {% for script in row.scripts %}<a href="{{ script.url }}"><code>{{ script.title }}</code></a><br>{% endfor %}
+                  {% for style in row.styles %}<a href="{{ style.url }}"><code>{{ style.title }}</code></a><br>{% endfor %}
                 </td>
                 <td data-label="{% ui 'Errors' %}">
                   {% if row.errors %}

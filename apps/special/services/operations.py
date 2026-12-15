@@ -13,11 +13,20 @@ from apps.file.models import File
 from apps.special.models import OperationLog
 from common.utils import actor_name
 
-DELETE_EVENTS = frozenset({"page.deleted", "page.restored", "file.deleted", "file.restored"})
+DELETE_EVENTS = frozenset(
+    {
+        "page.deleted",
+        "page.restored",
+        "file.deleted",
+        "file.restored",
+        "revision.suppressed",
+        "revision.unsuppressed",
+    }
+)
 """Operation events that reveal deleted content and require the review right."""
 
 LOG_TYPE_EVENTS: dict[str, frozenset[str]] = {
-    "delete": frozenset({"page.deleted", "page.restored", "file.deleted", "file.restored"}),
+    "delete": DELETE_EVENTS,
     "block": frozenset({"user.blocked", "user.unblocked"}),
     "rights": frozenset({"user.rights_changed"}),
     "upload": frozenset({"file.uploaded"}),

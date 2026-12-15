@@ -94,7 +94,8 @@ class RemoteWikitextParser:
         service can distinguish "no red links" (absent) from "no titles exist"
         (an empty array).
 
-        Thumbnail URLs are optional. Audio/video hints are not sent.
+        Thumbnail URLs and audio/video MIME hints are forwarded as the
+        ``thumbnails`` and ``media`` objects when supplied.
 
         Raises:
             ParserServiceError: If the service is unreachable or drifts from the
@@ -108,6 +109,8 @@ class RemoteWikitextParser:
             payload["images"] = dict(image_map)
         if thumbnail_map:
             payload["thumbnails"] = {name: dict(widths) for name, widths in thumbnail_map.items()}
+        if media_map:
+            payload["media"] = dict(media_map)
         if interwiki_map:
             payload["interwiki"] = dict(interwiki_map)
         if existing_titles is not None:
@@ -135,14 +138,17 @@ class RemoteWikitextParser:
     ) -> str:
         """Render Markdown through the service's markdown-v1 endpoint.
 
-        The optional thumbnail and media hints are ignored: the Markdown service
-        keeps the original image URL, matching the render-v1 behaviour above.
-        ``existing_titles``/``interwiki_map`` are forwarded like render-v1;
-        older services ignore unknown fields and simply skip red links.
+        ``existing_titles``/``interwiki_map``/``thumbnail_map``/``media_map``
+        are forwarded like render-v1; older services ignore unknown fields and
+        simply skip red links, thumbnails and media markup.
         """
         payload: dict[str, object] = {"markdown": text, "link_prefix": link_prefix}
         if image_map:
             payload["images"] = dict(image_map)
+        if thumbnail_map:
+            payload["thumbnails"] = {name: dict(widths) for name, widths in thumbnail_map.items()}
+        if media_map:
+            payload["media"] = dict(media_map)
         if interwiki_map:
             payload["interwiki"] = dict(interwiki_map)
         if existing_titles is not None:

@@ -118,14 +118,19 @@ back.
 
 `upload_file()` accepts `main`, `description`, `license`, `author_text`, `source`
 and `categories`. A new file gets an empty description page when the uploader may
-`core.edit_page`; a version upload creates one only when metadata is supplied, and
-an existing page is never overwritten. `webui` and the REST upload expose the same
-fields. `description_page()`, `description_properties()` and the
+`core.edit_page`; a version upload creates one only when metadata is supplied.
+When a description page already exists and metadata is supplied, its properties
+are updated through an ordinary revision instead of the metadata being ignored
+(non-empty fields replace; `replace_metadata=True` — the browser version-upload
+form, which preloads current values and honours category Remove checkboxes —
+makes empty fields/list clear existing values). Extra `properties.file` keys are
+preserved. `webui` and the REST upload expose the same fields. `description_page()`, `description_properties()` and the
 `file.services.names` resolver are the shared lookup helpers.
 
-Renaming a file follows page-move semantics (`core.move_page` + `core.edit_page`);
-`file.move_file` remains declared for compatibility but is deprecated and no longer
-checked. `backfill_file_pages [--user USER] [--dry-run] [--check]` creates missing
+Renaming a file requires the dedicated `file.move_file` right plus
+`core.edit_page` (and `core.move_page` for the description page); assigning or
+revoking `file.move_file` therefore actually controls file moves on every path,
+including a plain `move_page` of a File-namespace page. `backfill_file_pages [--user USER] [--dry-run] [--check]` creates missing
 description pages and reports files/pages that drift apart.
 
 `file.FileUsageBinding` is a rebuildable projection of `[[File:...]]` /
@@ -159,9 +164,9 @@ endpoint. MediaWiki `prop=pageimages` keeps its existing `source` contract in th
 release. See [ADR 0053](../../arch/decisions/0053-pageimages-and-citethispage.md)
 and [ADR 0069](../../arch/decisions/0069-media-pipeline.md).
 
-`Meta.permissions` still declares `upload_file` and `move_file`; Django provides the
-built-in `delete_file` and `view_file` permissions. `move_file` is deprecated:
-renames require the page-move/edit permissions.
+`Meta.permissions` declares `upload_file` and `move_file`; Django provides the
+built-in `delete_file` and `view_file` permissions. Renames require
+`file.move_file` plus the page-move/edit permissions.
 
 ## Scope
 

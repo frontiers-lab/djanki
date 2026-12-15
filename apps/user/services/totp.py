@@ -152,7 +152,7 @@ def provisioning_uri(secret: str, *, account_name: str, issuer: str) -> str:
     case it defaults to ``Djanki``. The account name is the wiki username.
     """
     label_issuer = (issuer or "").strip() or "Djanki"
-    label = f"{label_issuer}:{account_name}"
+    label = f"{quote(label_issuer, safe='')}:{quote(account_name, safe='')}"
     query = {
         "secret": secret,
         "issuer": label_issuer,
@@ -160,12 +160,7 @@ def provisioning_uri(secret: str, *, account_name: str, issuer: str) -> str:
         "digits": str(DIGITS),
         "period": str(STEP_SECONDS),
     }
-    return f"otpauth://totp/{_quote_label(label)}?{_query_string(query)}"
-
-
-def _quote_label(label: str) -> str:
-    """Percent-encode an otpauth label while keeping its issuer colon readable."""
-    return quote(label, safe=":")
+    return f"otpauth://totp/{label}?{_query_string(query)}"
 
 
 def _query_string(values: dict[str, str]) -> str:

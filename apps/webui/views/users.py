@@ -135,6 +135,7 @@ from apps.webui.forms import (
     TOTPCodeForm,
     TOTPDisableForm,
     TOTPRegenerateForm,
+    token_day_choices,
 )
 
 PREFERENCES_SECTIONS = (
@@ -277,6 +278,7 @@ def _tokens_context(user: WikiUser) -> dict[str, object]:
             "expires_at": token.expires_at,
             "last_used_at": token.last_used_at,
             "is_active": token.is_active,
+            "status": token.status,
         }
         for token in ApiToken.objects.filter(user=user)
         .select_related("user")
@@ -290,6 +292,7 @@ def _tokens_context(user: WikiUser) -> dict[str, object]:
             "expires_at": credential.expires_at,
             "last_used_at": credential.last_used_at,
             "is_active": credential.is_active,
+            "status": credential.status,
         }
         for credential in BotCredential.objects.filter(user=user).order_by("-created_at")
     ]
@@ -297,6 +300,7 @@ def _tokens_context(user: WikiUser) -> dict[str, object]:
         "api_tokens": tokens,
         "bot_credentials": credentials,
         "api_token_form": ApiTokenCreateForm(),
+        "token_day_choices": token_day_choices(),
         "bot_credential_form": BotCredentialCreateForm(),
         "issued_token": None,
         "issued_bot_secret": None,
@@ -307,6 +311,18 @@ def _tokens_context(user: WikiUser) -> dict[str, object]:
         "bot_revoke_hidden": {"section": "tokens", "action": "revoke_bot"},
         "bot_manage_url": reverse("wiki-special-bot-passwords"),
     }
+
+
+def _totp_qr_svg(user, pending_secret: str) -> str:
+    """Return the enrollment QR SVG, or empty when not enrolling/too long."""
+    if not pending_secret:
+        return ""
+    from apps.core.services.qrcode_svg import qr_svg
+
+    try:
+        return qr_svg(enrollment_uri(user, pending_secret))
+    except ValueError:
+        return ""
 
 
 def _security_context(user: WikiUser) -> dict[str, object]:
@@ -321,6 +337,7 @@ def _security_context(user: WikiUser) -> dict[str, object]:
         "totp_enrollment_pending": pending,
         "totp_secret": pending_secret,
         "totp_provisioning_uri": (enrollment_uri(user, pending_secret) if pending_secret else ""),
+        "totp_qr_svg": _totp_qr_svg(user, pending_secret),
         "totp_recovery_codes_remaining": (
             len(totp.recovery_code_hashes or []) if confirmed and totp is not None else 0
         ),
@@ -481,7 +498,10 @@ def _handle_tokens_post(request: HttpRequest, user: WikiUser, context: dict) -> 
         if raw_id.isdigit():
             token = get_object_or_404(ApiToken, pk=int(raw_id), user=user)
             try:
-                _replacement, key = rotate_api_token(token, days=None, actor=user)
+                raw_days = (request.POST.get("rotate_days") or "").strip()
+                _replacement, key = rotate_api_token(
+                    token, days=int(raw_days) if raw_days.isdigit() else None, actor=user
+                )
             except ContentValidationError as exc:
                 messages.error(request, exc.message)
                 return redirect(f"{reverse('wiki-preferences')}?section=tokens")
@@ -499,7 +519,7 @@ def _handle_tokens_post(request: HttpRequest, user: WikiUser, context: dict) -> 
                     user=user,
                     actor=user,
                     name=bot_form.cleaned_data["name"],
-                    expires_at=timezone.now() + timedelta(days=int(bot_form.cleaned_data["days"])),
+                    expires_at=_bot_expiry(bot_form.cleaned_data["days"]),
                 )
             except ContentValidationError as exc:
                 bot_form.add_error(None, exc.message)
@@ -612,6 +632,12 @@ def _handle_security_post(request: HttpRequest, user: WikiUser, context: dict) -
     return redirect(f"{reverse('wiki-preferences')}?section=security")
 
 
+def _bot_expiry(days: str):
+    """Return the bot-credential expiry for a form value; ``0`` never expires."""
+    value = int(days)
+    return timezone.now() + timedelta(days=value) if value > 0 else None
+
+
 def bot_passwords_view(request: HttpRequest) -> HttpResponse:
     """Create, list and revoke the signed-in user's bot passwords.
 
@@ -643,7 +669,7 @@ def bot_passwords_view(request: HttpRequest) -> HttpResponse:
                         user=user,
                         actor=user,
                         name=form.cleaned_data["name"],
-                        expires_at=timezone.now() + timedelta(days=int(form.cleaned_data["days"])),
+                        expires_at=_bot_expiry(form.cleaned_data["days"]),
                     )
                 except ContentValidationError as exc:
                     form.add_error(None, exc.message)
@@ -833,7 +859,9 @@ def _save_email_address(request, user, form: EmailAddressForm):
         send_email_confirmation(
             user=user,
             new_email=address,
-            confirm_url=_absolute(request, "wiki-confirm-email", token=""),
+            confirm_url=_absolute(request, "wiki-confirm-email", token="TOKEN").removesuffix(
+                "TOKEN"
+            ),
         )
     except EmailUnavailable as exc:
         form.add_error(None, exc.message)
@@ -1135,6 +1163,7 @@ def contributions_view(request: HttpRequest, username: str) -> HttpResponse:
             "namespace": namespace_filter,
             "namespaces": namespaces_info(),
             "can_block": can(request.user, "block"),
+            "can_patrol": can(request.user, "patrol"),
             "can_view_deleted": deleted_allowed,
             "filters": {
                 "month": raw_month,

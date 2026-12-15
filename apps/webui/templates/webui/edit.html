@@ -27,6 +27,19 @@
     </div>
   {% endif %}
 
+  {% if conflict %}
+    <section class="card">
+      <div class="card__header"><h2 class="card__title">{% ui "Merge with the current version" %}</h2></div>
+      <div class="card__body">
+        <p class="muted">{% ui "Someone saved revision %(rev)s while you were editing. Your text is still in the editor below; the form now targets the newest revision, so edit the merged result and save again." rev=conflict.current_revid %}</p>
+        <h3>{% ui "Current version" %}</h3>
+        <textarea class="textarea textarea--source" readonly rows="8">{{ conflict.current_text }}</textarea>
+        <h3>{% ui "Differences (current → yours)" %}</h3>
+        <pre class="paragraph__text">{{ conflict.diff }}</pre>
+      </div>
+    </section>
+  {% endif %}
+
   <form
     class="editor-layout"
     method="post"
@@ -133,12 +146,16 @@
           {{ form.comment.errors }}
           <p class="field__hint">{% ui "One line, shown in the history and in recent changes." %}</p>
         </div>
+        {% if can_apply_tags %}
         <div class="field">
           {{ form.tags.label_tag }}
           {{ form.tags }}
+          <datalist id="available-tags">{% for tag in available_tags %}<option value="{{ tag }}"></option>{% endfor %}</datalist>
           {{ form.tags.errors }}
+          {% if available_tags %}<p class="field__hint">{% ui "Available tags" %}: {{ available_tags|join:", " }}</p>{% endif %}
           {% if form.tags.help_text %}<p class="field__hint">{{ form.tags.help_text }}</p>{% endif %}
         </div>
+        {% endif %}
         <div class="field field--checkbox">
           <label>
             {{ form.minor }}

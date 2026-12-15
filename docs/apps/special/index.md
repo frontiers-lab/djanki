@@ -157,12 +157,20 @@ permission. See ADR 0034.
 
 ## Maintenance actions
 
-`GET /special/maintenance/` lists seven actions: rebuild title bindings, category
-bindings, link bindings, file usage, template bindings and interface messages,
-plus content garbage collection. Each action is a CSRF-protected
-`POST /special/maintenance/<slug>/` requiring `core.import_data`; `mode=check` is
-read-only, `mode=run` writes and records one `maintenance.*` operation-log row. GC
-additionally requires `confirm=yes` for a run.
+`GET /special/maintenance/` lists the projection rebuilds (title, category,
+link, file usage, template and interface-message bindings), content garbage
+collection, search-index rebuild and remote push, CheckUser purge, watchlist
+and protection-expiry notification sweeps, user-rights sync and session
+pruning (ADR 0078). The directory and each CSRF-protected
+`POST /special/maintenance/<slug>/` require the dedicated
+`core.run_maintenance` right (seeded to sysops); the special index only links
+the directory, and only lists permission-gated listings, for holders.
+`mode=check` (where supported) is read-only, `mode=run` writes and records one
+`maintenance.*` operation-log row, and destructive or mail-sending actions
+additionally require `confirm=yes`. Operators also see a Job/Outbox status
+panel (counts plus unfinished jobs and pending events, never payloads).
+`Special:Version` shows plugin/hook diagnostics to `core.manage_site_config`
+holders only.
 
 ## Non-goals
 

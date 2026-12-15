@@ -38,7 +38,7 @@ from apps.search.conformance import (
     MAX_LIMIT as SEARCH_MAX_LIMIT,
 )
 from apps.search.services.index import search_documents, search_snippet
-from apps.search.services.remote import get_client
+from apps.search.services.remote import get_client, remote_search_configured
 from apps.user.models import WikiUser
 
 
@@ -150,8 +150,7 @@ class InternalSearchView(APIView):
         if not can(actor, "read"):
             raise PermissionDenied("You may not search this wiki")
         client = get_client()
-        sink = getattr(settings, "DJANKI_OUTBOX_SINK", "")
-        if client is not None and sink == "apps.search.services.remote.push_event":
+        if client is not None and remote_search_configured():
             results = _visible_remote_hits(
                 client.search(
                     params["q"],

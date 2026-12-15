@@ -28,7 +28,7 @@
                 <span class="faint">{{ row.name }}</span>
                 {% if row.description %}<p class="field__hint">{{ row.description }}</p>{% endif %}
               </td>
-              <td class="is-numeric" data-label="{% ui 'Members' %}">{{ row.members }}</td>
+              <td class="is-numeric" data-label="{% ui 'Members' %}"><a href="{% url 'wiki-special-listing' 'users' %}?group={{ row.name|urlencode }}">{{ row.members }}</a></td>
               <td data-label="{% ui 'Permissions' %}">
                 {% if row.permissions %}
                   {% for permission in row.permissions %}<code>{{ permission }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}

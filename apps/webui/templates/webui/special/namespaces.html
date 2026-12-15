@@ -17,6 +17,8 @@
             <th scope="col" class="is-numeric">{% ui "ID" %}</th>
             <th scope="col">{% ui "Name" %}</th>
             <th scope="col">{% ui "Case" %}</th>
+            <th scope="col">{% ui "Aliases" %}</th>
+            <th scope="col">{% ui "Talk namespace" %}</th>
           </tr>
         </thead>
         <tbody>
@@ -25,6 +27,8 @@
               <td class="is-numeric" data-label="{% ui 'ID' %}">{{ namespace.id }}</td>
               <td data-label="{% ui 'Name' %}">{% if namespace.name %}{{ namespace.name }}{% else %}<span class="faint">{% ui "(main)" %}</span>{% endif %}</td>
               <td data-label="{% ui 'Case' %}">{{ namespace.case }}</td>
+              <td data-label="{% ui 'Aliases' %}">{{ namespace.aliases|join:", "|default:"—" }}</td>
+              <td data-label="{% ui 'Talk namespace' %}">{% if namespace.talk_namespace_id != None %}{{ namespace.talk_namespace_id }}{% elif namespace.id|divisibleby:2 %}—{% else %}{{ namespace.id|add:"-1" }} ({% ui "subject" %}){% endif %}</td>
             </tr>
           {% endfor %}
         </tbody>

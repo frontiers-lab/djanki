@@ -7,7 +7,7 @@
   <header class="doc-head">
     <h1 class="doc-title">{% ui "Purge" %}</h1>
     <p class="doc-subtitle">
-      {% ui "Rebuild a page's rendered output and report the cache state." %}
+      {% ui "Invalidate the shared render caches and rebuild a page's rendered output." %}
     </p>
   </header>
 
@@ -34,7 +34,7 @@
           {% blocktranslate with title=page_title %}The current revision of {{ title }} was re-rendered.{% endblocktranslate %}
         </p>
         <p class="muted">
-          {% ui "Djanki does not keep a persistent page render cache yet, so there was no cached entry to invalidate. The page will be rendered again on the next read." %}
+          {% ui "The interface-message, gadget and interwiki caches were invalidated, so the next read rebuilds them from current pages and configuration." %}
         </p>
         <p>
           <a class="button" href="{% url 'wiki-page' title=page_title %}">{% ui "Open the page" %}</a>

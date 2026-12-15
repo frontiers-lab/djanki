@@ -37,7 +37,7 @@
           {% if row.bot %}<span class="chip">{% ui "bot" %}</span>{% endif %}
           {% if not row.patrolled %}<span class="chip chip--attention">{% ui "unpatrolled" %}</span>{% endif %}
         {% endif %}
-        {% for tag in row.tags %}<a class="chip chip--tag" href="{% url 'wiki-recent-changes' %}?tag={{ tag|urlencode }}">{{ tag }}</a>{% endfor %}
+        {% if not hide_tags %}{% for tag in row.tags %}<a class="chip chip--tag" href="{% url 'wiki-recent-changes' %}?tag={{ tag|urlencode }}">{{ tag }}</a>{% endfor %}{% endif %}
       </span>
     </td>
     <td class="is-numeric is-nowrap" data-label="{% ui 'Δ bytes' %}">
@@ -61,11 +61,12 @@
       {% if row.comment %}{{ row.comment }}{% elif row.is_log %}<span class="faint">{{ row.log_action }}</span>{% else %}<span class="faint">{% ui "No edit summary" %}</span>{% endif %}
       {% if row.details_text %}<span class="rc-details faint">{{ row.details_text }}</span>{% endif %}
       {% if not row.is_log %}
-        {% if can_patrol and not row.patrolled %}
+        {% if can_patrol %}
           <form class="inline-form" method="post" action="{% url 'wiki-patrol-revision' revision_id=row.revision_id %}">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ request.get_full_path }}">
-            <button class="button button--link" type="submit">{% ui "mark patrolled" %}</button>
+            <input type="hidden" name="patrolled" value="{% if row.patrolled %}false{% else %}true{% endif %}">
+            <button class="button button--link" type="submit">{% if row.patrolled %}{% ui "mark unpatrolled" %}{% else %}{% ui "mark patrolled" %}{% endif %}</button>
           </form>
         {% endif %}
         {% if row.can_rollback and row.rollback_title %}

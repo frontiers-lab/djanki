@@ -31,10 +31,12 @@ from apps.core.models.title_binding import TitleBinding
 from apps.core.namespaces import FILE as FILE_NAMESPACE
 from apps.core.permissions import can, can_view_deleted, require
 from apps.core.selectors import find_deleted_page
-from apps.core.services.content import default_properties
+from apps.core.constants import SlotRole
+from apps.core.services.content import copy_properties, default_properties
 from apps.core.services.moves import move_page
-from apps.core.services.pages import create_page, delete_page, restore_page
+from apps.core.services.pages import create_page, delete_page, edit_page, restore_page
 from apps.core.services.rate_limits import check_rate_limit, rate_limits_exempt
+from apps.core.services.revisions import get_revision_state
 from apps.core.services.results import WriteResult
 from apps.core.services.tags import validated_tag_names
 from apps.core.titles import normalize_title
@@ -71,6 +73,78 @@ def _file_metadata(uploaded_file: UploadedFile) -> tuple[str, str, int]:
     return digest.hexdigest(), original_name, size
 
 
+def _merged_categories(existing: object, categories: list[str | dict]) -> list[object]:
+    """Return ``categories`` preserving sort-key objects for kept categories.
+
+    Replacing the list from the upload form must not strip an explicit
+    ``{title, sort_key}`` entry for a category that stays on the page.
+    """
+    preserved: dict[str, object] = {}
+    if isinstance(existing, list):
+        for entry in existing:
+            if isinstance(entry, dict) and isinstance(entry.get("title"), str):
+                preserved[entry["title"].strip().casefold()] = entry
+    return [
+        entry if isinstance(entry, dict) else preserved.get(entry.strip().casefold(), entry)
+        for entry in categories
+    ]
+
+
+def _update_description_metadata(
+    page: Page,
+    *,
+    author,
+    main: str,
+    description: str,
+    license: str,
+    author_text: str,
+    source: str,
+    categories: list[str | dict] | None,
+    replace_metadata: bool,
+    full_title: str,
+) -> None:
+    """Apply upload metadata to an existing description page as one revision.
+
+    Only supplied (non-empty) fields replace existing values, so a version
+    upload that sets just a license does not blank the description, unless
+    ``replace_metadata`` marks the form values authoritative. Permission,
+    protection and ``base_revid`` checks run through :func:`edit_page`.
+    """
+    revision = page.current_revision
+    if revision is None:
+        raise RevisionStateError(details={"page_id": page.pk})
+    state = get_revision_state(revision)
+    properties = copy_properties(state[SlotRole.PROPERTIES].as_json())
+    raw_file = properties.get("file")
+    file_info = dict(raw_file) if isinstance(raw_file, dict) else {}
+    for key, value in (
+        ("description", description),
+        ("license", license),
+        ("author", author_text),
+        ("source", source),
+    ):
+        if value or replace_metadata:
+            file_info[key] = value
+    properties["file"] = file_info
+    if categories or replace_metadata:
+        properties["categories"] = _merged_categories(
+            properties.get("categories"), categories or []
+        )
+    if (not main or main == state[SlotRole.MAIN].text) and properties == state[
+        SlotRole.PROPERTIES
+    ].as_json():
+        return
+    with rate_limits_exempt():
+        edit_page(
+            page_id=page.pk,
+            author=author,
+            base_revid=revision.pk,
+            main=main or None,
+            properties=properties,
+            comment=f"Update description metadata for {full_title}",
+        )
+
+
 def upload_file(
     *,
     uploaded_file: UploadedFile,
@@ -83,7 +157,8 @@ def upload_file(
     license: str = "",
     author_text: str = "",
     source: str = "",
-    categories: list[str] | None = None,
+    categories: list[str | dict] | None = None,
+    replace_metadata: bool = False,
     tags: Sequence[str] | None = None,
     request_ip: str | None = None,
 ) -> WriteResult[File]:
@@ -92,8 +167,15 @@ def upload_file(
     ``description``/``license``/``author_text``/``source``/``categories`` become
     the description page's properties; ``main`` becomes its Markdown body. A new
     file gets an empty description page when the uploader may edit, and a version
-    upload creates one only when metadata is supplied. An existing description
-    page is never overwritten. Uploads write no revision, so ``tags`` are validated
+    upload creates one only when metadata is supplied. When a description page
+    already exists and metadata is supplied, its properties are updated through
+    an ordinary revision (non-empty fields replace, ``categories`` replace the
+    list, a non-empty ``main`` replaces the body) instead of the metadata being
+    silently ignored; an upload with no metadata leaves the page untouched.
+    ``replace_metadata`` marks the metadata as authoritative (the browser
+    version-upload form preloads it), so empty fields/list clear existing
+    values; without it an empty value means "not supplied".
+    Uploads write no revision, so ``tags`` are validated
     and recorded on the operation-log details. Each create or version upload
     consumes one ``upload`` rate-limit token; the description page it creates does
     not consume a separate ``edit`` token.
@@ -192,10 +274,29 @@ def upload_file(
             file_record.save(update_fields=["current_revision"])
 
             wants_metadata = bool(
-                main or description or license or author_text or source or categories
+                main
+                or description
+                or license
+                or author_text
+                or source
+                or categories
+                or replace_metadata
             )
             existing = description_page(normalized.display)
-            if existing is None:
+            if existing is not None and wants_metadata:
+                _update_description_metadata(
+                    existing,
+                    author=author,
+                    main=main,
+                    description=description,
+                    license=license,
+                    author_text=author_text,
+                    source=source,
+                    categories=categories,
+                    replace_metadata=replace_metadata,
+                    full_title=normalized.full_title,
+                )
+            elif existing is None:
                 occupied = TitleBinding.objects.filter(
                     namespace=FILE_NAMESPACE,
                     normalized_title=normalized.key,
@@ -257,17 +358,22 @@ def upload_file(
 
 
 def move_file(
-    *, file_id: int, new_title: str, author, request_ip: str | None = None
+    *,
+    file_id: int,
+    new_title: str,
+    author,
+    reason: str = "",
+    request_ip: str | None = None,
 ) -> WriteResult[File]:
     """Move a file record, moving its description page when one exists.
 
-    Renaming follows page-move semantics, so it requires ``core.move_page`` and
-    ``core.edit_page``. A description page is moved with a redirect left behind;
+    Renaming follows page-move semantics, so it requires ``file.move_file``
+    (the dedicated file-move right) and ``core.edit_page``. A description page is moved with a redirect left behind;
     the title-change projection renames the ``File`` row inside that transaction.
     A move consumes one ``move`` rate-limit token whether or not the file has a
     description page.
     """
-    require(author, "move")
+    require(author, "move_file")
     require(author, "edit")
     check_rate_limit("move", author, request_ip=request_ip)
     normalized = normalize_title(new_title, FILE_NAMESPACE)
@@ -292,7 +398,7 @@ def move_file(
                         new_title=normalized.display,
                         author=author,
                         base_revid=page.current_revision_id,
-                        reason=f"Moved file to {normalized.display}",
+                        reason=reason or f"Moved file to {normalized.display}",
                         create_redirect=True,
                     )
                 file_record.refresh_from_db()
@@ -316,6 +422,7 @@ def move_file(
                 target_id=file_record.pk,
                 actor=author,
                 target_title=file_record.title,
+                reason=reason,
                 details={"old_title": old_title, "new_title": file_record.title},
             )
             return WriteResult(file_record)

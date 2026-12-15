@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -14,7 +15,7 @@ from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
 from django.utils import timezone
 
 from apps.core.constants import CODE_CONTENT_MODELS, SlotRole
-from apps.core.exceptions import ContentValidationError, PermissionDenied
+from apps.core.exceptions import ContentValidationError, PermissionDenied, SearchServiceError
 from apps.core.models.page import Page
 from apps.core.models.revision import Revision
 from apps.core.namespaces import MEDIAWIKI
@@ -22,6 +23,11 @@ from apps.core.permissions import can
 from apps.core.services.revisions import get_revision_state
 from apps.search.models import SearchDocument
 from common.hooks import apply_filters
+
+logger = logging.getLogger(__name__)
+
+REMOTE_SEARCH_MAX_LIMIT = 100
+"""Largest page the search-v1 contract returns in one remote query."""
 
 SUGGESTION_SCAN_LIMIT = 2000
 """Fallback maximum rows read by each bounded query behind did-you-mean suggestions.
@@ -75,7 +81,7 @@ def _visible_documents(user: object) -> QuerySet[SearchDocument]:
         SearchDocument.objects.select_related("page", "source_revision")
         .exclude(page__namespace=MEDIAWIKI)
         .filter(page__is_deleted=False, page__is_suppressed=False)
-        .filter(page__current_revision__suppressed=False)
+        .filter(page__current_revision__suppressed=False, page__current_revision__deleted=False)
     )
 
 
@@ -111,7 +117,7 @@ def sync_search_document(
     properties: dict[str, object],
 ) -> None:
     """Update a page's searchable snapshot within the revision transaction."""
-    if page.namespace == MEDIAWIKI or page.is_suppressed or revision.suppressed:
+    if page.namespace == MEDIAWIKI or page.is_suppressed or revision.suppressed or revision.deleted:
         # Interface messages are configuration, not content, and a suppressed
         # page or revision is invisible everywhere else. Remove any stale row too.
         SearchDocument.objects.filter(page=page).delete()
@@ -174,6 +180,86 @@ def search_documents(
     )
 
 
+def remote_search_documents(
+    *,
+    query: str,
+    user: object,
+    namespaces: Iterable[int] | None = None,
+    limit: int = REMOTE_SEARCH_MAX_LIMIT,
+    offset: int = 0,
+) -> list[SearchDocument] | None:
+    """Return Rust-service hits as visible ``SearchDocument`` rows, or ``None``.
+
+    ``None`` means the caller must use the database path
+    (:func:`search_documents`): the remote service is not configured as the
+    maintained index (see ``remote_search_configured``) or it failed, in
+    which case the database projection is the fallback rather than an error
+    page. A configured service that answers returns a list (possibly empty).
+
+    Read permission and the ``search.query`` filter apply exactly as on the
+    database path. Remote hits are re-checked against database visibility
+    and the namespace filter, so a stale index cannot leak a deleted,
+    suppressed or out-of-namespace page; row metadata (title, revision,
+    update time) comes from the database, while the excerpt is the remote
+    snippet cleaned to plain text like :func:`search_snippet` output.
+    ``limit`` is clamped to the contract maximum of 100.
+    """
+    from apps.search.services.remote import get_client, remote_search_configured
+
+    if not remote_search_configured():
+        return None
+    normalized_query = query.strip()
+    if not normalized_query:
+        return []
+    # Raises PermissionDenied for readers without the site read right, and
+    # gives the visibility queryset used to re-check remote hits below.
+    visible = _visible_documents(user)
+    normalized_query = str(apply_filters("search.query", normalized_query, user=user)).strip()
+    if not normalized_query:
+        return []
+    namespace_list = list(namespaces) if namespaces is not None else None
+    if namespace_list is not None and not namespace_list:
+        return []
+    client = get_client()
+    if client is None:  # pragma: no cover - remote_search_configured checked
+        return None
+    try:
+        hits = client.search(
+            normalized_query,
+            limit=max(1, min(limit, REMOTE_SEARCH_MAX_LIMIT)),
+            offset=max(0, offset),
+            namespaces=namespace_list,
+        )
+    except SearchServiceError:
+        logger.warning("Remote search failed; falling back to the database", exc_info=True)
+        return None
+    snippets: dict[int, str] = {}
+    ordered_ids: list[int] = []
+    for hit in hits:
+        if not isinstance(hit, dict):
+            continue
+        page_id = hit.get("page_id")
+        if not isinstance(page_id, int) or page_id in snippets:
+            continue
+        snippet = hit.get("snippet")
+        snippets[page_id] = plain_snippet_text(snippet) if isinstance(snippet, str) else ""
+        ordered_ids.append(page_id)
+    documents = visible.filter(page_id__in=ordered_ids)
+    if namespace_list is not None:
+        documents = documents.filter(page__namespace__in=namespace_list)
+    by_page_id = {document.page_id: document for document in documents}
+    results: list[SearchDocument] = []
+    for page_id in ordered_ids:
+        document = by_page_id.get(page_id)
+        if document is None:
+            continue
+        if snippets[page_id]:
+            # In-memory only: search_snippet() then excerpts the remote text.
+            document.snippet_text = snippets[page_id]
+        results.append(document)
+    return results
+
+
 def _suggestion_scan_limit() -> int:
     """Return the configured per-query candidate scan size.
 
@@ -192,7 +278,12 @@ def _suggestion_scan_limit() -> int:
     return min(limit, SUGGESTION_HARD_MAX_SCAN_LIMIT)
 
 
-def search_suggestions(query: str, user: object, limit: int = 5) -> list[SearchSuggestion]:
+def search_suggestions(
+    query: str,
+    user: object,
+    limit: int = 5,
+    namespaces: Iterable[int] | None = None,
+) -> list[SearchSuggestion]:
     """Return close title matches for a possibly misspelled query.
 
     Matching is case-insensitive and uses :func:`difflib.get_close_matches` over
@@ -219,6 +310,8 @@ def search_suggestions(query: str, user: object, limit: int = 5) -> list[SearchS
         return []
     scan_limit = _suggestion_scan_limit()
     documents = _visible_documents(user)
+    if namespaces is not None:
+        documents = documents.filter(page__namespace__in=list(namespaces))
     candidate_queries = (
         documents.filter(title__istartswith=normalized_query[:1]).order_by("title", "page_id"),
         documents.order_by("-updated_at", "page_id"),
@@ -354,7 +447,9 @@ def rebuild_search_index(*, check_only: bool = False) -> int:
     pages = (
         Page.objects.exclude(current_revision__isnull=True)
         .exclude(namespace=MEDIAWIKI)
-        .filter(is_suppressed=False, current_revision__suppressed=False)
+        .filter(
+            is_suppressed=False, current_revision__suppressed=False, current_revision__deleted=False
+        )
         .select_related("current_revision")
         .order_by("pk")
     )

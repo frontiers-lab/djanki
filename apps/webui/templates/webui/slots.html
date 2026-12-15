@@ -1,0 +1,48 @@
+{% extends base_template|default:"webui/base.html" %}
+{% load i18n interface_tags webui_tags %}
+{% block title %}{% ui "Slots of %(title)s" title=title %} — Djanki{% endblock %}
+{% block content %}
+<div class="page-column">
+  <header class="doc-head">
+    <p class="faint"><a href="{% url 'wiki-page' title=title %}">{{ title }}</a></p>
+    <h1 class="doc-title">{% ui "Revision slots" %}</h1>
+    <p class="doc-subtitle">{% ui "Every named slot in the current revision. Additional slots can be added, edited and removed here." %}</p>
+  </header>
+  {% if form.non_field_errors %}<div class="notice notice--danger" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  {% for slot in slots %}
+  <section class="card">
+    <div class="card__header"><h2 class="card__title"><code>{{ slot.role }}</code>
+      <span class="chip">{{ slot.content_model }}</span>
+      <span class="faint">{{ slot.size|filesizeformat }}</span></h2></div>
+    <div class="card__body">
+      <pre class="slot-content">{{ slot.text }}</pre>
+      {% if slot.role == "main" %}<p><a href="{{ edit_url }}">{% ui "Edit content" %}</a></p>
+      {% elif slot.role == "properties" %}<p><a href="{{ properties_url }}">{% ui "Edit properties" %}</a></p>
+      {% elif can_edit %}
+      <form class="inline-form" method="post">
+        {% csrf_token %}<input type="hidden" name="action" value="remove">
+        <input type="hidden" name="role" value="{{ slot.role }}">
+        <input type="hidden" name="base_revid" value="{{ revision.pk }}">
+        <button class="button button--small" type="submit">{% ui "Remove slot" %}</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+  {% endfor %}
+  {% if can_edit %}
+  <section class="card">
+    <div class="card__header"><h2 class="card__title">{% ui "Add or edit an additional slot" %}</h2></div>
+    <div class="card__body">
+      <form class="form" method="post">
+        {% csrf_token %}<input type="hidden" name="action" value="save">{{ form.base_revid }}
+        <div class="field">{{ form.role.label_tag }}{{ form.role }}{{ form.role.errors }}<p class="field__hint">{{ form.role.help_text }}</p></div>
+        <div class="field">{{ form.content_model.label_tag }}{{ form.content_model }}{{ form.content_model.errors }}</div>
+        <div class="field">{{ form.value.label_tag }}{{ form.value }}{{ form.value.errors }}<p class="field__hint">{{ form.value.help_text }}</p></div>
+        <div class="field">{{ form.comment.label_tag }}{{ form.comment }}{{ form.comment.errors }}</div>
+        <button class="button button--primary" type="submit">{% ui "Save slot" %}</button>
+      </form>
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

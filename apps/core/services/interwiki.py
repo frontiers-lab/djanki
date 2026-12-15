@@ -148,6 +148,11 @@ def _invalidate_cache() -> None:
     cache.delete(INTERWIKI_CACHE_KEY)
 
 
+def invalidate_interwiki_cache() -> None:
+    """Drop the cached renderer map (Special:Purge and maintenance)."""
+    _invalidate_cache()
+
+
 def get_interwiki_template(prefix: str) -> str | None:
     """Return the URL template registered for ``prefix``, or ``None``.
 
