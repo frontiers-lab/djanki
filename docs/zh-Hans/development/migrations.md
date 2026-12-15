@@ -29,8 +29,10 @@
 
 - 生成的迁移会被提交。
 - 绝不要编辑已在共享环境中应用过的历史迁移，除非是添加数据迁移。
-- `0009_backfill_link_bindings` 在部署时运行链接投影重建。它在空数据库上是空操作，
-  并且必须保持幂等。
+- 新升级使用 `0009_historical_link_backfill` 替代 `0009_backfill_link_bindings`，
+  读取当时的表结构并使用本地解析器。已应用的迁移不会重新执行；请用
+  `manage.py rebuild_link_bindings --check` 检查，如旧迁移漏填则执行
+  `manage.py rebuild_link_bindings`。
 - 不要使用 `migrate --fake` 来桥接不兼容的重置。
 - 拥有旧 `db.sqlite3` 的本地开发者必须删除它并重新运行 `migrate`。
 

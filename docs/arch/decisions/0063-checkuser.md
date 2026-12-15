@@ -86,7 +86,10 @@ access is `request.user.is_superuser`, and anonymous or ordinary callers receive
 `403`. The special index shows the link only to superusers.
 
 Every recognized, non-empty lookup writes `checkuser.lookup` to `OperationLog`
-with the mode, subject and event count. The row is intentionally written through
+with the actor, mode and event count, plus a fixed error code for an invalid IP.
+Only a resolved account contributes its ID and canonical username. Raw query
+text, including IP addresses and user agents, stays out of the operation log.
+The row is intentionally written through
 `record_operation()` rather than the hook so no second CheckUser row is created.
 The operation log is the accountability trail; the CheckUser table itself is not
 exposed through the public log listings.

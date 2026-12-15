@@ -27,7 +27,6 @@ from apps.core.models.page import Page
 from apps.core.models.revision import Revision
 from apps.core.permissions import can_review_suppressed, require
 from apps.core.services.hooks_helpers import emit_rollback_performed
-from apps.core.services.pages import _apply_redirect_target
 from apps.core.services.revisions import (
     create_revision,
     edit_conflict,
@@ -155,7 +154,6 @@ def rollback_page(
             )
 
         restore_state = get_revision_state(restore)
-        properties = restore_state[SlotRole.PROPERTIES].as_json()
         additional_slots = {
             role: content
             for role, content in restore_state.items()
@@ -182,7 +180,6 @@ def rollback_page(
             tags=[ROLLBACK_TAG],
         ).value
 
-        _apply_redirect_target(page, properties)
         page.refresh_from_db(fields=["current_revision", "redirect_target", "updated_at"])
         revision_ids = [revision_item.pk for revision_item in reverted]
 

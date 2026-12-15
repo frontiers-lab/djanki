@@ -154,6 +154,27 @@ def _run_before_create_hook(
     return main_object, properties_object, raw_comment
 
 
+def _apply_redirect_target(page: Page, properties: dict) -> None:
+    """Synchronize ``Page.redirect_target`` with the revision's redirect property."""
+    redirect = properties.get("redirect")
+    if not redirect:
+        if page.redirect_target_id is not None:
+            page.redirect_target = None
+            page.save(update_fields=["redirect_target", "updated_at"])
+        return
+
+    target_id = redirect["target_page_id"]
+    try:
+        target = Page.objects.get(pk=target_id)
+    except Page.DoesNotExist as exc:
+        raise ContentValidationError("Redirect target does not exist") from exc
+    if target.pk == page.pk:
+        raise ContentValidationError("A page cannot redirect to itself")
+    if page.redirect_target_id != target.pk:
+        page.redirect_target = target
+        page.save(update_fields=["redirect_target", "updated_at"])
+
+
 def create_revision(
     *,
     page: Page,
@@ -255,7 +276,9 @@ def create_revision(
 
         applied_tags = apply_revision_tags(revision, tags, author)
 
+        # All writers must project the final draft, including hook changes.
         properties = properties_content.as_json()
+        _apply_redirect_target(page, properties)
         sync_title_bindings(
             page=page,
             revision=revision,

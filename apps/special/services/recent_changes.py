@@ -408,11 +408,16 @@ def _revision_queryset(user, filters: RecentChangesFilters) -> QuerySet[Revision
     if filters.namespaces:
         queryset = queryset.filter(page__namespace__in=filters.namespaces)
     if filters.user:
-        queryset = queryset.filter(
-            Q(author__username__iexact=filters.user)
-            | Q(author_name__iexact=filters.user)
-            | Q(author_ip=filters.user)
-        )
+        actor = Q(author__username__iexact=filters.user) | Q(author_name__iexact=filters.user)
+        # PostgreSQL compares author_ip as inet, not text. Keep names out of that lookup.
+        try:
+            address = ipaddress.ip_address(filters.user)
+        except ValueError:
+            pass
+        else:
+            if "%" not in filters.user:
+                actor |= Q(author_ip=str(address))
+        queryset = queryset.filter(actor)
     if filters.required_tags:
         queryset = queryset.filter(revision_tags__tag__name__in=filters.required_tags)
     if filters.shown_tags:

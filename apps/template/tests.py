@@ -1153,3 +1153,32 @@ def test_templatedata_is_never_executed_as_template_code(user):
     assert parsed is not None
     assert parsed["description"] == "{{Boom}}"
     assert parsed["params"]["title"]["default"] == "{{Boom}}"
+
+
+def test_template_arguments_preserve_wikilinks(user):
+    """Pipes and equals inside link labels and file options are not delimiters."""
+    create_page(
+        title="Card",
+        namespace=10,
+        main_content="{{{title}}} / {{{1}}} / {{{2}}} / {{{3|[[A|default]]}}}",
+        author=user,
+    )
+    text = "{{Card|title=[[A|B]]|[[File:Cat.jpg|thumb|alt=Cat|[[Pet|My pet]]]]|end}}"
+    assert expand_templates(text, user=user) == (
+        "[[A|B]] / [[File:Cat.jpg|thumb|alt=Cat|[[Pet|My pet]]]] / end / [[A|default]]"
+    )
+    assert expand_templates("{{#if:yes|[[A|{{#if:1|B|C}}]]|no}}", user=user) == "[[A|B]]"
+
+
+def test_nowiki_survives_template_expansion(user):
+    """Literal examples stay untouched on the page and inside a transclusion."""
+    literal = "<NoWiki>{{!}}<!--note-->{{{1}}}</NoWiki>"
+    create_page(
+        title="Literal",
+        namespace=10,
+        main_content=literal + " {{{1}}} {{!}}",
+        author=user,
+    )
+    arg = "<nowiki>}}|x=y{{!}}</nowiki>"
+    text = literal + "{{Literal|" + arg + "}}<nowiki/>{{!}}"
+    assert expand_templates(text, user=user) == literal * 2 + " " + arg + " |<nowiki/>|"

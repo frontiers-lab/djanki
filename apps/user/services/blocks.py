@@ -654,7 +654,10 @@ def unblock_block(*, block_id: int, unblocked_by, reason: str = "") -> int:
     now = timezone.now()
     with transaction.atomic():
         block = (
-            Block.objects.select_for_update().select_related("target").filter(pk=block_id).first()
+            Block.objects.select_for_update(of=("self",))
+            .select_related("target")
+            .filter(pk=block_id)
+            .first()
         )
         if block is None:
             raise BlockNotFound(details={"block_id": block_id})

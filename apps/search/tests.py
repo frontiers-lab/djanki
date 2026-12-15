@@ -254,8 +254,12 @@ def test_search_suggestion_query_budget(user, django_assert_num_queries):
     for index in range(5):
         create_page(title=f"Lighthouse keeper {index}", main_content="Body", author=user)
 
-    with django_assert_num_queries(2):
-        search_suggestions("Lighthouse keeepr", user)
+    with django_assert_num_queries(2) as queries:
+        assert search_suggestions("Lighthouse keeepr", user)
+
+    for query in queries.captured_queries:
+        assert "searchable_text" not in query["sql"]
+        assert "snippet_text" not in query["sql"]
 
 
 def test_highlight_marks_case_insensitive_terms_and_escapes_content():

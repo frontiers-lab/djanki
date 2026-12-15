@@ -9,7 +9,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from django.conf import settings
 from django.db import connection
@@ -31,6 +31,9 @@ from apps.template.services.lua import (
     LuaModuleRuntime,
 )
 from apps.template.services.templatedata import strip_templatedata
+
+if TYPE_CHECKING:
+    from apps.core.models.page import Page
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +61,15 @@ def _configured_cpu_seconds() -> float:
     return seconds
 
 
+@dataclass(frozen=True)
+class _TemplateSource:
+    """Resolved source only: arguments, frames and output belong to each call."""
+
+    page: Page
+    title: str
+    text: str
+
+
 @dataclass
 class _ExpansionBudget:
     """Mutable counters, deadline and tracking state for one page expansion.
@@ -78,6 +90,11 @@ class _ExpansionBudget:
     tracking: set[str] = field(default_factory=set)
     aborted: bool = False
     _stats: dict[str, int] | None = field(default=None, repr=False)
+
+    # One expansion, never shared between renders. Bound retained text independently
+    # of the output cap: a large template may produce only a short string.
+    sources: dict[str, _TemplateSource] = field(default_factory=dict, repr=False)
+    source_chars: int = 0
 
     def __post_init__(self) -> None:
         """Record the absolute wall-clock deadline for this expansion."""
@@ -189,20 +206,39 @@ def expand_templates_with_tracking(
     return TemplateExpansion(text=text, tracking_categories=tuple(sorted(budget.tracking)))
 
 
+_NOWIKI_OPEN = re.compile(r"<nowiki(?=[\s/>])[^>]*>", re.IGNORECASE)
+_NOWIKI_CLOSE = re.compile(r"</nowiki\s*>", re.IGNORECASE)
+
+
+def _nowiki_end(text: str, index: int) -> int | None:
+    """Skip a literal region without replacing it or changing source offsets."""
+    opening = _NOWIKI_OPEN.match(text, index)
+    if not opening:
+        return None
+    if opening.group().rstrip(">").rstrip().endswith("/"):
+        return opening.end()
+    closing = _NOWIKI_CLOSE.search(text, opening.end())
+    return closing.end() if closing else None
+
+
 def _strip_comments(text: str) -> str:
-    """Remove HTML comments, including an unterminated trailing comment."""
+    """Remove comments outside literal nowiki regions."""
+    if "<!--" not in text:
+        return text
     output: list[str] = []
     cursor = 0
-    while True:
-        start = text.find("<!--", cursor)
-        if start < 0:
-            output.append(text[cursor:])
-            break
-        output.append(text[cursor:start])
-        end = text.find("-->", start + 4)
-        if end < 0:
-            break
-        cursor = end + 3
+    index = text.find("<")
+    while index >= 0:
+        if text.startswith("<!--", index):
+            output.append(text[cursor:index])
+            end = text.find("-->", index + 4)
+            if end < 0:
+                return "".join(output)
+            cursor = end + 3
+            index = text.find("<", cursor)
+        else:
+            index = text.find("<", _nowiki_end(text, index) or index + 1)
+    output.append(text[cursor:])
     return "".join(output)
 
 
@@ -237,6 +273,9 @@ def module_targets(wikitext: str) -> list[str]:
     seen: set[str] = set()
     index = 0
     while index < len(wikitext) - 1:
+        if wikitext[index] == "<" and (end_literal := _nowiki_end(wikitext, index)):
+            index = end_literal
+            continue
         if wikitext.startswith("{{{", index):
             index += 3
             continue
@@ -283,6 +322,9 @@ def _expand(
         if budget.expired():
             budget.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
             return ""
+        if wikitext[index] == "<" and (end_literal := _nowiki_end(wikitext, index)):
+            index = end_literal
+            continue
         if wikitext.startswith("{{{", index):
             parameter_end = _find_construct_end(wikitext, index, "parameter")
             if parameter_end is None:
@@ -469,27 +511,37 @@ def _transclude_template(
     if budget.expired():
         budget.abort("CPU budget exceeded", TRACKING_SCRIPT_ERRORS)
         return ""
-    try:
-        resolution = resolve_title(title.strip(), TEMPLATE)
-    except (InvalidTitle, PageNotFound, RedirectLoop):
-        return ""
-    page = resolution.page
+    key = title.strip()
+    source = budget.sources.get(key)
+    if source is None:
+        try:
+            resolution = resolve_title(key, TEMPLATE)
+        except (InvalidTitle, PageNotFound, RedirectLoop):
+            return ""
+        page = resolution.page
+        full_title = _full_title(page, resolution.canonical_binding.display_title)
+    else:
+        page = source.page
+        full_title = source.title
     if page.pk in stack:
         budget.note(TRACKING_TEMPLATE_LOOPS)
         return ""
     if not can(user, "read", page):
         return ""
-    revision = page.current_revision
-    if revision is None:
-        return ""
-
-    # TemplateData is non-rendering metadata: never transclude or expand its JSON.
-    template_content = strip_templatedata(get_revision_state(revision)[SlotRole.MAIN].text)
-    template_content = _apply_include_directives(_strip_comments(template_content))
-    substituted = _substitute_parameters(template_content, parameters)
+    if source is None:
+        revision = page.current_revision
+        if revision is None:
+            return ""
+        text = strip_templatedata(get_revision_state(revision)[SlotRole.MAIN].text)
+        text = _apply_include_directives(_strip_comments(text))
+        source = _TemplateSource(page, full_title, text)
+        if budget.source_chars + len(text) <= budget.max_chars:
+            budget.sources[key] = source
+            budget.source_chars += len(text)
+    substituted = _substitute_parameters(source.text, parameters)
     template_frame = _make_frame(
         args=parameters,
-        title=_full_title(page, resolution.canonical_binding.display_title),
+        title=full_title,
         parent=parent_frame,
         user=user,
         stack=stack | {page.pk},
@@ -685,6 +737,9 @@ def _find_construct_end(
     stack = [kind]
     index = start + (3 if kind == "parameter" else 2)
     while index < len(wikitext):
+        if wikitext[index] == "<" and (end_literal := _nowiki_end(wikitext, index)):
+            index = end_literal
+            continue
         if wikitext.startswith("{{{", index):
             stack.append("parameter")
             index += 3
@@ -712,27 +767,29 @@ def _find_construct_end(
 
 
 def _split_top_level(value: str, separator: str) -> list[str]:
-    """Split at a separator outside nested template/parameter constructs."""
+    """Split outside nested invocations, wikilinks and literal regions."""
     parts: list[str] = []
-    stack: list[str] = []
+    link_depth = 0
     start = 0
     index = 0
     while index < len(value):
-        if value.startswith("{{{", index):
-            stack.append("parameter")
-            index += 3
+        if value[index] == "<" and (end_literal := _nowiki_end(value, index)):
+            index = end_literal
         elif value.startswith("{{", index):
-            stack.append("template")
+            kind: Literal["parameter", "template"] = (
+                "parameter" if value.startswith("{{{", index) else "template"
+            )
+            end = _find_construct_end(value, index, kind)
+            if end is None:
+                break
+            index = end
+        elif value.startswith("[[", index):
+            link_depth += 1
             index += 2
-        elif value.startswith("}}}", index):
-            if stack:
-                stack.pop()
-            index += 3
-        elif value.startswith("}}", index):
-            if stack:
-                stack.pop()
+        elif link_depth and value.startswith("]]", index):
+            link_depth -= 1
             index += 2
-        elif value[index] == separator and not stack:
+        elif value[index] == separator and not link_depth:
             parts.append(value[start:index])
             index += 1
             start = index
@@ -760,6 +817,9 @@ def _substitute_parameters(
     cursor = 0
     index = 0
     while index < len(wikitext) - 2:
+        if wikitext[index] == "<" and (end_literal := _nowiki_end(wikitext, index)):
+            index = end_literal
+            continue
         if not wikitext.startswith("{{{", index):
             index += 1
             continue
