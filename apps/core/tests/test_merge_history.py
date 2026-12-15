@@ -209,3 +209,28 @@ def test_merge_history_rejects_a_cutoff_from_another_page(user):
             author=user,
             base_revid=destination.current_revision_id,
         )
+
+
+def test_restored_source_can_receive_history_then_be_edited(user):
+    """Merging into a restored page must not reuse its highest revision number."""
+    earlier, prefix = _page_with_revisions("Earlier", ["old", "new"], user)
+    middle, history = _page_with_revisions("Middle", ["moved", "kept"], user)
+    later, _ = _page_with_revisions("Later", ["last"], user)
+    merge_history(
+        source_page_id=middle.pk,
+        destination_page_id=later.pk,
+        cutoff_revid=history[0].pk,
+        author=user,
+        base_revid=later.current_revision_id,
+    )
+    restore_page(page_id=middle.pk, author=user, base_revid=history[1].pk)
+    merge_history(
+        source_page_id=earlier.pk,
+        destination_page_id=middle.pk,
+        cutoff_revid=prefix[0].pk,
+        author=user,
+        base_revid=history[1].pk,
+    )
+    middle.refresh_from_db()
+    assert middle.revision_count == middle.current_revision.page_rev_number == 3
+    assert make_revision(middle, main="after merge", author=user).page_rev_number == 4
