@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.core.services.rebuild import rebuild_page
+
 from apps.core.constants import ContentModel, SlotRole
 from apps.core.exceptions import InvalidTitle
 from apps.core.namespaces import FILE
@@ -108,26 +110,32 @@ def rebuild_file_usage_bindings(*, check_only: bool = False) -> FileUsageRebuild
         .exclude(current_revision__isnull=True)
         .select_related("current_revision")
     )
-    for page in pages.iterator():
-        report.pages_scanned += 1
-        revision = page.current_revision
-        if revision is None:
-            continue
-        desired = _desired_usage(revision)
-        active = list(page.file_usage_bindings.filter(released_at__isnull=True))
-        active_keys = {binding.normalized_title for binding in active if binding.namespace == FILE}
-        to_release = {
-            binding.normalized_title
-            for binding in active
-            if binding.namespace != FILE
-            or binding.normalized_title not in desired
-            or desired[binding.normalized_title] != binding.display_title
-        }
-        to_create = {key for key in desired if key not in active_keys or key in to_release}
-        report.released += len(to_release)
-        report.created += len(to_create)
-        if not check_only:
-            sync_file_usage_bindings(page=page, revision=revision, properties={})
+    snapshots = pages if check_only else pages.only("pk").select_related(None)
+    for snapshot in snapshots.iterator():
+        with rebuild_page(snapshot, check_only=check_only) as page:
+            if page is None or page.is_deleted:
+                continue
+            report.pages_scanned += 1
+            revision = page.current_revision
+            if revision is None:
+                continue
+            desired = _desired_usage(revision)
+            active = list(page.file_usage_bindings.filter(released_at__isnull=True))
+            active_keys = {
+                binding.normalized_title for binding in active if binding.namespace == FILE
+            }
+            to_release = {
+                binding.normalized_title
+                for binding in active
+                if binding.namespace != FILE
+                or binding.normalized_title not in desired
+                or desired[binding.normalized_title] != binding.display_title
+            }
+            to_create = {key for key in desired if key not in active_keys or key in to_release}
+            report.released += len(to_release)
+            report.created += len(to_create)
+            if not check_only:
+                sync_file_usage_bindings(page=page, revision=revision, properties={})
     return report
 
 

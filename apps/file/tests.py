@@ -169,6 +169,7 @@ def test_page_delete_releases_and_restore_recreates_file_usage(user):
     assert [binding.display_title for binding in active] == ["Lifecycle.png"]
 
 
+@pytest.mark.django_db(transaction=True)
 def test_rebuild_file_usage_reports_and_repairs_drift(user):
     """The rebuild command reports missing bindings and can repair them."""
     from apps.core.services.pages import create_page

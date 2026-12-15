@@ -26,6 +26,7 @@ from apps.core.exceptions import (
     TitleConflict,
 )
 from apps.core.hooks import emit_operation
+from apps.core.models.page import Page
 from apps.core.models.title_binding import TitleBinding
 from apps.core.namespaces import FILE as FILE_NAMESPACE
 from apps.core.permissions import can, can_view_deleted, require
@@ -386,13 +387,25 @@ def delete_file(
     require(performer, "delete")
     with transaction.atomic():
         try:
+            snapshot = File.objects.get(pk=file_id)
+        except File.DoesNotExist as exc:
+            raise FileNotFound(details={"file_id": file_id}) from exc
+        if snapshot.is_deleted:
+            return WriteResult(None)
+
+        # Match the rename path: acquire the description Page lock before File.
+        page = description_page(snapshot.title)
+        if page is not None:
+            page = Page.objects.select_for_update().filter(pk=page.pk).first()
+        try:
             file_record = File.objects.select_for_update().get(pk=file_id)
         except File.DoesNotExist as exc:
             raise FileNotFound(details={"file_id": file_id}) from exc
         if file_record.is_deleted:
             return WriteResult(None)
-
-        page = description_page(file_record.title)
+        current_page = description_page(file_record.title)
+        if file_record.title != snapshot.title or current_page != page:
+            raise FileConflict(details={"title": file_record.title})
         if page is not None:
             if base_revid is None or page.current_revision_id != base_revid:
                 raise FileConflict(
