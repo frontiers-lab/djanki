@@ -17,6 +17,7 @@ from apps.core.exceptions import (
 from apps.core.models.page import Page
 from apps.core.models.title_binding import TitleBinding
 from apps.core.projections import notify_page_title_changed
+from apps.core.services.rebuild import rebuild_page
 from apps.core.titles import NormalizedTitle, normalize_title
 
 
@@ -236,62 +237,57 @@ def rebuild_title_bindings(*, check_only: bool = False) -> RebuildReport:
     from apps.core.services.revisions import get_revision_state
 
     report = RebuildReport()
-    now = timezone.now()
-
-    for page in Page.objects.filter(is_deleted=True).iterator():
-        report.pages_scanned += 1
-        active = page.title_bindings.filter(released_at__isnull=True)
-        count = active.count()
-        if count:
-            report.released += count
-            if not check_only:
-                active.update(released_at=now, released_revision=page.current_revision)
-
-    live_pages = (
-        Page.objects.filter(is_deleted=False)
-        .exclude(current_revision__isnull=True)
-        .select_related("current_revision")
-    )
-    for page in live_pages.iterator():
-        report.pages_scanned += 1
-        revision = page.current_revision
-        if revision is None:
-            continue
+    pages = Page.objects.order_by("pk")
+    snapshots = pages.select_related("current_revision") if check_only else pages.only("pk")
+    for snapshot in snapshots.iterator():
         try:
-            state = get_revision_state(revision)
-            if "properties" not in state:
-                raise RevisionStateError("Missing properties slot")
-            properties = state["properties"].as_json()
-            desired = _desired_titles(properties, page.namespace)
-        except InvalidTitle:
+            with rebuild_page(snapshot, check_only=check_only) as page:
+                if page is None:
+                    continue
+                report.pages_scanned += 1
+                if page.is_deleted:
+                    active = page.title_bindings.filter(released_at__isnull=True)
+                    report.released += active.count()
+                    if not check_only:
+                        active.update(
+                            released_at=timezone.now(),
+                            released_revision_id=page.current_revision_id,
+                        )
+                    continue
+                revision = page.current_revision
+                if revision is None:
+                    continue
+                try:
+                    state = get_revision_state(revision)
+                    if "properties" not in state:
+                        raise RevisionStateError("Missing properties slot")
+                    properties = state["properties"].as_json()
+                    desired = _desired_titles(properties, page.namespace)
+                except InvalidTitle:
+                    report.conflicts += 1
+                    continue
+
+                active_bindings = list(page.title_bindings.filter(released_at__isnull=True))
+                active_by_key = {binding.normalized_title: binding for binding in active_bindings}
+                to_release = [
+                    key
+                    for key in active_by_key
+                    if key not in desired
+                    or active_by_key[key].display_title != desired[key]["display"]
+                    or active_by_key[key].is_primary != desired[key]["is_primary"]
+                ]
+                to_create = [
+                    key
+                    for key in desired
+                    if key not in active_by_key or active_by_key[key].normalized_title in to_release
+                ]
+                report.released += len(to_release)
+                report.created += len(to_create)
+
+                if not check_only:
+                    sync_title_bindings(page=page, revision=revision, properties=properties)
+        except TitleConflict:
+            # Roll back any releases before continuing with the next page.
             report.conflicts += 1
-            continue
-
-        active_bindings = list(page.title_bindings.filter(released_at__isnull=True))
-        active_by_key = {binding.normalized_title: binding for binding in active_bindings}
-        to_release = [
-            key
-            for key in active_by_key
-            if key not in desired
-            or active_by_key[key].display_title != desired[key]["display"]
-            or active_by_key[key].is_primary != desired[key]["is_primary"]
-        ]
-        to_create = [
-            key
-            for key in desired
-            if key not in active_by_key or active_by_key[key].normalized_title in to_release
-        ]
-        report.released += len(to_release)
-        report.created += len(to_create)
-
-        if not check_only:
-            try:
-                sync_title_bindings(
-                    page=page,
-                    revision=revision,
-                    properties=properties,
-                )
-            except TitleConflict:
-                report.conflicts += 1
 
     return report

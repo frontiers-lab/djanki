@@ -253,7 +253,6 @@ def create_page(
             additional_slots=additional_content,
             tags=tags,
         )
-        _apply_redirect_target(page, properties)
         page.refresh_from_db()
         emit_operation(
             "page.created",
@@ -384,10 +383,6 @@ def edit_page(
             additional_slots=extra_content,
             tags=tags,
         ).value
-        effective_properties = (
-            properties if properties is not None else current_properties.as_json()
-        )
-        _apply_redirect_target(page, effective_properties)
         emit_operation(
             "page.edited",
             target_type="page",
@@ -402,27 +397,6 @@ def edit_page(
             },
         )
         return WriteResult(revision)
-
-
-def _apply_redirect_target(page: Page, properties: dict) -> None:
-    """Synchronize ``Page.redirect_target`` with the revision's redirect property."""
-    redirect = properties.get("redirect")
-    if not redirect:
-        if page.redirect_target_id is not None:
-            page.redirect_target = None
-            page.save(update_fields=["redirect_target", "updated_at"])
-        return
-
-    target_id = redirect["target_page_id"]
-    try:
-        target = Page.objects.get(pk=target_id)
-    except Page.DoesNotExist as exc:
-        raise ContentValidationError("Redirect target does not exist") from exc
-    if target.pk == page.pk:
-        raise ContentValidationError("A page cannot redirect to itself")
-    if page.redirect_target_id != target.pk:
-        page.redirect_target = target
-        page.save(update_fields=["redirect_target", "updated_at"])
 
 
 def _release_active_projections(page: Page, revision) -> None:
