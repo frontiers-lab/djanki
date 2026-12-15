@@ -36,8 +36,10 @@ Rules:
 - Generated migrations are committed.
 - Never edit historical migrations that have been applied in a shared environment,
   except to add a data migration.
-- `0009_backfill_link_bindings` runs the link-projection rebuild at deploy time. It
-  is a no-op on an empty database and must remain idempotent.
+- `0009_historical_link_backfill` replaces `0009_backfill_link_bindings` for new
+  upgrades. It reads the historical schema and uses the local parser. Already
+  applied migrations do not rerun: check with `manage.py rebuild_link_bindings --check`
+  and run `manage.py rebuild_link_bindings` if the old backfill skipped links.
 - Do not use `migrate --fake` to bridge an incompatible reset.
 - Local developers with an old `db.sqlite3` must delete it and run `migrate` again.
 
