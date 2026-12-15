@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -27,6 +26,7 @@ from apps.core.services.parser import (
     parse_wikitext,
 )
 from apps.core.services.revisions import get_revision_state
+from apps.core.services.rebuild import rebuild_page
 from apps.core.titles import NormalizedTitle, normalize_title, render_title_key
 
 MAX_EXTERNAL_URL_CHARS = 2048
@@ -212,56 +212,56 @@ def sync_link_bindings(*, page: Page, revision: Revision, properties: dict) -> N
 def rebuild_link_bindings(*, check_only: bool = False) -> LinkRebuildReport:
     """Reconcile link bindings with every page's current revision."""
     report = LinkRebuildReport()
-    now = timezone.now()
+    pages = Page.objects.order_by("pk")
+    snapshots = pages.select_related("current_revision") if check_only else pages.only("pk")
+    for snapshot in snapshots.iterator():
+        with rebuild_page(snapshot, check_only=check_only) as page:
+            if page is None:
+                continue
+            report.pages_scanned += 1
+            if page.is_deleted:
+                active_links = LinkBinding.objects.filter(
+                    source_page=page, released_at__isnull=True
+                )
+                active_external = ExternalLinkBinding.objects.filter(
+                    source_page=page, released_at__isnull=True
+                )
+                active_count = active_links.count() + active_external.count()
+                if check_only:
+                    report.drift += active_count
+                    continue
+                report.released += active_count
+                now = timezone.now()
+                active_links.update(released_at=now, released_revision_id=page.current_revision_id)
+                active_external.update(
+                    released_at=now, released_revision_id=page.current_revision_id
+                )
+                continue
+            revision = page.current_revision
+            if revision is None:
+                continue
+            desired, desired_urls = _desired_references(revision)
 
-    for page in Page.objects.filter(is_deleted=True).iterator():
-        report.pages_scanned += 1
-        active_links = LinkBinding.objects.filter(source_page=page, released_at__isnull=True)
-        active_external = ExternalLinkBinding.objects.filter(
-            source_page=page, released_at__isnull=True
-        )
-        active_count = active_links.count() + active_external.count()
-        if check_only:
-            report.drift += active_count
-            continue
-        report.released += active_count
-        active_links.update(released_at=now, released_revision=page.current_revision)
-        active_external.update(released_at=now, released_revision=page.current_revision)
+            active = list(LinkBinding.objects.filter(source_page=page, released_at__isnull=True))
+            actual = {
+                (binding.kind, binding.namespace, binding.normalized_title): binding.display_title
+                for binding in active
+            }
+            actual_urls = set(
+                ExternalLinkBinding.objects.filter(
+                    source_page=page, released_at__isnull=True
+                ).values_list("url", flat=True)
+            )
 
-    pages = (
-        Page.objects.filter(is_deleted=False)
-        .exclude(current_revision__isnull=True)
-        .select_related("current_revision")
-        .order_by("pk")
-    )
-    for page in pages.iterator():
-        report.pages_scanned += 1
-        revision = page.current_revision
-        if revision is None:
-            continue
-        desired, desired_urls = _desired_references(revision)
+            if check_only:
+                report.drift += len(set(desired.items()) ^ set(actual.items()))
+                report.drift += len(desired_urls ^ actual_urls)
+                continue
 
-        active = list(LinkBinding.objects.filter(source_page=page, released_at__isnull=True))
-        actual = {
-            (binding.kind, binding.namespace, binding.normalized_title): binding.display_title
-            for binding in active
-        }
-        actual_urls = set(
-            ExternalLinkBinding.objects.filter(
-                source_page=page, released_at__isnull=True
-            ).values_list("url", flat=True)
-        )
-
-        if check_only:
-            report.drift += len(set(desired.items()) ^ set(actual.items()))
-            report.drift += len(desired_urls ^ actual_urls)
-            continue
-
-        report.released += len(set(actual.items()) - set(desired.items()))
-        report.released += len(actual_urls - desired_urls)
-        report.created += len(set(desired.items()) - set(actual.items()))
-        report.created += len(desired_urls - actual_urls)
-        with transaction.atomic():
+            report.released += len(set(actual.items()) - set(desired.items()))
+            report.released += len(actual_urls - desired_urls)
+            report.created += len(set(desired.items()) - set(actual.items()))
+            report.created += len(desired_urls - actual_urls)
             sync_link_bindings(page=page, revision=revision, properties={})
 
     return report
