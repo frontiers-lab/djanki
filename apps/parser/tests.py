@@ -185,6 +185,8 @@ class ContractFixtureParser:
         *,
         link_prefix: str = "/wiki/",
         image_map=None,
+        interwiki_map=None,
+        existing_titles=None,
         thumbnail_map=None,
         media_map=None,
     ) -> str:
