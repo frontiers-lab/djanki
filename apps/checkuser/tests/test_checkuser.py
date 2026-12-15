@@ -354,9 +354,36 @@ def test_every_lookup_is_written_to_the_operation_log(user, plain_user):
     assert response.status_code == 200
     row = OperationLog.objects.get(event="checkuser.lookup")
     assert row.actor == user
+    assert row.target_id == plain_user.pk
     assert row.target_title == plain_user.username
     assert row.details["mode"] == "user"
     assert row.details["events"] >= 0
+
+
+@pytest.mark.parametrize(
+    ("mode", "subject", "extra"),
+    [
+        ("ip", "192.0.2.1", {}),
+        ("ip", "2001:db8::1", {}),
+        ("ip", "invalid address", {"error": "invalid_ip"}),
+        ("ua", "ExampleBrowser/1.0", {}),
+        ("user", "UnknownExampleAccount", {}),
+    ],
+)
+def test_lookup_audit_omits_free_form_subjects(user, mode, subject, extra):
+    """Audit the lookup without copying request text into the operation log."""
+    client = Client()
+    client.force_login(user)
+    response = client.get(CHECKUSER_URL, {"mode": mode, mode: subject})
+
+    assert response.status_code == 200
+    row = OperationLog.objects.get(event="checkuser.lookup")
+    assert row.actor == user
+    assert row.target_type == "checkuser"
+    assert row.target_id is None
+    assert row.target_title == ""
+    assert row.reason == ""
+    assert row.details == {"mode": mode, "events": 0, **extra}
 
 
 def test_special_index_links_checkuser_only_for_superusers(user, plain_user):
