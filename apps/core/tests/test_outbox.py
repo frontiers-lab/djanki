@@ -132,6 +132,15 @@ def test_relay_records_failures_and_retries_later(user):
     assert event.attempts == 1
     assert "RuntimeError: sink down" in event.last_error
 
+    assert event.next_attempt_at is not None
+    assert relay_outbox(limit=1, sink=failing_sink) == 0
+    create_page(title="Outbox Later", main_content="Text", author=user)
+    assert relay_outbox(limit=1, sink=lambda envelope: None) == 1
+    event.refresh_from_db()
+    assert event.attempts == 1
+    assert event.delivered_at is None
+
+    OutboxEvent.objects.filter(pk=event.pk).update(next_attempt_at=None)
     received: list[dict[str, object]] = []
     assert relay_outbox(sink=received.append) == 1
     event.refresh_from_db()
