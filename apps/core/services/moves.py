@@ -33,7 +33,12 @@ from apps.core.services.pages import create_page, delete_page, edit_page
 from apps.core.services.rate_limits import check_rate_limit, rate_limits_exempt
 from apps.core.services.results import WriteResult
 from apps.core.services.tags import parse_tag_names
-from apps.core.services.revisions import create_revision, edit_conflict, get_revision_state
+from apps.core.services.revisions import (
+    REQUIRED_SLOT_ROLES,
+    create_revision,
+    edit_conflict,
+    get_revision_state,
+)
 from apps.core.titles import normalize_title
 
 
@@ -134,6 +139,11 @@ def _swap_titles(
         author=author,
         main_content=moved_main,
         properties_content=moved_props_content,
+        additional_slots={
+            role: content
+            for role, content in moved_state.items()
+            if role not in REQUIRED_SLOT_ROLES
+        },
         comment=reason,
         base_revid=moved.current_revision_id,
         tags=tags,
@@ -143,6 +153,11 @@ def _swap_titles(
         author=author,
         main_content=target_main,
         properties_content=target_props_content,
+        additional_slots={
+            role: content
+            for role, content in target_state.items()
+            if role not in REQUIRED_SLOT_ROLES
+        },
         comment=reason,
         base_revid=target.current_revision_id,
         tags=tags,
@@ -520,7 +535,10 @@ def merge_history(
                 revision.save(update_fields=["parent_revision"])
             previous = revision
 
-        destination.revision_count = destination.revisions.count()
+        # A restored source may have gaps from a previous merge. Use the
+        # highest assigned number, not the number of rows, for the next edit.
+        assert previous is not None  # Both histories were checked above.
+        destination.revision_count = previous.page_rev_number
         destination.save(update_fields=["revision_count", "updated_at"])
         # The source keeps its ``revision_count`` (its last revision number), so a
         # later restore can still allocate a non-colliding number even though the
