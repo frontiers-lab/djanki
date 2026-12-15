@@ -89,6 +89,25 @@ def test_merge_history_get_lists_movable_revisions(user):
     assert str(destination.current_revision_id) in body
 
 
+def test_merge_history_pages_cutoff_choices(user, monkeypatch):
+    """Each page exposes only its own cutoff choices, in ascending order."""
+    monkeypatch.setattr("apps.webui.views.special.PAGE_SIZE", 2)
+    source, revisions = _page_with_revisions(
+        "Source & split", ["one", "two", "three", "current"], user
+    )
+    make_page(title="Destination", main="dest", author=user)
+    client = _login(user)
+    query = {"source": "Source & split", "destination": "Destination"}
+    first = client.get(MERGE_URL, query)
+    following = client.get(MERGE_URL, {**query, "page": 2})
+    assert list(first.context["revision_page"].object_list) == revisions[:2]
+    assert list(following.context["revision_page"].object_list) == revisions[2:3]
+    assert (
+        "source=Source+%26+split&amp;destination=Destination&amp;page=2" in first.content.decode()
+    )
+    assert f'value="{source.current_revision_id}"' not in following.content.decode()
+
+
 def test_merge_history_post_moves_revisions_and_redirects(user):
     """A valid POST merges the prefix and redirects to the destination history."""
     source, revisions = _page_with_revisions("Merge Post Source", ["one", "two", "current"], user)

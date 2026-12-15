@@ -830,7 +830,8 @@ def special_merge_history_view(request) -> HttpResponse:
 
     source: Page | None = None
     destination: Page | None = None
-    revisions: list[Revision] = []
+    revision_page = None
+    pagination_query = ""
     lookup = MergeHistoryLookupForm()
     merge_form = None
     error: str | None = None
@@ -886,13 +887,22 @@ def special_merge_history_view(request) -> HttpResponse:
         # are movable, so the source can still be soft-deleted afterwards.
         # Suppressed rows stay out of the listing unless the caller may review
         # them, matching the history view.
-        show_suppressed = can_review_suppressed(request.user)
-        revisions = [
-            revision
-            for revision in reversed(list(page_history(source)))
-            if revision.pk != source.current_revision_id
-            and (show_suppressed or not revision.suppressed)
-        ]
+        history = (
+            page_history(source)
+            .exclude(pk=source.current_revision_id)
+            .prefetch_related(None)
+            .reverse()
+        )
+        if not can_review_suppressed(request.user):
+            history = history.filter(suppressed=False)
+        revision_page = Paginator(history, PAGE_SIZE).get_page(request.GET.get("page"))
+        if destination is not None:
+            pagination_query = urlencode(
+                {
+                    "source": _cite_display_title(source),
+                    "destination": _cite_display_title(destination),
+                }
+            )
 
     return render(
         request,
@@ -906,7 +916,8 @@ def special_merge_history_view(request) -> HttpResponse:
             "destination_title": (
                 _cite_display_title(destination) if destination is not None else ""
             ),
-            "revisions": revisions,
+            "revision_page": revision_page,
+            "pagination_query": pagination_query,
             "error": error,
         },
         status=status,

@@ -256,26 +256,19 @@ def _related_changes(request, params):
     if not can(request.user, "read", resolution.page):
         return Revision.objects.none()
 
-    pairs = list(
-        LinkBinding.objects.filter(
-            source_page=resolution.page,
-            kind=LinkBinding.KIND_LINK,
-            released_at__isnull=True,
-        ).values_list("namespace", "normalized_title")
+    matching_links = LinkBinding.objects.filter(
+        source_page=resolution.page,
+        kind=LinkBinding.KIND_LINK,
+        released_at__isnull=True,
+        namespace=OuterRef("namespace"),
+        normalized_title=OuterRef("normalized_title"),
     )
-    if not pairs:
-        return Revision.objects.none()
-    page_ids: set[int] = set()
-    for start in range(0, len(pairs), 200):
-        query = Q()
-        for namespace, key in pairs[start : start + 200]:
-            query |= Q(namespace=namespace, normalized_title=key)
-        page_ids.update(
-            TitleBinding.objects.filter(query, released_at__isnull=True).values_list(
-                "page_id", flat=True
-            )
-        )
-    visible_ids = apply_visibility(request.user, Page.objects.filter(pk__in=page_ids)).values("pk")
+    linked_page_ids = TitleBinding.objects.filter(
+        Exists(matching_links), released_at__isnull=True
+    ).values("page_id")
+    visible_ids = apply_visibility(
+        request.user, Page.objects.filter(pk__in=linked_page_ids)
+    ).values("pk")
     return (
         Revision.objects.filter(
             page_id__in=visible_ids,
