@@ -228,3 +228,21 @@ def test_mixed_page_query_budget(user, plain_user, django_assert_num_queries):
     # batched target-namespace lookups and two block-restriction checks.
     with django_assert_num_queries(10):
         merge_recent_changes(user, RecentChangesFilters(), 10, 1)
+
+
+def test_revision_actor_name_and_ip_filters(user):
+    """Only real IP addresses participate in the database inet comparison."""
+    named = create_page(title="Named edit", main_content="a", author=user).value
+    anon = create_page(title="Anonymous edit", main_content="b", author=user).value
+    assert anon.current_revision_id is not None
+    Revision.objects.filter(pk=anon.current_revision_id).update(
+        author=None, author_name="", author_ip="2001:db8::1"
+    )
+
+    def matched(actor):
+        return [row.revision_id for row in revision_rows(user, RecentChangesFilters(user=actor))]
+
+    assert matched("ALICE") == [named.current_revision_id]
+    assert matched("2001:0db8::1") == [anon.current_revision_id]
+    assert matched("not a user") == []
+    assert matched("2001:db8::1%zone") == []
