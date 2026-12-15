@@ -690,6 +690,10 @@ def test_remote_parser_uses_the_service_and_token(parser_service):
     )
     assert state["path"] == "/internal/v1/render"
     assert state["body"]["images"] == {"Photo.jpg": "/api/v1/files/1/"}
+    assert "thumbnails" not in state["body"]
+    thumbnails = {"Photo.jpg": {"200": "/api/v1/files/1/thumb/200/"}}
+    parser.render_html("[[File:Photo.jpg|200px]]", thumbnail_map=thumbnails)
+    assert state["body"]["thumbnails"] == thumbnails
     assert parser.render_markdown("# Title") == "<h1>Title</h1>\n"
     assert state["path"] == "/internal/v1/render-markdown"
     facts = parser.parse_markdown("[[Foo]] {{Bar}} [x](https://e.com)")

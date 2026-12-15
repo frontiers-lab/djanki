@@ -94,11 +94,7 @@ class RemoteWikitextParser:
         service can distinguish "no red links" (absent) from "no titles exist"
         (an empty array).
 
-        The render-v1 request carries only ``images``, ``interwiki`` and
-        ``existing_titles``; the Rust renderer therefore keeps the original
-        image URL and image markup. The optional
-        ``thumbnail_map``/``media_map`` hints are accepted for interface
-        compatibility and ignored here.
+        Thumbnail URLs are optional. Audio/video hints are not sent.
 
         Raises:
             ParserServiceError: If the service is unreachable or drifts from the
@@ -110,6 +106,8 @@ class RemoteWikitextParser:
         }
         if image_map:
             payload["images"] = dict(image_map)
+        if thumbnail_map:
+            payload["thumbnails"] = {name: dict(widths) for name, widths in thumbnail_map.items()}
         if interwiki_map:
             payload["interwiki"] = dict(interwiki_map)
         if existing_titles is not None:

@@ -255,7 +255,9 @@ It returns `{"html": "..."}` with `X-Djanki-Contract: wikitext-renderer/1` and t
 same token/body-size rules as the parse endpoint. An optional `images` object maps
 file names to download URLs for `<img>` rendering, an optional `interwiki` object
 maps prefixes to URL templates, and an optional `existing_titles` array enables
-red links. Set `DJANKI_PARSER_SERVICE_URL` and Django's
+red links. An optional `thumbnails` object maps file names to objects keyed by
+requested pixel width (e.g. `{"Photo.jpg":{"200":"/thumb/photo-200"}}`).
+File embeds keep their original download URL when no exact width matches. Set `DJANKI_PARSER_SERVICE_URL` and Django's
 `RemoteWikitextParser.render_html` calls it; a different contract version or a
 transport failure raises `parser_service_error` (HTTP 502).
 
