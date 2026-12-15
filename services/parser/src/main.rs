@@ -19,7 +19,7 @@ use std::time::Duration;
 use djanki_parser::json;
 use djanki_parser::markdown::{parse_markdown, render_markdown, ParsedMarkdown};
 use djanki_parser::parser::{parse, ParsedWikitext};
-use djanki_parser::render::render_html;
+use djanki_parser::render::{render_html_with_thumbnails, ThumbnailMap};
 
 const MAX_BODY_BYTES: usize = 1_000_000;
 const MAX_HEADER_BYTES: usize = 64 * 1024;
@@ -430,12 +430,27 @@ fn handle_render(
         }
         _ => None,
     };
-    let html = render_html(
+    let mut thumbnails = ThumbnailMap::new();
+    if let Some(crate::json::Json::Object(files)) = value.get("thumbnails") {
+        for (filename, entry) in files {
+            if let crate::json::Json::Object(widths) = entry {
+                let urls = widths
+                    .iter()
+                    .filter_map(|(width, url)| {
+                        url.as_str().map(|url| (width.clone(), url.to_string()))
+                    })
+                    .collect();
+                thumbnails.insert(filename.clone(), urls);
+            }
+        }
+    }
+    let html = render_html_with_thumbnails(
         wikitext,
         link_prefix,
         &images,
         &interwiki,
         existing_titles.as_ref(),
+        Some(&thumbnails),
     );
     let response = format!("{{\"html\":\"{}\"}}", json::escape(&html));
     respond(

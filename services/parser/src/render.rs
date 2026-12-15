@@ -48,6 +48,7 @@ struct RenderContext<'a> {
     link_prefix: &'a str,
     /// File-name to download-URL map for `<img>` rendering.
     images: &'a BTreeMap<String, String>,
+    thumbnails: Option<&'a ThumbnailMap>,
     /// Case-folded prefix to absolute URL template for interwiki links.
     interwiki: &'a BTreeMap<String, String>,
     /// Renderer title keys that resolve to an existing page, if the caller knows.
@@ -104,9 +105,21 @@ pub fn render_html(
     interwiki: &BTreeMap<String, String>,
     existing_titles: Option<&BTreeSet<String>>,
 ) -> String {
+    render_html_with_thumbnails(wikitext, link_prefix, images, interwiki, existing_titles, None)
+}
+
+pub fn render_html_with_thumbnails(
+    wikitext: &str,
+    link_prefix: &str,
+    images: &BTreeMap<String, String>,
+    interwiki: &BTreeMap<String, String>,
+    existing_titles: Option<&BTreeSet<String>>,
+    thumbnails: Option<&ThumbnailMap>,
+) -> String {
     let ctx = RenderContext {
         link_prefix,
         images,
+        thumbnails,
         interwiki,
         existing_titles,
     };
@@ -1422,13 +1435,14 @@ fn render_internal_link(
     let raw_target: String = target_part.iter().collect();
     let caption_text = caption.map(|caption| caption.iter().collect::<String>());
     Some((
-        render_wiki_link(
+        render_wiki_link_with_thumbnails(
             &raw_target,
             caption_text.as_deref(),
             ctx.link_prefix,
             ctx.images,
             ctx.interwiki,
             ctx.existing_titles,
+            ctx.thumbnails,
         ),
         end + 2,
     ))
@@ -1457,6 +1471,18 @@ pub fn render_wiki_link(
     images: &BTreeMap<String, String>,
     interwiki: &BTreeMap<String, String>,
     existing_titles: Option<&BTreeSet<String>>,
+) -> String {
+    render_wiki_link_with_thumbnails(raw_target, caption, link_prefix, images, interwiki, existing_titles, None)
+}
+
+fn render_wiki_link_with_thumbnails(
+    raw_target: &str,
+    caption: Option<&str>,
+    link_prefix: &str,
+    images: &BTreeMap<String, String>,
+    interwiki: &BTreeMap<String, String>,
+    existing_titles: Option<&BTreeSet<String>>,
+    thumbnails: Option<&ThumbnailMap>,
 ) -> String {
     let raw_target = raw_target.trim();
     let target = raw_target.split('#').next().unwrap_or("").trim();
@@ -1507,7 +1533,7 @@ pub fn render_wiki_link(
                 filename.to_string()
             };
             if let Some(url) = images.get(&filename) {
-                return render_image(url, &filename, caption);
+                return render_image(url, &filename, caption, thumbnails.and_then(|map| map.get(&filename)));
             }
             let href = format!("{link_prefix}{}", encode_title(target));
             return format!(
@@ -1533,15 +1559,14 @@ pub fn render_wiki_link(
     )
 }
 
-/// Render a mapped file as an image with the supported MediaWiki options.
-///
-/// The render-v1 request carries only the `images`, `interwiki` and
-/// `existing_titles` maps, so this implementation always uses the URL it was
-/// given: thumbnail selection and audio/video playback markup are Python-renderer
-/// hints (ADR 0069), and a future render-v2 contract would need to add them to the
-/// request.
-fn render_image(image_url: &str, filename: &str, caption: Option<&str>) -> String {
+/// Per-file thumbnail URLs indexed by rendered width.
+pub type ThumbnailMap = BTreeMap<String, BTreeMap<String, String>>;
+
+fn render_image(image_url: &str, filename: &str, caption: Option<&str>, thumbnails: Option<&BTreeMap<String, String>>) -> String {
     let options = file_parameters(caption);
+    let image_url = options.width.as_ref()
+        .and_then(|width| thumbnails.and_then(|urls| urls.get(width)))
+        .map_or(image_url, String::as_str);
     let alt = options
         .caption
         .clone()
@@ -1876,6 +1901,25 @@ mod tests {
             render_images("[[File:Photo.jpg|thumb|200px|A caption]]", &images),
             "<p><figure><img src=\"/api/v1/files/1/\" alt=\"A caption\" width=\"200\"><figcaption>A caption</figcaption></figure></p>"
         );
+    }
+
+    #[test]
+    fn selects_exact_width_thumbnail_or_keeps_original() {
+        let images = BTreeMap::from([("Photo.jpg".to_string(), "/files/photo".to_string())]);
+        let thumbnails = BTreeMap::from([(
+            "Photo.jpg".to_string(),
+            BTreeMap::from([("200".to_string(), "/thumb/photo-200".to_string())]),
+        )]);
+        for (markup, url) in [
+            ("[[File:Photo.jpg|200px]]", "/thumb/photo-200"),
+            ("[[File:Photo.jpg|240px]]", "/files/photo"),
+            ("[[File:Photo.jpg]]", "/files/photo"),
+        ] {
+            let html = render_html_with_thumbnails(
+                markup, "/wiki/", &images, &BTreeMap::new(), None, Some(&thumbnails),
+            );
+            assert!(html.contains(&format!("src=\"{url}\"")), "{html}");
+        }
     }
 
     #[test]
