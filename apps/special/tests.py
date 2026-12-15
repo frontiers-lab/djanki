@@ -639,6 +639,25 @@ def test_related_changes_lists_linked_revisions(user):
     assert "Linked Change Target" in body
 
 
+def test_related_changes_uses_query_count_independent_of_links(user, django_assert_num_queries):
+    """Link matching stays in the database even for a hub with more than 200 links."""
+    from apps.special.services.catalog.links import _related_changes
+
+    target = make_page(title="Related target", author=user)
+    make_page(
+        title="Large hub",
+        author=user,
+        main="[[Related target]] " + " ".join(f"[[No page {i}]]" for i in range(201)),
+    )
+    request = type("Request", (), {"user": user})()
+    # Cache the permission lookups; render only revision IDs, with no template prefetch.
+    baseline = _related_changes(request, {"title": "Large hub"})
+    assert list(baseline.values_list("page_id", flat=True)) == [target.pk]
+    with django_assert_num_queries(0):
+        assert "EXISTS" in str(baseline.query)
+    assert len(baseline.query.sql_with_params()[1]) < 20
+
+
 def test_external_link_search_finds_urls(user):
     """External-link search matches the URL and shows the source page."""
     make_page(

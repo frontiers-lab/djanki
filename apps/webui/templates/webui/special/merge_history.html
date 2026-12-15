@@ -58,7 +58,7 @@
               </tr>
             </thead>
             <tbody>
-              {% for revision in revisions %}
+              {% for revision in revision_page %}
                 <tr>
                   <td>
                     <input type="radio" name="cutoff_revid" value="{{ revision.pk }}" required
@@ -82,10 +82,21 @@
             <input class="input" type="text" name="reason" maxlength="500">
           </label>
 
-          <button class="button button--primary" type="submit" {% if not revisions %}disabled{% endif %}>
+          <button class="button button--primary" type="submit" {% if not revision_page %}disabled{% endif %}>
             {% ui "Merge history" %}
           </button>
         </form>
+        {% if revision_page.has_other_pages %}
+          <p>
+            {% if revision_page.has_previous %}
+              <a href="?{{ pagination_query }}&amp;page={{ revision_page.previous_page_number }}">« {% translate "Previous" %}</a>
+            {% endif %}
+            {{ revision_page.number }} / {{ revision_page.paginator.num_pages }}
+            {% if revision_page.has_next %}
+              <a href="?{{ pagination_query }}&amp;page={{ revision_page.next_page_number }}">{% translate "Next" %} »</a>
+            {% endif %}
+          </p>
+        {% endif %}
       </div>
     </section>
   {% endif %}
