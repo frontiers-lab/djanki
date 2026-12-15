@@ -45,6 +45,11 @@ Development:
 Production (`config.settings.prod`):
 
 - `DJANGO_SECRET_KEY` — required; startup fails if missing
+- `DJANGO_ALLOWED_HOSTS` — required comma-separated hostnames, e.g. `wiki.example.org`
+  (no scheme or port); an empty list stops startup.
+- Outbound mail is disabled by default. Set `DJANKI_EMAIL_HOST` for SMTP or
+  `DJANKI_EMAIL_BACKEND` to select another backend explicitly. Never use the
+  console backend in production: it logs confirmation and reset links.
 - `DB_NAME`, `DB_USER`, `DB_PASSWORD` — required
 - `DB_HOST` (default `127.0.0.1`), `DB_PORT` (default `5432`)
 - `CSRF_TRUSTED_ORIGINS` — comma-separated HTTPS origins trusted for session-authenticated
