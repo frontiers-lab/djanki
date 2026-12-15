@@ -98,12 +98,9 @@
   </section>
 
   <section class="special-section">
-    <h2 class="section__title">Sidebar</h2>
+    <h2 class="section__title">{% ui "Sidebar" %}</h2>
     <p class="muted">
-      The site navigation comes from the page <code>Djanki:Sidebar</code> when it
-      exists and parses. A missing, empty or invalid page uses the built-in
-      navigation. The page is ordinary wiki content: history, watchlists and
-      protection apply, and editing it requires <code>core.edit_interface</code>.
+      {% ui "The site navigation comes from the Djanki:Sidebar page when it exists and parses. A missing, empty or invalid page uses the built-in navigation. The page is ordinary wiki content: history, watchlists and protection apply, and editing it requires core.edit_interface." %}
     </p>
     <pre><code>* Explore
 ** Main page|Main Page
@@ -112,27 +109,24 @@
 * Tools
 ** Upload file|Special:Upload|upload</code></pre>
     <ul class="listing">
-      <li class="listing__item"><code>* Heading</code> starts a group.</li>
+      <li class="listing__item"><code>* Heading</code> {% ui "starts a group." %}</li>
       <li class="listing__item">
-        <code>** Label|Target</code> adds a link. A target is a page title, an
-        <code>http(s)</code> or <code>/</code>-relative URL, or a
-        <code>Special:</code> page.
+        <code>** Label|Target</code> {% ui "adds a link. A target is a page title, an http(s) or /-relative URL, or a Special: page." %}
       </li>
       <li class="listing__item">
-        <code>** Label|Target|Icon</code> adds an optional sprite icon.
+        <code>** Label|Target|Icon</code> {% ui "adds an optional sprite icon." %}
       </li>
       <li class="listing__item">
-        Blank lines and <code>#</code> comments are ignored. Invalid lines are
-        skipped; at most 12 groups, 20 links per group and 80 links are accepted.
+        {% ui "Blank lines and # comments are ignored. Invalid lines are skipped; at most 12 groups, 20 links per group and 80 links are accepted." %}
       </li>
     </ul>
     {% if sidebar_text %}
-      <p class="muted">The page currently exists and supplies the navigation.</p>
+      <p class="muted">{% ui "The page currently exists and supplies the navigation." %}</p>
     {% else %}
-      <p class="muted">The page does not exist yet; the built-in navigation is used.</p>
+      <p class="muted">{% ui "The page does not exist yet; the built-in navigation is used." %}</p>
     {% endif %}
     {% if can_edit %}
-      <a class="button button--primary" href="{{ sidebar_edit_url }}">{% ui "Edit" %} Sidebar</a>
+      <a class="button button--primary" href="{{ sidebar_edit_url }}">{% ui "Edit Sidebar" %}</a>
     {% endif %}
   </section>
 {% endblock %}

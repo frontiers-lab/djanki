@@ -1,17 +1,16 @@
 {% extends "webui/special/base.html" %}
 {% load interface_tags webui_tags %}
 
-{% block title %}Gadgets — Djanki{% endblock %}
+{% block title %}{% ui "Gadgets" %} — Djanki{% endblock %}
 
 {% block special %}
   <header class="doc-head">
-    <h1 class="doc-title">Gadgets</h1>
-    <p class="doc-subtitle">Scripts and styles published as <code>Djanki:Gadget-&lt;name&gt;</code> JSON pages.</p>
+    <h1 class="doc-title">{% ui "Gadgets" %}</h1>
+    <p class="doc-subtitle">{% ui "Scripts and styles published as Djanki:Gadget-<name> JSON pages." %}</p>
   </header>
 
   <p class="muted">
-    {{ valid_count }} valid · {{ invalid_count }} with errors.
-    A definition is injected for readers who enable it; a broken definition is never injected.
+    {% ui "%(valid)s valid · %(invalid)s with errors. A definition is injected for readers who enable it; a broken definition is never injected." valid=valid_count invalid=invalid_count %}
   </p>
 
   {% if rows %}
@@ -20,11 +19,11 @@
         <table class="table table--responsive">
           <thead>
             <tr>
-              <th scope="col">Name</th>
+              <th scope="col">{% ui "Name" %}</th>
               <th scope="col">{% ui "Description" %}</th>
               <th scope="col">{% ui "Default" %}</th>
-              <th scope="col">Targets</th>
-              <th scope="col">Scripts and styles</th>
+              <th scope="col">{% ui "Targets" %}</th>
+              <th scope="col">{% ui "Scripts and styles" %}</th>
               <th scope="col">{% ui "Errors" %}</th>
               <th scope="col">{% ui "Actions" %}</th>
             </tr>
@@ -32,14 +31,14 @@
           <tbody>
             {% for row in rows %}
               <tr>
-                <th scope="row" data-label="Name"><code>{{ row.name }}</code></th>
+                <th scope="row" data-label="{% ui 'Name' %}"><code>{{ row.name }}</code></th>
                 <td data-label="{% ui 'Description' %}">
                   {{ row.title }}
                   {% if row.description %}<br><span class="muted">{{ row.description }}</span>{% endif %}
                 </td>
-                <td data-label="{% ui 'Default' %}">{% if row.default %}yes{% else %}no{% endif %}</td>
-                <td data-label="Targets">{{ row.targets|join:", " }}</td>
-                <td data-label="Scripts and styles">
+                <td data-label="{% ui 'Default' %}">{% if row.default %}{% ui "Yes" %}{% else %}{% ui "No" %}{% endif %}</td>
+                <td data-label="{% ui 'Targets' %}">{{ row.targets|join:", " }}</td>
+                <td data-label="{% ui 'Scripts and styles' %}">
                   {% for script in row.scripts %}<code>{{ script }}</code><br>{% endfor %}
                   {% for style in row.styles %}<code>{{ style }}</code><br>{% endfor %}
                 </td>
@@ -49,7 +48,7 @@
                       {% for error in row.errors %}<li>{{ error }}</li>{% endfor %}
                     </ul>
                   {% else %}
-                    <span class="chip chip--success">valid</span>
+                    <span class="chip chip--success">{% ui "Valid" %}</span>
                   {% endif %}
                 </td>
                 <td data-label="{% ui 'Actions' %}">
@@ -63,14 +62,12 @@
     </div>
   {% else %}
     <div class="empty">
-      <span class="empty__title">No gadget definitions</span>
-      <p>Create a page named <code>Djanki:Gadget-&lt;name&gt;</code> with a JSON object defining
-        <code>title</code>, <code>description</code>, <code>scripts</code> and <code>styles</code>.</p>
+      <span class="empty__title">{% ui "No gadget definitions" %}</span>
+      <p>{% ui "Create a page named Djanki:Gadget-<name> with a JSON object defining title, description, scripts and styles." %}</p>
     </div>
   {% endif %}
 
   <p class="muted">
-    Scripts and styles are trusted interface-administrator content, injected for every reader who
-    enables the gadget. Only users holding <code>core.edit_interface</code> may change them.
+    {% ui "Scripts and styles are trusted interface-administrator content, injected for every reader who enables the gadget. Only users holding core.edit_interface may change them." %}
   </p>
 {% endblock %}

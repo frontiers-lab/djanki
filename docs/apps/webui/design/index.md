@@ -49,7 +49,10 @@ interface says so in two places and nowhere else:
 - the **margin**, which carries the page's outline and, in future, site-defined
   navigation.
 
-The prose column stays plain. There are no cards around paragraphs, no badges over
+Every surface — reading page, editor, list, settings form — sits on the same
+raised sheet (`.main`: surface, hairline border, large radius, card shadow)
+inside the shell, so cards and tables inside it read as structure rather than
+objects floating in an empty field (ADR 0077). The prose column stays plain. There are no cards around paragraphs, no badges over
 text, no icon gutter. The one place where the page's own structure is visible is the
 margin — which is where a printed page has always kept it.
 
@@ -72,7 +75,7 @@ platform to imitate. Apple-specific material is excluded.
 
 | Left | Why |
 | --- | --- |
-| SF / SF Symbols / Dynamic Type implementation | Fonts: **Literata** (reading) and **Schibsted Grotesk** (chrome), both OFL and self-hosted. Icons: one inline SVG sprite in `webui/_icons.html`, referenced by `{% icon %}`; icons support words and need no font or CDN. |
+| SF / SF Symbols / Dynamic Type implementation | Fonts: **Literata** (reading) and **Schibsted Grotesk** (chrome), both OFL and self-hosted variable fonts, declared with `@font-face` at the top of the stylesheet (Latin + Latin-ext subsets, `font-display: swap`); CJK falls through to system serif/sans. Icons: one inline SVG sprite in `webui/_icons.html`, referenced by `{% icon %}`; icons support words and need no font or CDN. |
 | Liquid Glass and Materials | No translucency, no blur, no vibrancy. A reference work is read for a long time; frosted layers cost legibility and buy nothing. |
 | App-icon, sheet, tab-bar, haptic, watchOS/visionOS patterns | Platform idioms for apps, not for a hypertext site. |
 | The system colour palette | Djanki is not an Apple app; using Apple's blues would read as imitation rather than decision. |

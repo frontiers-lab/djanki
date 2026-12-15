@@ -243,6 +243,8 @@ def revision_view(request, lookup: str) -> HttpResponse:
         render_markdown_text(
             main_text,
             image_map=file_maps.images,
+            interwiki_map=interwiki_render_map(),
+            existing_titles=existing_render_titles(main_text),
             thumbnail_map=file_maps.thumbnails,
             media_map=file_maps.media,
         )

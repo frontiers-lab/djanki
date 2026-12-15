@@ -51,6 +51,19 @@ textareas and API source fields are never converted; the editor preview and the
 browser diff are display surfaces and are converted. See
 [ADR 0033](../../arch/decisions/0033-chinese-variant-conversion.md).
 
+## Frontend coherence (ADR 0077)
+
+The shell renders every surface on one raised sheet; the self-hosted
+Literata/Schibsted Grotesk variable fonts are declared with `@font-face` in
+`djanki.css`. The header search box offers title suggestions from
+`/api/v1/search/opensearch/` as progressive enhancement (the form works
+without JavaScript). Native Markdown rendering receives the same
+`existing_titles`/`interwiki_map` as wikitext, so red links and interwiki
+links behave identically in both content models, and Markdown pipe tables
+render as tables. Search excerpts strip source markup at display time.
+Operators must run `compilemessages` for the Chinese chrome; missing entries
+fall back to English per key.
+
 ## Text direction
 
 The shell supports right-to-left layout. `common/text_direction.py` resolves the

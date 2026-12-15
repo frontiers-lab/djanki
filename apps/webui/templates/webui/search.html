@@ -52,7 +52,7 @@
       <span class="empty__title">{% ui "Nothing matches “%(query)s”" query=query %}</span>
       <p>{% ui "Check the spelling, try fewer words, or start the page yourself." %}</p>
       <div class="empty__actions">
-        {% if perms.core.edit %}
+        {% if perms.core.edit_page %}
           <a class="button button--primary" href="{% url 'wiki-create' %}">{% icon "plus" %}{% ui "Create a page" %}</a>
         {% else %}
           <a class="button button--primary" href="{% url 'wiki-login' %}?next={{ request.get_full_path|urlencode }}">{% icon "user" %}{% ui "Sign in to create pages" %}</a>

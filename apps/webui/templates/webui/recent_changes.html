@@ -33,7 +33,7 @@
             <option value="{{ option }}"{% if option == filters.days %} selected{% endif %}>{{ option }}</option>
           {% endfor %}
         </select>
-        <p class="field__hint">Retained: up to {{ max_age_days }} days.</p>
+        <p class="field__hint">{% ui "Retained: up to %(days)s days." days=max_age_days %}</p>
       </div>
       <div class="field">
         <label class="field__label" for="rc-limit">{% ui "Rows" %}</label>
@@ -70,15 +70,15 @@
         </select>
       </div>
       <div class="field">
-        <label class="field__label" for="rc-from">From</label>
+        <label class="field__label" for="rc-from">{% ui "From" %}</label>
         <input class="input" id="rc-from" name="from" value="{{ filters.from }}" placeholder="YYYY-MM-DD or ISO-8601">
       </div>
       <div class="field">
-        <label class="field__label" for="rc-to">To</label>
+        <label class="field__label" for="rc-to">{% ui "To" %}</label>
         <input class="input" id="rc-to" name="to" value="{{ filters.to }}" placeholder="YYYY-MM-DD or ISO-8601">
       </div>
       <div class="field field--wide">
-        <label class="field__label" for="rc-subpageof">Subpage of</label>
+        <label class="field__label" for="rc-subpageof">{% ui "Subpage of" %}</label>
         <input class="input" id="rc-subpageof" name="subpageof" value="{{ filters.subpageof }}" placeholder="Page title">
       </div>
     </div>
@@ -98,7 +98,7 @@
           <label class="checkbox"><input type="checkbox" name="hidemyself" value="1"{% if filters.hide_myself %} checked{% endif %}> {% ui "Hide mine" %}</label>
           <label class="checkbox"><input type="checkbox" name="hidepatrolled" value="1"{% if filters.hide_patrolled %} checked{% endif %}> {% ui "Hide patrolled" %}</label>
           <label class="checkbox"><input type="checkbox" name="hidelog" value="1"{% if filters.hide_log %} checked{% endif %}> {% ui "Hide log events" %}</label>
-          <label class="checkbox"><input type="checkbox" name="hidecategorization" value="1"{% if filters.hide_categorization %} checked{% endif %}> Hide categorization (property-only edits)</label>
+          <label class="checkbox"><input type="checkbox" name="hidecategorization" value="1"{% if filters.hide_categorization %} checked{% endif %}> {% ui "Hide categorization (property-only edits)" %}</label>
         </fieldset>
       </details>
 
@@ -124,7 +124,7 @@
 
   {% if user.is_authenticated %}
     <section class="rc-bookmarks" aria-labelledby="rc-bookmarks-title">
-      <h2 class="rc-bookmarks__title" id="rc-bookmarks-title">Saved filters</h2>
+      <h2 class="rc-bookmarks__title" id="rc-bookmarks-title">{% ui "Saved filters" %}</h2>
       {% if bookmarks %}
         <ul class="rc-bookmarks__list">
           {% for bookmark in bookmarks %}
@@ -143,7 +143,7 @@
           {% endfor %}
         </ul>
       {% else %}
-        <p class="muted">No saved filters yet.</p>
+        <p class="muted">{% ui "No saved filters yet." %}</p>
       {% endif %}
       <form class="rc-bookmarks__save" method="post">
         {% csrf_token %}

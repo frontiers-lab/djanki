@@ -276,6 +276,8 @@ def page_view(request, title: str) -> HttpResponse:
             content = render_markdown_text(
                 main_text,
                 image_map=file_maps.images,
+                interwiki_map=interwiki_render_map(),
+                existing_titles=existing_render_titles(main_text),
                 thumbnail_map=file_maps.thumbnails,
                 media_map=file_maps.media,
             )
@@ -627,6 +629,8 @@ def edit_preview_view(request, title: str) -> JsonResponse:
         html = render_markdown_text(
             text,
             image_map=file_maps.images,
+            interwiki_map=interwiki_render_map(),
+            existing_titles=existing_render_titles(text),
             thumbnail_map=file_maps.thumbnails,
             media_map=file_maps.media,
         )
@@ -1371,6 +1375,8 @@ def _file_page_response(
             content = render_markdown_text(
                 main_text,
                 image_map=file_maps.images,
+                interwiki_map=interwiki_render_map(),
+                existing_titles=existing_render_titles(main_text),
                 thumbnail_map=file_maps.thumbnails,
                 media_map=file_maps.media,
             )

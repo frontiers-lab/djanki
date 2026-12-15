@@ -4877,3 +4877,628 @@ msgstr "已刪除頁面"
 #: apps/webui (coordinator mirror)
 msgid "unread"
 msgstr "未讀"
+
+#: apps/webui (frontend coherence pass)
+msgid "Accounts in the bot group."
+msgstr "機器人用戶組中的賬號。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Accounts in the sysop group."
+msgstr "管理員用戶組中的賬號。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Active titles whose normalized key starts with the prefix."
+msgstr "規範化鍵以該前綴開頭的有效標題。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Ancient pages"
+msgstr "最舊頁面"
+
+#: apps/webui (frontend coherence pass)
+msgid "Category pages that are not members of a parent category."
+msgstr "不屬於任何上級分類的分類頁面。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Current revisions waiting for patrol review."
+msgstr "等待巡查審核的當前修訂。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Dead-end pages"
+msgstr "死胡同頁面"
+
+#: apps/webui (frontend coherence pass)
+msgid "Deleted at"
+msgstr "刪除時間"
+
+#: apps/webui (frontend coherence pass)
+msgid "Fewest revisions"
+msgstr "修訂最少的頁面"
+
+#: apps/webui (frontend coherence pass)
+msgid "Files whose description page has no category."
+msgstr "描述頁沒有分類的文件。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Image files whose description page has no category."
+msgstr "描述頁沒有分類的圖片文件。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Joined"
+msgstr "加入時間"
+
+#: apps/webui (frontend coherence pass)
+msgid "Pages that contain no link to a registered interwiki prefix."
+msgstr "不包含指向已註冊跨 wiki 前綴鏈接的頁面。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Pages that do not link to any other page."
+msgstr "不鏈接到任何其他頁面的頁面。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Pages that were created longest ago."
+msgstr "創建時間最早的頁面。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Pages whose properties slot sets displaytitle or defaultsort."
+msgstr "屬性槽設置了 displaytitle 或 defaultsort 的頁面。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Pages with property"
+msgstr "帶屬性的頁面"
+
+#: apps/webui (frontend coherence pass)
+msgid "Pages with the smallest edit history."
+msgstr "編輯歷史最短的頁面。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Pages without interwiki"
+msgstr "無跨 wiki 鏈接的頁面"
+
+#: apps/webui (frontend coherence pass)
+msgid "Prefix index"
+msgstr "前綴索引"
+
+#: apps/webui (frontend coherence pass)
+msgid "Property"
+msgstr "屬性"
+
+#: apps/webui (frontend coherence pass)
+msgid "Server-managed tracking categories and how many pages they affect."
+msgstr "服務器管理的追蹤分類及其影響的頁面數。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Soft-deleted pages that an administrator can restore, newest first."
+msgstr "管理員可恢復的軟刪除頁面，最新在前。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Template pages that have no category."
+msgstr "沒有分類的模板頁面。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Tracking categories"
+msgstr "追蹤分類"
+
+#: apps/webui (frontend coherence pass)
+msgid "Uncategorized categories"
+msgstr "未分類的分類"
+
+#: apps/webui (frontend coherence pass)
+msgid "Uncategorized files"
+msgstr "未分類的文件"
+
+#: apps/webui (frontend coherence pass)
+msgid "Uncategorized images"
+msgstr "未分類的圖片"
+
+#: apps/webui (frontend coherence pass)
+msgid "Uncategorized templates"
+msgstr "未分類的模板"
+
+#: apps/webui (frontend coherence pass)
+msgid "Unpatrolled pages"
+msgstr "未巡查頁面"
+
+#: apps/webui (frontend coherence pass)
+msgid "Abuse filter log"
+msgstr "濫用過濾器日誌"
+
+#: apps/webui (frontend coherence pass)
+msgid "Abuse filters"
+msgstr "濫用過濾器"
+
+#: apps/webui (frontend coherence pass)
+msgid "All filters"
+msgstr "全部過濾器"
+
+#: apps/webui (frontend coherence pass)
+msgid "All rows"
+msgstr "全部行"
+
+#: apps/webui (frontend coherence pass)
+msgid "Back to abuse filters"
+msgstr "返回濫用過濾器"
+
+#: apps/webui (frontend coherence pass)
+msgid "Block details"
+msgstr "封禁詳情"
+
+#: apps/webui (frontend coherence pass)
+msgid "Changes to your watched pages, thanks and moderation actions that involve you."
+msgstr "你監視頁面的更改、感謝，以及涉及你的管理操作。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Define rules that warn, block, tag or log edits before a revision is written."
+msgstr "定義在修訂寫入前警告、阻止、標記或記錄編輯的規則。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Disable"
+msgstr "停用"
+
+#: apps/webui (frontend coherence pass)
+msgid "Disabled"
+msgstr "已停用"
+
+#: apps/webui (frontend coherence pass)
+msgid "Edit abuse filter"
+msgstr "編輯濫用過濾器"
+
+#: apps/webui (frontend coherence pass)
+msgid "Enable"
+msgstr "啓用"
+
+#: apps/webui (frontend coherence pass)
+msgid "Enabled"
+msgstr "已啓用"
+
+#: apps/webui (frontend coherence pass)
+msgid "Filter matches recorded by the abuse-filter rules."
+msgstr "濫用過濾器規則記錄的匹配。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Go to the main page"
+msgstr "前往首頁"
+
+#: apps/webui (frontend coherence pass)
+msgid "Hidden"
+msgstr "已隱藏"
+
+#: apps/webui (frontend coherence pass)
+msgid "Hidden rows"
+msgstr "隱藏的行"
+
+#: apps/webui (frontend coherence pass)
+msgid "Hits"
+msgstr "命中次數"
+
+#: apps/webui (frontend coherence pass)
+msgid "In-app messages appear under the bell in the site header. Email delivery has its own switch under Watchlist."
+msgstr "站內消息出現在頁眉的鈴鐺下。郵件投遞在監視列表下有單獨開關。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Manage"
+msgstr "管理"
+
+#: apps/webui (frontend coherence pass)
+msgid "Mark all as read"
+msgstr "全部標爲已讀"
+
+#: apps/webui (frontend coherence pass)
+msgid "Mark as read"
+msgstr "標爲已讀"
+
+#: apps/webui (frontend coherence pass)
+msgid "Matches recorded by filters with a log action, newest first."
+msgstr "帶日誌動作的過濾器記錄的匹配，最新在前。"
+
+#: apps/webui (frontend coherence pass)
+msgid "New abuse filter"
+msgstr "新建濫用過濾器"
+
+#: apps/webui (frontend coherence pass)
+msgid "No abuse filter matches have been logged."
+msgstr "尚未記錄濫用過濾器匹配。"
+
+#: apps/webui (frontend coherence pass)
+msgid "No abuse filters are defined."
+msgstr "尚未定義濫用過濾器。"
+
+#: apps/webui (frontend coherence pass)
+msgid "No notifications"
+msgstr "沒有通知"
+
+#: apps/webui (frontend coherence pass)
+msgid "Notification filters"
+msgstr "通知篩選"
+
+#: apps/webui (frontend coherence pass)
+msgid "Notifications"
+msgstr "通知"
+
+#: apps/webui (frontend coherence pass)
+msgid "Request an unblock on your talk page"
+msgstr "在你的討論頁申請解封"
+
+#: apps/webui (frontend coherence pass)
+msgid "Return to the page"
+msgstr "返回頁面"
+
+#: apps/webui (frontend coherence pass)
+msgid "Rule"
+msgstr "規則"
+
+#: apps/webui (frontend coherence pass)
+msgid "Rules evaluated before a revision is written. A match can warn the editor, block the edit, apply a change tag or append a log row."
+msgstr "在修訂寫入前求值的規則。匹配時可警告編輯者、阻止編輯、應用更改標籤或追加日誌行。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Save abuse filter"
+msgstr "保存濫用過濾器"
+
+#: apps/webui (frontend coherence pass)
+msgid "Save notification settings"
+msgstr "保存通知設置"
+
+#: apps/webui (frontend coherence pass)
+msgid "Thank"
+msgstr "感謝"
+
+#: apps/webui (frontend coherence pass)
+msgid "This block does not have an expiry date."
+msgstr "此封禁沒有到期日期。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Unread"
+msgstr "未讀"
+
+#: apps/webui (frontend coherence pass)
+msgid "View notifications"
+msgstr "查看通知"
+
+#: apps/webui (frontend coherence pass)
+msgid "View the abuse filter log"
+msgstr "查看濫用過濾器日誌"
+
+#: apps/webui (frontend coherence pass)
+msgid "Visibility"
+msgstr "可見性"
+
+#: apps/webui (frontend coherence pass)
+msgid "Visible rows"
+msgstr "可見的行"
+
+#: apps/webui (frontend coherence pass)
+msgid "Watch a page, give someone thanks, or wait for a moderation action to appear here."
+msgstr "監視一個頁面、感謝某人，或等待管理操作出現在這裡。"
+
+#: apps/webui (frontend coherence pass)
+msgid "What you can do next"
+msgstr "你接下來可以做什麼"
+
+#: apps/webui (frontend coherence pass)
+msgid "You have read everything here."
+msgstr "這裡的內容你都讀完了。"
+
+#: apps/webui (frontend coherence pass)
+msgid "thank"
+msgstr "感謝"
+
+#: apps/webui (frontend coherence pass)
+msgid "thanked"
+msgstr "已感謝"
+
+#: apps/webui (frontend coherence pass)
+msgid "Add a second sign-in step. After your password, the wiki asks for a six-digit code from an authenticator app."
+msgstr "添加第二步登錄驗證。輸入密碼後，wiki 會要求輸入驗證器應用中的六位代碼。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Add this secret to your authenticator app, then enter the six-digit code it shows."
+msgstr "把此密鑰添加到驗證器應用，然後輸入它顯示的六位代碼。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Authenticator code or recovery code. Codes are single-use."
+msgstr "驗證器代碼或恢復代碼。代碼只能使用一次。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Confirm and enable"
+msgstr "確認並啓用"
+
+#: apps/webui (frontend coherence pass)
+msgid "Disable two-factor authentication"
+msgstr "停用雙因素認證"
+
+#: apps/webui (frontend coherence pass)
+msgid "Disabling removes the second factor from this account. Confirm with your password and a current authenticator or recovery code."
+msgstr "停用會移除此賬號的第二因素。請用密碼和當前驗證器或恢復代碼確認。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Each code works once and this list will not be shown again."
+msgstr "每個代碼只能使用一次，此列表不會再次顯示。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Enter the six-digit code from your authenticator app. You can use one of your recovery codes instead if you no longer have the app."
+msgstr "輸入驗證器應用中的六位代碼。如果已無法使用該應用，可以改用恢復代碼。"
+
+#: apps/webui (frontend coherence pass)
+msgid "No gadget definitions"
+msgstr "沒有小工具定義"
+
+#: apps/webui (frontend coherence pass)
+msgid "No gadgets are available."
+msgstr "沒有可用的小工具。"
+
+#: apps/webui (frontend coherence pass)
+msgid "No saved filters yet."
+msgstr "尚無保存的篩選。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Not confirmed"
+msgstr "未確認"
+
+#: apps/webui (frontend coherence pass)
+msgid "Not enabled"
+msgstr "未啓用"
+
+#: apps/webui (frontend coherence pass)
+msgid "Regenerate recovery codes"
+msgstr "重新生成恢復代碼"
+
+#: apps/webui (frontend coherence pass)
+msgid "Replacing the codes invalidates every old code immediately. Enter your password and a current authenticator code; a recovery code is not accepted here."
+msgstr "替換代碼會立即使所有舊代碼失效。請輸入密碼和當前驗證器代碼；此處不接受恢復代碼。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Save these recovery codes now."
+msgstr "立即保存這些恢復代碼。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Saved filters"
+msgstr "保存的篩選"
+
+#: apps/webui (frontend coherence pass)
+msgid "Scripts and styles"
+msgstr "腳本與樣式"
+
+#: apps/webui (frontend coherence pass)
+msgid "Set up two-factor authentication"
+msgstr "設置雙因素認證"
+
+#: apps/webui (frontend coherence pass)
+msgid "Signing in requires your password and a six-digit code from your authenticator app, or one unused recovery code."
+msgstr "登錄需要密碼和驗證器應用中的六位代碼，或一個未使用的恢復代碼。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Site-independent scripts and styles published by interface administrators. They run only for you and are trusted code."
+msgstr "由界面管理員發布的、與站點無關的腳本和樣式。它們只爲你運行，屬於受信任代碼。"
+
+#: apps/webui (frontend coherence pass)
+msgid "The secret is shown only to you. Do not share it: anyone who has it can generate valid codes."
+msgstr "此密鑰只顯示給你。不要分享：任何拿到它的人都能生成有效代碼。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Two-factor authentication"
+msgstr "雙因素認證"
+
+#: apps/webui (frontend coherence pass)
+msgid "Use a different account"
+msgstr "使用其他賬號"
+
+#: apps/webui (frontend coherence pass)
+msgid "Verify and sign in"
+msgstr "驗證並登錄"
+
+#: apps/webui (frontend coherence pass)
+msgid "You will get ten single-use recovery codes when you confirm. Store them somewhere safe; they are the only way in if you lose the authenticator."
+msgstr "確認後你會得到十個單次恢復代碼。把它們存放在安全處；丟失驗證器時它們是唯一的進入方式。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Blocked by %(name)s"
+msgstr "被 %(name)s 封禁"
+
+#: apps/webui (frontend coherence pass)
+msgid "CheckUser"
+msgstr "用戶查核"
+
+#: apps/webui (frontend coherence pass)
+msgid "CheckUser data contains personal information: IP addresses, user agents and account names. Every lookup on this page is recorded in the operation log as <code>checkuser.lookup</code>. Events are retained for %(retention_days)s days by default; run <code>purge_checkuser</code> to enforce the window."
+msgstr "用戶查核數據包含個人信息：IP 地址、用戶代理和賬號名。本頁每次查詢都會以 <code>checkuser.lookup</code> 記錄在操作日誌中。事件默認保留 %(retention_days)s 天；運行 <code>purge_checkuser</code> 可執行該窗口。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Correlate accounts, IP addresses and user agents for abuse investigations."
+msgstr "關聯賬號、IP 地址與用戶代理，用於濫用調查。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Events"
+msgstr "事件"
+
+#: apps/webui (frontend coherence pass)
+msgid "Expires %(expiry)s"
+msgstr "到期 %(expiry)s"
+
+#: apps/webui (frontend coherence pass)
+msgid "IP addresses"
+msgstr "IP 地址"
+
+#: apps/webui (frontend coherence pass)
+msgid "Look up"
+msgstr "查詢"
+
+#: apps/webui (frontend coherence pass)
+msgid "Look up a user agent"
+msgstr "查詢用戶代理"
+
+#: apps/webui (frontend coherence pass)
+msgid "Look up an IP address"
+msgstr "查詢 IP 地址"
+
+#: apps/webui (frontend coherence pass)
+msgid "Look up an account"
+msgstr "查詢賬號"
+
+#: apps/webui (frontend coherence pass)
+msgid "Look up an account, IP address or user agent and correlate the events recorded for each."
+msgstr "查詢賬號、IP 地址或用戶代理，並關聯各自記錄的事件。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Move revisions up to revision %(number)s"
+msgstr "移動截至修訂 %(number)s 的修訂"
+
+#: apps/webui (frontend coherence pass)
+msgid "No IP addresses recorded."
+msgstr "沒有記錄的 IP 地址。"
+
+#: apps/webui (frontend coherence pass)
+msgid "No events matched this lookup."
+msgstr "沒有事件匹配此次查詢。"
+
+#: apps/webui (frontend coherence pass)
+msgid "No related accounts found."
+msgstr "未找到關聯賬號。"
+
+#: apps/webui (frontend coherence pass)
+msgid "No user agents recorded."
+msgstr "沒有記錄的用戶代理。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Privacy and retention"
+msgstr "隱私與保留"
+
+#: apps/webui (frontend coherence pass)
+msgid "Reason: %(reason)s"
+msgstr "原因：%(reason)s"
+
+#: apps/webui (frontend coherence pass)
+msgid "Related accounts"
+msgstr "關聯賬號"
+
+#: apps/webui (frontend coherence pass)
+msgid "Renamed %(old)s to %(new)s."
+msgstr "已將 %(old)s 重命名爲 %(new)s。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Request"
+msgstr "請求"
+
+#: apps/webui (frontend coherence pass)
+msgid "Required level: %(level)s"
+msgstr "所需級別：%(level)s"
+
+#: apps/webui (frontend coherence pass)
+msgid "Results for %(subject)s"
+msgstr "%(subject)s 的結果"
+
+#: apps/webui (frontend coherence pass)
+msgid "Revisions of %(source)s at or before the chosen revision move into %(destination)s. The destination keeps its current revision (revision %(revid)s)."
+msgstr "%(source)s 在所選修訂及之前的修訂將移入 %(destination)s。目標頁保留其當前修訂（修訂 %(revid)s）。"
+
+#: apps/webui (frontend coherence pass)
+msgid "The browser-readable reference is the OpenAPI page at %(docs_url)s. The MediaWiki-compatible action endpoint is <code>/api.php</code>; the native REST API is under <code>/api/v1/</code>."
+msgstr "可在瀏覽器閱讀的參考是 %(docs_url)s 的 OpenAPI 頁面。MediaWiki 兼容的 action 端點是 <code>/api.php</code>；原生 REST API 在 <code>/api/v1/</code> 下。"
+
+#: apps/webui (frontend coherence pass)
+msgid "The current revision of %(title)s was re-rendered."
+msgstr "%(title)s 的當前修訂已重新渲染。"
+
+#: apps/webui (frontend coherence pass)
+msgid "User agent"
+msgstr "用戶代理"
+
+#: apps/webui (frontend coherence pass)
+msgid "User agents"
+msgstr "用戶代理"
+
+#: apps/webui (frontend coherence pass)
+msgid "(showing the newest results only)"
+msgstr "（僅顯示最新結果）"
+
+#: apps/webui (frontend coherence pass)
+msgid "Retained: up to %(days)s days."
+msgstr "保留：最多 %(days)s 天。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Subpage of"
+msgstr "子頁面屬於"
+
+#: apps/webui (frontend coherence pass)
+msgid "Hide categorization (property-only edits)"
+msgstr "隱藏分類更改（僅屬性編輯）"
+
+#: apps/webui (frontend coherence pass)
+msgid "%(total)s event"
+msgid_plural "%(total)s events"
+msgstr[0] "%(total)s 個事件"
+
+#: apps/webui (frontend coherence pass)
+msgid "Sidebar"
+msgstr "側邊欄"
+
+#: apps/webui (frontend coherence pass)
+msgid "The site navigation comes from the Djanki:Sidebar page when it exists and parses. A missing, empty or invalid page uses the built-in navigation. The page is ordinary wiki content: history, watchlists and protection apply, and editing it requires core.edit_interface."
+msgstr "站點導航來自 Djanki:Sidebar 頁面（當它存在且可解析時）。頁面缺失、爲空或無效時使用內置導航。該頁面是普通 wiki 內容：歷史、監視列表與保護都適用，編輯它需要 core.edit_interface。"
+
+#: apps/webui (frontend coherence pass)
+msgid "starts a group."
+msgstr "開始一個分組。"
+
+#: apps/webui (frontend coherence pass)
+msgid "adds a link. A target is a page title, an http(s) or /-relative URL, or a Special: page."
+msgstr "添加一個鏈接。目標可以是頁面標題、http(s) 或 / 開頭的相對 URL，或 Special: 頁面。"
+
+#: apps/webui (frontend coherence pass)
+msgid "adds an optional sprite icon."
+msgstr "添加一個可選的雪碧圖圖標。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Blank lines and # comments are ignored. Invalid lines are skipped; at most 12 groups, 20 links per group and 80 links are accepted."
+msgstr "空行和 # 注釋會被忽略。無效行會被跳過；最多接受 12 個分組、每組 20 個鏈接、共 80 個鏈接。"
+
+#: apps/webui (frontend coherence pass)
+msgid "The page currently exists and supplies the navigation."
+msgstr "該頁面當前存在，並提供導航。"
+
+#: apps/webui (frontend coherence pass)
+msgid "The page does not exist yet; the built-in navigation is used."
+msgstr "該頁面尚不存在；使用內置導航。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Edit Sidebar"
+msgstr "編輯側邊欄"
+
+#: apps/webui (frontend coherence pass)
+msgid "Gadgets"
+msgstr "小工具"
+
+#: apps/webui (frontend coherence pass)
+msgid "Scripts and styles published as Djanki:Gadget-<name> JSON pages."
+msgstr "以 Djanki:Gadget-<name> JSON 頁面發布的腳本與樣式。"
+
+#: apps/webui (frontend coherence pass)
+msgid "%(valid)s valid · %(invalid)s with errors. A definition is injected for readers who enable it; a broken definition is never injected."
+msgstr "%(valid)s 個有效 · %(invalid)s 個有錯誤。定義會注入給啓用它的讀者；損壞的定義永不注入。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Targets"
+msgstr "目標"
+
+#: apps/webui (frontend coherence pass)
+msgid "Valid"
+msgstr "有效"
+
+#: apps/webui (frontend coherence pass)
+msgid "Create a page named Djanki:Gadget-<name> with a JSON object defining title, description, scripts and styles."
+msgstr "創建一個名爲 Djanki:Gadget-<name> 的頁面，其中包含定義 title、description、scripts 和 styles 的 JSON 對象。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Scripts and styles are trusted interface-administrator content, injected for every reader who enables the gadget. Only users holding core.edit_interface may change them."
+msgstr "腳本與樣式是受信任的界面管理員內容，會注入給每個啓用該小工具的讀者。只有持有 core.edit_interface 的用戶才能更改它們。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Since %(date)s. Recovery codes remaining: %(count)s."
+msgstr "自 %(date)s 起。剩餘恢復代碼：%(count)s。"
+
+#: apps/webui (frontend coherence pass)
+msgid "Secret"
+msgstr "密鑰"
+
+#: apps/webui (frontend coherence pass)
+msgid "Provisioning URI"
+msgstr "配置 URI"

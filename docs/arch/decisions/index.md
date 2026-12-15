@@ -83,3 +83,4 @@ Each ADR follows the same structure: status, context, decision, consequences, re
 - [0070: Watcher counts, history sizes and contribution filters](0070-watcher-counts-history-sizes-and-contribution-filters.md)
 - [0074: CodeEditor content models](0074-codeeditor-content-models.md)
 - [0075: Gadgets](0075-gadgets.md)
+- [0077: Frontend coherence pass](0077-frontend-coherence-pass.md)

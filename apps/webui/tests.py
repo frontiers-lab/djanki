@@ -61,7 +61,9 @@ def test_page_view_renders_wikitext_markup(user):
 
     assert response.status_code == 200
     assert b"<h1>History</h1>" in response.content
-    assert b'<a href="/wiki/Other_Page">the other</a>' in response.content
+    # Other Page does not exist, so the Markdown wiki link is a red link,
+    # exactly like the wikitext path (ADR 0077).
+    assert b'<a class="new" href="/wiki/Other_Page">the other</a>' in response.content
     assert "<strong>粗体</strong>" in response.content.decode()
     assert b"[[Other Page|the other]]" not in response.content
 

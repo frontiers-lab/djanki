@@ -15,15 +15,15 @@ hides chrome; it does not add component rules.
 
 | Token | Light | Dark | Role |
 | --- | --- | --- | --- |
-| `--paper` | `#f1f2ec` | `#121411` | Page background. A pale sage-grey stock, deliberately not cream. |
-| `--surface` | `#fbfcf8` | `#1a1d18` | Inputs, panels, menu, info panel. One step up from paper. |
-| `--surface-2` | `#e9ebe2` | `#22261f` | Code, table headers, toolbar, hover fills. |
-| `--surface-3` | `#dfe3d7` | `#2c3128` | Stronger fills and pressed states. |
+| `--paper` | `#eceee8` | `#121411` | Page background. A pale sage-grey stock, deliberately not cream. |
+| `--surface` | `#ffffff` | `#1a1d18` | Inputs, panels, menu, info panel. One step up from paper. |
+| `--surface-2` | `#f3f4ef` | `#22261f` | Code, table headers, toolbar, hover fills. |
+| `--surface-3` | `#e6e9df` | `#2c3128` | Stronger fills and pressed states. |
 | `--ink` | `#191c18` | `#e8ebe2` | Body text and headings. Green-black, not neutral black. |
 | `--ink-2` | `#4b5249` | `#b0b7aa` | Secondary text: subtitles, labels, notices. |
 | `--ink-3` | `#646c5f` | `#8c9487` | Tertiary: column headers, timestamps, hints. AA on every surface. |
-| `--rule` | `#d8dccd` | `#2c3129` | Hairlines between rows and sections. |
-| `--rule-2` | `#c2c8b5` | `#3c4238` | Stronger rules: input borders, table headers, panel borders. |
+| `--rule` | `#dde0d4` | `#2c3129` | Hairlines between rows and sections. |
+| `--rule-2` | `#bcc3ae` | `#3c4238` | Stronger rules: input borders, table headers, panel borders. |
 | `--selection` | `#d5deee` | `#2f3a4a` | Text selection. |
 | `--row-hover` | `color-mix(in srgb, var(--ink) 3.5%, transparent)` | `6%` | Table row hover. |
 
@@ -31,12 +31,12 @@ hides chrome; it does not add component rules.
 
 | Token | Light | Dark | Role |
 | --- | --- | --- | --- |
-| `--link` | `#21479b` | `#a9c0f5` | Links, focus ring and the primary action. |
-| `--brand` | `#21479b` | `#9db6f2` | Filled primary actions, active navigation, the mark. |
+| `--link` | `#1d4e9e` | `#a9c0f5` | Links, focus ring and the primary action. |
+| `--brand` | `#1d4e9e` | `#9db6f2` | Filled primary actions, active navigation, the mark. |
 | `--brand-ink` | `#ffffff` | `#101a33` | Text on a filled brand surface. |
-| `--brand-wash` | `#e6ecfa` | `#1e2740` | Active navigation, selected choices, brand chips. |
+| `--brand-wash` | `#e8eef9` | `#1e2740` | Active navigation, selected choices, brand chips. |
 | `--link-visited` | `#5b3f86` | `#c7afe0` | Visited links. |
-| `--link-hover` | `#142a60` | `#cdd9f8` | Hovered links. |
+| `--link-hover` | `#12315f` | `#cdd9f8` | Hovered links. |
 | `--attention` | `#8a5310` | `#dea95e` | Locks, pending proposals, old revisions, warnings. |
 | `--attention-wash` | `#f6ecda` | `#2a2318` | Background for attention chips and notices. |
 | `--attention-border` | `color-mix(in srgb, var(--attention) 45%, transparent)` | same | Attention chip/button border. Notices keep a solid leading rule. |
