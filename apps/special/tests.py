@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 from django.contrib.auth.models import Group
+from django.core.paginator import Paginator
 from django.test import Client
 from django.utils import timezone
 from django.utils.translation import gettext, override
@@ -445,6 +446,27 @@ def test_duplicate_files_groups_equal_sha1(user):
 
     assert "A.png" in body
     assert "B.png" in body
+
+
+@pytest.mark.parametrize("group_count", [3, 12])
+def test_duplicate_file_queries_are_bounded(group_count, rf, django_assert_num_queries):
+    """Count, page selection and title lookup stay constant as more groups are added."""
+    for index in range(group_count):
+        for prefix in ("B", "A"):
+            _make_file(f"{prefix}{index}.png", sha1=f"{index:040x}")
+    removed = _make_file("Removed.png", sha1="0" * 40)
+    removed.is_deleted = True
+    removed.save(update_fields=["is_deleted"])
+
+    request = rf.get("/special/duplicate-files/")
+    listing = get_listing("duplicate-files")
+    assert listing is not None and listing.decorate is not None
+    with django_assert_num_queries(3):
+        page = Paginator(listing.source(request, {}), 2).page(1)
+        groups = list(page)
+        listing.decorate(request, groups)
+        assert page.paginator.count == group_count
+        assert [group["titles"] for group in groups] == [["A0.png", "B0.png"], ["A1.png", "B1.png"]]
 
 
 def test_media_statistics_aggregates_mime_types(user):
