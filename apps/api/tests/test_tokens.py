@@ -29,6 +29,21 @@ def test_cannot_revoke_another_users_token(user, plain_user):
     assert response.status_code == 404
 
 
+def test_cannot_rotate_another_users_token(user, plain_user):
+    """A non-owner cannot rotate the token or create a replacement."""
+    api = APIClient()
+    api.force_login(user)
+    token, _ = create_api_token(user=plain_user, label="cli", days=30, actor=plain_user)
+    original_ids = set(plain_user.api_tokens.values_list("pk", flat=True))
+
+    response = api.post(f"/api/v1/tokens/{token.pk}/rotate/", {"days": 30}, format="json")
+
+    assert response.status_code == 404
+    token.refresh_from_db()
+    assert token.revoked_at is None
+    assert set(plain_user.api_tokens.values_list("pk", flat=True)) == original_ids
+
+
 def test_rotate_endpoint_returns_new_key(plain_user):
     """Rotation through the API returns the replacement secret once."""
     api = APIClient()
