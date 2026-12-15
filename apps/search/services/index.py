@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from difflib import get_close_matches
@@ -301,15 +302,40 @@ def search_opensearch(
     return hits
 
 
+_SNIPPET_LINK_RE = re.compile(r"\[\[([^\[\]|]+)(?:\|([^\[\]]*))?\]\]")
+_SNIPPET_MD_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_SNIPPET_HEADING_RE = re.compile(r"(?m)^#{1,6}\s+")
+_SNIPPET_WIKI_HEADING_RE = re.compile(r"(?m)^={1,6}\s*(.*?)\s*={1,6}$")
+_SNIPPET_TABLE_RULE_RE = re.compile(r"(?m)^\|?[\s:|-]+\|?$")
+_SNIPPET_MARKUP_RE = re.compile(r"(\*\*|__|~~|`+)")
+
+
+def plain_snippet_text(text: str) -> str:
+    """Strip Markdown/wikitext syntax so excerpts read as prose.
+
+    Search results used to show raw source (``## 章节``, ``[[页面]]``, table
+    pipes). Cleaning happens at display time in :func:`search_snippet`, so
+    existing index rows need no rebuild; the searchable text is untouched.
+    """
+    text = _SNIPPET_LINK_RE.sub(lambda m: m.group(2) or m.group(1), text)
+    text = _SNIPPET_MD_LINK_RE.sub(r"\1", text)
+    text = _SNIPPET_HEADING_RE.sub("", text)
+    text = _SNIPPET_WIKI_HEADING_RE.sub(r"\1", text)
+    text = _SNIPPET_TABLE_RULE_RE.sub(" ", text)
+    text = text.replace("|", " ")
+    text = _SNIPPET_MARKUP_RE.sub("", text)
+    return " ".join(text.split())
+
+
 def search_snippet(document: SearchDocument, query: str, *, radius: int = 70) -> str:
     """Return a plain-text excerpt around the first query match."""
-    text = document.snippet_text or document.title
+    text = plain_snippet_text(document.snippet_text or document.title)
     match_at = text.casefold().find(query.casefold())
     if match_at < 0:
         text = (
             document.title
             if query.casefold() in document.title.casefold()
-            else document.searchable_text
+            else plain_snippet_text(document.searchable_text)
         )
         match_at = text.casefold().find(query.casefold())
     if match_at < 0:

@@ -829,3 +829,24 @@ def test_markdown_fallback_keeps_unsafe_urls_out_of_attributes():
         assert 'href="javascript:' not in html
         assert 'src="javascript:' not in html
         assert 'src="data:' not in html
+
+
+def test_markdown_renders_gfm_tables():
+    """Pipe tables render as tables, not literal paragraphs."""
+    from apps.parser.markdown import render_markdown
+
+    html = render_markdown("| 特性 | 值 |\n| --- | --- |\n| 槽 | main |\n")
+    assert "<table>" in html
+    assert "<th>特性</th>" in html
+    assert "<td>main</td>" in html
+
+
+def test_markdown_marks_missing_wiki_links_as_new():
+    """existing_titles drives red links in Markdown like wikitext."""
+    from apps.parser.markdown import render_markdown
+
+    html = render_markdown("[[Main Page]] 与 [[尚未创建的页面]]", existing_titles={"main page"})
+    assert '<a href="/wiki/Main_Page">Main Page</a>' in html
+    assert 'class="new"' in html
+    # Without the set, nothing is marked (renderer never queries the DB).
+    assert 'class="new"' not in render_markdown("[[尚未创建的页面]]")

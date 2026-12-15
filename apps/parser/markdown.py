@@ -13,7 +13,7 @@ collide with the document.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
@@ -28,6 +28,10 @@ _TOKEN_RE = re.compile(
 _CJK_RE = re.compile(r"[　-〿㐀-䶿一-鿿＀-￯]")
 
 _MARKDOWN = MarkdownIt("commonmark", {"html": False, "linkify": False})
+# GFM tables are part of the native Markdown surface readers expect; the
+# CommonMark preset leaves the rule off, which used to print pipe rows as
+# literal paragraphs.
+_MARKDOWN.enable("table")
 
 
 def render_markdown(
@@ -35,10 +39,17 @@ def render_markdown(
     *,
     link_prefix: str = "/wiki/",
     image_map: Mapping[str, str] | None = None,
+    interwiki_map: Mapping[str, str] | None = None,
+    existing_titles: Set[str] | None = None,
     thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
     media_map: Mapping[str, str] | None = None,
 ) -> str:
-    """Render native Markdown to HTML with wiki links and CJK-safe emphasis."""
+    """Render native Markdown to HTML with wiki links and CJK-safe emphasis.
+
+    ``existing_titles`` and ``interwiki_map`` mean the same as in the wikitext
+    renderer: a wiki link absent from the set gets ``class="new"`` (the red
+    link), and a known interwiki prefix becomes an external link.
+    """
     images = image_map or {}
     thumbnails = thumbnail_map or {}
     media = media_map or {}
@@ -53,6 +64,8 @@ def render_markdown(
                             child.content,
                             link_prefix=link_prefix,
                             images=images,
+                            interwikis=interwiki_map or {},
+                            existing_titles=existing_titles,
                             thumbnails=thumbnails,
                             media=media,
                             allow_emphasis=True,
@@ -69,6 +82,8 @@ def _transform_text(
     *,
     link_prefix: str,
     images: Mapping[str, str],
+    interwikis: Mapping[str, str],
+    existing_titles: Set[str] | None,
     thumbnails: Mapping[str, Mapping[str, str]],
     media: Mapping[str, str],
     allow_emphasis: bool,
@@ -86,6 +101,8 @@ def _transform_text(
                     match.group("label"),
                     link_prefix=link_prefix,
                     image_map=images,
+                    interwiki_map=interwikis,
+                    existing_titles=existing_titles,
                     thumbnail_map=thumbnails,
                     media_map=media,
                 ),
@@ -97,6 +114,8 @@ def _transform_text(
                     inner,
                     link_prefix=link_prefix,
                     images=images,
+                    interwikis=interwikis,
+                    existing_titles=existing_titles,
                     thumbnails=thumbnails,
                     media=media,
                     allow_emphasis=False,

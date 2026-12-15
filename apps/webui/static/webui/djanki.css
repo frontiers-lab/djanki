@@ -1,15 +1,80 @@
 /* ==========================================================================
    Djanki — interface stylesheet
    --------------------------------------------------------------------------
-   A wiki reads as a document and works as a workspace. The reading column
-   keeps a calm serif measure; the shell around it follows the conventions
-   every wiki reader already knows: search at the top, grouped navigation on
-   the left, the page title with its actions, and a footer with the small
-   print. Utility surfaces (editors, lists, settings, admin forms) use one set
-   of cards, controls and spacing rather than one-off arrangements.
+   A wiki reads as a document and works as a workspace. One shell for every
+   surface: a compact header (brand, search, account), grouped navigation on
+   the left, and the content on a single raised sheet. Reading pages keep a
+   calm serif measure inside that sheet; utility surfaces (editors, lists,
+   settings, admin forms) use the same cards, controls and spacing rather
+   than one-off arrangements. Colour is semantic (link, attention, danger,
+   success), never decoration.
 
    Layers keep specificity predictable: later layers win, no selector wars.
    ========================================================================== */
+
+
+/* Self-hosted variable fonts (OFL). Latin + Latin-ext subsets; CJK falls
+   through to the system serif/sans named in the font tokens. */
+@font-face {
+  font-family: "Literata";
+  src: url("fonts/literata-roman.woff2") format("woff2-variations");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Literata";
+  src: url("fonts/literata-roman-ext.woff2") format("woff2-variations");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Literata";
+  src: url("fonts/literata-italic.woff2") format("woff2-variations");
+  font-weight: 400 900;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Literata";
+  src: url("fonts/literata-italic-ext.woff2") format("woff2-variations");
+  font-weight: 400 900;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("fonts/schibsted-roman.woff2") format("woff2-variations");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("fonts/schibsted-roman-ext.woff2") format("woff2-variations");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
 
 @layer reset, tokens, base, layout, components, utilities;
 
@@ -22,25 +87,25 @@
     color-scheme: light;
 
     /* Paper is a pale sage-grey, not cream: it reads as stock, not parchment. */
-    --paper: #f1f2ec;
-    --surface: #fbfcf8;
-    --surface-2: #e9ebe2;
-    --surface-3: #dfe3d7;
+    --paper: #eceee8;
+    --surface: #ffffff;
+    --surface-2: #f3f4ef;
+    --surface-3: #e6e9df;
 
-    --ink: #191c18;
+    --ink: #171a17;
     --ink-2: #4b5249;
     --ink-3: #646c5f;
 
-    --rule: #d8dccd;
-    --rule-2: #c2c8b5;
+    --rule: #dde0d4;
+    --rule-2: #bcc3ae;
 
-    --brand: #21479b;
-    --brand-strong: #173575;
+    --brand: #1d4e9e;
+    --brand-strong: #173d7d;
     --brand-ink: #ffffff;
-    --brand-wash: #e6ecfa;
-    --link: #21479b;
+    --brand-wash: #e8eef9;
+    --link: #1d4e9e;
     --link-visited: #5b3f86;
-    --link-hover: #142a60;
+    --link-hover: #12315f;
 
     --attention: #8a5310;
     --attention-wash: #f7edda;
@@ -84,9 +149,9 @@
 
     --reading: 72ch;
     --shell: 86rem;
-    --sidebar: 14rem;
+    --sidebar: 13.5rem;
     --outline: 14rem;
-    --header-h: 3.75rem;
+    --header-h: 3.5rem;
     --measure: 72ch;
 
     --s0: 0.125rem;
@@ -111,7 +176,7 @@
     --r-lg: 16px;
     --r-pill: 999px;
 
-    --shadow-card: 0 1px 2px rgb(20 26 20 / 5%);
+    --shadow-card: 0 1px 2px rgb(20 26 20 / 6%), 0 1px 3px rgb(20 26 20 / 4%);
     --shadow-menu: 0 14px 32px rgb(20 26 20 / 14%);
     --shadow-panel: 0 10px 24px rgb(20 26 20 / 8%);
 
@@ -442,11 +507,11 @@
     width: 100%;
     display: grid;
     grid-template-columns: var(--sidebar) minmax(0, 1fr);
-    gap: var(--s7);
+    gap: var(--s5);
     align-items: start;
     max-width: var(--shell);
     margin-inline: auto;
-    padding: var(--s6) var(--s5) var(--s8);
+    padding: var(--s5) var(--s5) var(--s7);
   }
 
   .site-sidebar {
@@ -459,9 +524,15 @@
     scrollbar-width: thin;
   }
 
+  /* Every surface sits on the same sheet; cards inside keep their borders
+     but no longer float in an empty field. */
   .main {
     min-width: 0;
-    padding-block-end: var(--s6);
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-card);
+    padding: var(--s6) var(--s6) var(--s7);
   }
 
   /* --- Footer ----------------------------------------------------------- */
@@ -682,8 +753,8 @@
     position: relative;
     display: flex;
     align-items: center;
-    flex: 1 1 22rem;
-    max-width: 40rem;
+    flex: 1 1 20rem;
+    max-width: 34rem;
   }
 
   .search__icon {
@@ -697,9 +768,9 @@
     width: 100%;
     height: var(--control-h);
     padding: 0 6.5rem 0 2.6rem;
-    background: var(--surface);
+    background: var(--surface-2);
     border: 1px solid var(--rule-2);
-    border-radius: var(--r-pill);
+    border-radius: var(--r-md);
     color: var(--ink);
     transition: border-color var(--duration) var(--ease),
       box-shadow var(--duration) var(--ease);
@@ -725,9 +796,9 @@
     display: inline-flex;
     align-items: center;
     gap: var(--s1);
-    height: calc(var(--control-h) - 0.4rem);
+    height: calc(var(--control-h) - 0.5rem);
     padding: 0 var(--s3);
-    border-radius: var(--r-pill);
+    border-radius: var(--r-sm);
     background: var(--brand);
     color: var(--brand-ink);
     font-size: var(--text-sm);
@@ -3452,6 +3523,140 @@
   }
 }
 
+@layer components {
+  /* --- Previously unstyled template classes -------------------------------
+     These classes were emitted by templates but had no rules, so help text,
+     chip lists, stacked forms and inline messages rendered as raw flow. */
+  .field__help {
+    display: block;
+    margin-block-start: var(--s1);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: var(--lh-ui);
+  }
+
+  .chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    list-style: none;
+  }
+
+  .chip--tag {
+    background: var(--surface-2);
+    border: 1px solid var(--rule);
+    color: var(--ink-2);
+  }
+
+  .stack-form {
+    display: grid;
+    gap: var(--s4);
+    align-content: start;
+  }
+
+  .message {
+    padding: var(--s3) var(--s4);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    color: var(--ink-2);
+  }
+
+  .message--error {
+    border-color: var(--danger-border);
+    background: var(--danger-wash);
+    color: var(--danger);
+  }
+
+  .rc-table {
+    width: 100%;
+  }
+
+  /* Watch-expiry days sit inline in the page tabs; keep them compact. */
+  .doc-actions__form {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+  }
+
+  .doc-actions__form .input {
+    width: 4.25rem;
+    min-height: var(--control-h-sm);
+    padding-inline: var(--s2);
+    text-align: center;
+  }
+
+  /* Prose tables (Markdown pipe tables and wikitext tables alike). */
+  .prose table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui);
+    line-height: var(--lh-ui);
+  }
+
+  .prose th,
+  .prose td {
+    padding: var(--s2) var(--s3);
+    border: 1px solid var(--rule);
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .prose th {
+    background: var(--surface-2);
+    font-weight: 650;
+  }
+
+  .prose tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+  }
+
+  /* Red links stay red after visiting, like every wiki. */
+  .prose a.new:visited,
+  a.is-new:visited {
+    color: var(--danger);
+  }
+
+  /* Search suggestion dropdown (progressive enhancement over the form). */
+  .search-suggest {
+    position: absolute;
+    inset-block-start: calc(100% + var(--s1));
+    inset-inline: 0;
+    z-index: var(--z-drawer);
+    margin: 0;
+    padding: var(--s1);
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--rule-2);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-menu);
+  }
+
+  .search-suggest__item {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-sm);
+    color: var(--ink);
+    text-decoration: none;
+    font-size: var(--text-ui);
+  }
+
+  .search-suggest__item:hover,
+  .search-suggest__item[aria-selected="true"] {
+    background: var(--brand-wash);
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .search-suggest__item .icon {
+    color: var(--ink-3);
+  }
+
+}
+
 /* --------------------------------------------------------------------------
    6. Responsive
    -------------------------------------------------------------------------- */
@@ -3539,6 +3744,11 @@
   }
 
   @media (max-width: 48rem) {
+    .main {
+      padding: var(--s5) var(--s4) var(--s6);
+      border-radius: var(--r-md);
+    }
+
     .app-header__inner {
       gap: var(--s2) var(--s3);
     }
@@ -3858,6 +4068,11 @@
    -------------------------------------------------------------------------- */
 
 @media print {
+  .main {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
   @layer base {
     :root {
       --paper: #fff;

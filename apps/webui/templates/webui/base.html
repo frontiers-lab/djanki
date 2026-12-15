@@ -19,6 +19,7 @@
     <meta property="og:url" content="{{ canonical_url }}">
     <meta name="twitter:card" content="summary">
     {% block open_graph_extra %}{% endblock %}
+    <link rel="icon" href="{% static 'webui/favicon.svg' %}" type="image/svg+xml">
     <link rel="stylesheet" href="{% static 'webui/djanki.css' %}">
     <link rel="stylesheet" href="{% static 'echo/echo.css' %}">
     <script type="text/javascript">
@@ -72,7 +73,7 @@
         </form>
 
         <div class="app-header__actions">
-          {% if perms.core.edit %}
+          {% if perms.core.edit_page %}
             <a class="button button--primary header-create" href="{% url 'wiki-create' %}" aria-label="{% ui 'Create page' %}">
               {% icon "plus" %}
               <span class="header-create__label">{% ui "Create page" %}</span>

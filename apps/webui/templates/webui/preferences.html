@@ -154,7 +154,7 @@
           <div class="card__body form">
             {% csrf_token %}
             <input type="hidden" name="section" value="gadgets">
-            <p class="muted">Site-independent scripts and styles published by interface administrators. They run only for you and are trusted code.</p>
+            <p class="muted">{% ui "Site-independent scripts and styles published by interface administrators. They run only for you and are trusted code." %}</p>
             {% if gadget_choices %}
               <div class="field">
                 <div class="field__label-row">{{ gadgets_form.gadgets.label_tag }}</div>
@@ -172,7 +172,7 @@
                 {% endfor %}
               </ul>
             {% else %}
-              <p class="muted">No gadgets are available.</p>
+              <p class="muted">{% ui "No gadgets are available." %}</p>
             {% endif %}
           </div>
           <div class="card__footer form-actions"><button class="button button--primary" type="submit">{% ui "Save defaults" %}</button></div>

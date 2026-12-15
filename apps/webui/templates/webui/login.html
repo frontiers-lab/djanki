@@ -14,7 +14,7 @@
     </a>
     <h1 class="auth-card__title">{% ui "Sign in" %}</h1>
     {% if totp_required %}
-      <p class="auth-card__lede">Enter the six-digit code from your authenticator app. You can use one of your recovery codes instead if you no longer have the app.</p>
+      <p class="auth-card__lede">{% ui "Enter the six-digit code from your authenticator app. You can use one of your recovery codes instead if you no longer have the app." %}</p>
     {% else %}
       <p class="auth-card__lede">{% ui "Sign in to edit pages, follow changes and keep your preferences." %}</p>
     {% endif %}
@@ -38,13 +38,13 @@
           {{ form.code.label_tag }}
           {{ form.code }}
           {{ form.code.errors }}
-          <p class="field__hint">Authenticator code or recovery code. Codes are single-use.</p>
+          <p class="field__hint">{% ui "Authenticator code or recovery code. Codes are single-use." %}</p>
         </div>
         <div class="form-actions">
-          <button class="button button--primary" type="submit">Verify and sign in</button>
+          <button class="button button--primary" type="submit">{% ui "Verify and sign in" %}</button>
         </div>
       </form>
-      <p class="auth-card__alt"><a href="{% url 'wiki-login' %}?restart=1">Use a different account</a></p>
+      <p class="auth-card__alt"><a href="{% url 'wiki-login' %}?restart=1">{% ui "Use a different account" %}</a></p>
     {% else %}
       <form class="form" method="post">
         {% csrf_token %}

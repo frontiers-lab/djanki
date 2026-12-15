@@ -486,3 +486,16 @@ def test_conformance_suite_rejects_a_nonconforming_backend():
     assert failures
     with pytest.raises(AssertionError, match="search conformance failures"):
         assert_search_conformance(EmptySearchBackend())
+
+
+def test_plain_snippet_text_strips_markup():
+    """Excerpts read as prose: no heading marks, wiki links or table pipes."""
+    from apps.search.services.index import plain_snippet_text
+
+    raw = "## 章节\n### 气体\n参见 [[普通化学|化学]] 与 **重点**。\n| a | b |\n| --- | --- |"
+    cleaned = plain_snippet_text(raw)
+    assert "##" not in cleaned
+    assert "[[" not in cleaned
+    assert "化学" in cleaned
+    assert "重点" in cleaned
+    assert "|" not in cleaned

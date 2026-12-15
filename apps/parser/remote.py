@@ -128,6 +128,8 @@ class RemoteWikitextParser:
         *,
         link_prefix: str = "/wiki/",
         image_map: Mapping[str, str] | None = None,
+        interwiki_map: Mapping[str, str] | None = None,
+        existing_titles: Set[str] | None = None,
         thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
         media_map: Mapping[str, str] | None = None,
     ) -> str:
@@ -135,10 +137,16 @@ class RemoteWikitextParser:
 
         The optional thumbnail and media hints are ignored: the Markdown service
         keeps the original image URL, matching the render-v1 behaviour above.
+        ``existing_titles``/``interwiki_map`` are forwarded like render-v1;
+        older services ignore unknown fields and simply skip red links.
         """
         payload: dict[str, object] = {"markdown": text, "link_prefix": link_prefix}
         if image_map:
             payload["images"] = dict(image_map)
+        if interwiki_map:
+            payload["interwiki"] = dict(interwiki_map)
+        if existing_titles is not None:
+            payload["existing_titles"] = sorted(existing_titles)
         data = self._post(
             "/internal/v1/render-markdown",
             payload,

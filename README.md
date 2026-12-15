@@ -27,12 +27,15 @@ not a current goal.
 
 ```bash
 uv sync --extra dev
+uv run python manage.py compilemessages
 uv run python manage.py migrate
 uv run python manage.py createsuperuser
 uv run python manage.py runserver
 ```
 
-Then open `/api/docs/` or `/admin/`.
+Then open `/` for the wiki, `/api/docs/` for the API, or `/admin/`.
+`compilemessages` builds the Chinese interface catalogues; without it the
+chrome falls back to English source strings (needs GNU gettext's `msgfmt`).
 
 If your package mirror uses a private certificate, use `uv sync --extra dev --system-certs`.
 

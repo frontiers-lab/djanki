@@ -54,11 +54,11 @@
       </ul>
     </div>
 
-    {% if perms.core.edit or perms.file.upload_file %}
+    {% if perms.core.edit_page or perms.file.upload_file %}
       <div class="site-nav__group">
         <p class="site-nav__heading">{% ui "Contribute" %}</p>
         <ul class="site-nav__list">
-          {% if perms.core.edit %}
+          {% if perms.core.edit_page %}
             <li>
               <a class="site-nav__link" href="{% url 'wiki-create' %}"
                 {% if request.resolver_match.url_name == 'wiki-create' %}aria-current="page"{% endif %}>

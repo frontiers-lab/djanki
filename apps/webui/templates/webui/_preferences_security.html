@@ -1,24 +1,22 @@
 {% load interface_tags webui_tags %}
 <div class="card">
-  <div class="card__header"><h2 class="card__title">Two-factor authentication</h2></div>
+  <div class="card__header"><h2 class="card__title">{% ui "Two-factor authentication" %}</h2></div>
   <div class="card__body form">
     {% if totp_enabled %}
       <p>
-        <span class="chip chip--success">Enabled</span>
-        Since {{ totp.confirmed_at|date:"Y-m-d H:i" }}.
-        Recovery codes remaining: <strong>{{ totp_recovery_codes_remaining }}</strong>.
+        <span class="chip chip--success">{% ui "Enabled" %}</span>
+        {% ui "Since %(date)s. Recovery codes remaining: %(count)s." date=totp.confirmed_at|date:"Y-m-d H:i" count=totp_recovery_codes_remaining %}
       </p>
       <p class="muted">
-        Signing in requires your password and a six-digit code from your authenticator app,
-        or one unused recovery code.
+        {% ui "Signing in requires your password and a six-digit code from your authenticator app, or one unused recovery code." %}
       </p>
 
       {% if totp_recovery_codes %}
         <div class="notice notice--attention" role="status">
           <span class="notice__icon" aria-hidden="true">{% icon "alert" %}</span>
           <span class="notice__text">
-            <strong>Save these recovery codes now.</strong>
-            Each code works once and this list will not be shown again.
+            <strong>{% ui "Save these recovery codes now." %}</strong>
+            {% ui "Each code works once and this list will not be shown again." %}
           </span>
         </div>
         <ul>
@@ -26,10 +24,9 @@
         </ul>
       {% endif %}
 
-      <h3>Regenerate recovery codes</h3>
+      <h3>{% ui "Regenerate recovery codes" %}</h3>
       <p class="muted">
-        Replacing the codes invalidates every old code immediately. Enter your password and a
-        current authenticator code; a recovery code is not accepted here.
+        {% ui "Replacing the codes invalidates every old code immediately. Enter your password and a current authenticator code; a recovery code is not accepted here." %}
       </p>
       {% if totp_regenerate_form.non_field_errors %}
         <div class="notice notice--danger" role="alert"><span class="notice__text">{{ totp_regenerate_form.non_field_errors }}</span></div>
@@ -40,13 +37,12 @@
         <input type="hidden" name="action" value="regenerate">
         <div class="field">{{ totp_regenerate_form.password.label_tag }}{{ totp_regenerate_form.password }}{{ totp_regenerate_form.password.errors }}</div>
         <div class="field">{{ totp_regenerate_form.code.label_tag }}{{ totp_regenerate_form.code }}{{ totp_regenerate_form.code.errors }}</div>
-        <div class="form-actions"><button class="button button--quiet" type="submit">Regenerate recovery codes</button></div>
+        <div class="form-actions"><button class="button button--quiet" type="submit">{% ui "Regenerate recovery codes" %}</button></div>
       </form>
 
-      <h3>Disable two-factor authentication</h3>
+      <h3>{% ui "Disable two-factor authentication" %}</h3>
       <p class="muted">
-        Disabling removes the second factor from this account. Confirm with your password and a
-        current authenticator or recovery code.
+        {% ui "Disabling removes the second factor from this account. Confirm with your password and a current authenticator or recovery code." %}
       </p>
       {% if totp_disable_form.non_field_errors %}
         <div class="notice notice--danger" role="alert"><span class="notice__text">{{ totp_disable_form.non_field_errors }}</span></div>
@@ -57,17 +53,17 @@
         <input type="hidden" name="action" value="disable">
         <div class="field">{{ totp_disable_form.password.label_tag }}{{ totp_disable_form.password }}{{ totp_disable_form.password.errors }}</div>
         <div class="field">{{ totp_disable_form.code.label_tag }}{{ totp_disable_form.code }}{{ totp_disable_form.code.errors }}</div>
-        <div class="form-actions"><button class="button button--danger" type="submit">Disable two-factor authentication</button></div>
+        <div class="form-actions"><button class="button button--danger" type="submit">{% ui "Disable two-factor authentication" %}</button></div>
       </form>
     {% elif totp_enrollment_pending %}
       <p>
-        <span class="chip chip--attention">Not confirmed</span>
-        Add this secret to your authenticator app, then enter the six-digit code it shows.
+        <span class="chip chip--attention">{% ui "Not confirmed" %}</span>
+        {% ui "Add this secret to your authenticator app, then enter the six-digit code it shows." %}
       </p>
-      <p>Secret: <code>{{ totp_secret }}</code></p>
-      <p>Provisioning URI: <code style="word-break: break-all">{{ totp_provisioning_uri }}</code></p>
+      <p>{% ui "Secret" %}: <code>{{ totp_secret }}</code></p>
+      <p>{% ui "Provisioning URI" %}: <code style="word-break: break-all">{{ totp_provisioning_uri }}</code></p>
       <p class="muted">
-        The secret is shown only to you. Do not share it: anyone who has it can generate valid codes.
+        {% ui "The secret is shown only to you. Do not share it: anyone who has it can generate valid codes." %}
       </p>
       {% if totp_code_form.non_field_errors %}
         <div class="notice notice--danger" role="alert"><span class="notice__text">{{ totp_code_form.non_field_errors }}</span></div>
@@ -77,23 +73,21 @@
         <input type="hidden" name="section" value="security">
         <input type="hidden" name="action" value="confirm">
         <div class="field">{{ totp_code_form.code.label_tag }}{{ totp_code_form.code }}{{ totp_code_form.code.errors }}</div>
-        <div class="form-actions"><button class="button button--primary" type="submit">Confirm and enable</button></div>
+        <div class="form-actions"><button class="button button--primary" type="submit">{% ui "Confirm and enable" %}</button></div>
       </form>
     {% else %}
       <p>
-        <span class="chip">Not enabled</span>
-        Add a second sign-in step. After your password, the wiki asks for a six-digit code from
-        an authenticator app.
+        <span class="chip">{% ui "Not enabled" %}</span>
+        {% ui "Add a second sign-in step. After your password, the wiki asks for a six-digit code from an authenticator app." %}
       </p>
       <p class="muted">
-        You will get ten single-use recovery codes when you confirm. Store them somewhere safe;
-        they are the only way in if you lose the authenticator.
+        {% ui "You will get ten single-use recovery codes when you confirm. Store them somewhere safe; they are the only way in if you lose the authenticator." %}
       </p>
       <form class="form" method="post">
         {% csrf_token %}
         <input type="hidden" name="section" value="security">
         <input type="hidden" name="action" value="start">
-        <div class="form-actions"><button class="button button--primary" type="submit">Set up two-factor authentication</button></div>
+        <div class="form-actions"><button class="button button--primary" type="submit">{% ui "Set up two-factor authentication" %}</button></div>
       </form>
     {% endif %}
   </div>

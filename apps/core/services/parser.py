@@ -120,6 +120,8 @@ class WikitextParser(Protocol):
         *,
         link_prefix: str = "/wiki/",
         image_map: Mapping[str, str] | None = None,
+        interwiki_map: Mapping[str, str] | None = None,
+        existing_titles: Set[str] | None = None,
         thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
         media_map: Mapping[str, str] | None = None,
     ) -> str:
@@ -240,6 +242,8 @@ def render_markdown_text(
     *,
     link_prefix: str = "/wiki/",
     image_map: Mapping[str, str] | None = None,
+    interwiki_map: Mapping[str, str] | None = None,
+    existing_titles: Set[str] | None = None,
     thumbnail_map: Mapping[str, Mapping[str, str]] | None = None,
     media_map: Mapping[str, str] | None = None,
 ) -> str:
@@ -247,6 +251,8 @@ def render_markdown_text(
 
     ``thumbnail_map`` and ``media_map`` are optional renderer hints with the same
     meaning as in :func:`render_wikitext`; implementations may ignore them.
+    ``existing_titles`` marks wiki links to missing pages with ``class="new"``
+    exactly like the wikitext path, so red links work in native Markdown too.
 
     Raises:
         ParserNotConfigured: If no parser app has registered an implementation.
@@ -257,6 +263,8 @@ def render_markdown_text(
         text,
         link_prefix=link_prefix,
         image_map=image_map,
+        interwiki_map=interwiki_map,
+        existing_titles=existing_titles,
         thumbnail_map=thumbnail_map,
         media_map=media_map,
     )

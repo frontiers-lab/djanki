@@ -12,8 +12,8 @@
     min-inline-size: 1.1rem;
     padding-inline: 0.25rem;
     border-radius: 999px;
-    background: var(--brand, #3f6b4f);
-    color: var(--surface, #fff);
+    background: var(--brand);
+    color: var(--brand-ink);
     font-size: 0.65rem;
     font-weight: 700;
     line-height: 1.1rem;
@@ -31,13 +31,14 @@
     justify-content: space-between;
     gap: 1rem;
     padding: 1rem 1.15rem;
-    border: 1px solid var(--line, #d7dbcf);
+    border: 1px solid var(--rule);
     border-radius: 0.9rem;
-    background: var(--surface, #fff);
+    background: var(--surface);
   }
 
   .notification-item.is-unread {
-    border-inline-start: 0.3rem solid var(--brand, #3f6b4f);
+    border-inline-start: 0.3rem solid var(--brand);
+    background: var(--brand-wash);
   }
 
   .notification-item__body {
@@ -52,7 +53,7 @@
 
   .notification-item__text {
     margin: 0 0 0.4rem;
-    color: var(--ink-soft, #4a4f47);
+    color: var(--ink-2);
   }
 
   .notification-item__meta {

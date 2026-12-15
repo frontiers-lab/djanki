@@ -4,7 +4,8 @@
  * writing and browsing feel immediate without becoming a second application:
  * a remembered light/dark theme, a mobile navigation drawer, heading anchors
  * and the margin outline, History API navigation, the editor toolbar and
- * preview, upload drag-and-drop, and removable property rows.
+ * preview, upload drag-and-drop, removable property rows, and header
+ * search suggestions from the OpenSearch API.
  *
  * Every feature degrades to a working plain page when this file is absent.
  */
@@ -2007,6 +2008,134 @@
     }
   }
 
+
+  /* ---------------------------------------------------------------------- *
+   * Header search suggestions
+   * ---------------------------------------------------------------------- */
+
+  /**
+   * Title suggestions under the header search box, from the existing
+   * OpenSearch endpoint. The form still submits normally; this only offers
+   * a shortcut to a page whose title already matches.
+   */
+  function initSearchSuggest() {
+    var input = document.getElementById("site-search");
+    if (!input || !window.fetch) {
+      return;
+    }
+    var form = input.closest("form");
+    if (!form) {
+      return;
+    }
+    var list = document.createElement("ul");
+    list.className = "search-suggest";
+    list.setAttribute("role", "listbox");
+    list.hidden = true;
+    form.appendChild(list);
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-expanded", "false");
+    input.setAttribute("aria-autocomplete", "list");
+
+    var timer = null;
+    var sequence = 0;
+    var activeIndex = -1;
+
+    function close() {
+      list.hidden = true;
+      list.textContent = "";
+      activeIndex = -1;
+      input.setAttribute("aria-expanded", "false");
+      input.removeAttribute("aria-activedescendant");
+    }
+
+    function render(titles, urls) {
+      list.textContent = "";
+      activeIndex = -1;
+      if (!titles.length) {
+        close();
+        return;
+      }
+      titles.forEach(function (title, index) {
+        var item = document.createElement("li");
+        var link = document.createElement("a");
+        link.className = "search-suggest__item";
+        link.id = "search-suggest-" + index;
+        link.setAttribute("role", "option");
+        link.setAttribute("aria-selected", "false");
+        link.href = urls[index] || "#";
+        link.textContent = title;
+        item.appendChild(link);
+        list.appendChild(item);
+      });
+      list.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+    }
+
+    function query() {
+      var value = input.value.trim();
+      if (!value) {
+        close();
+        return;
+      }
+      var ticket = ++sequence;
+      fetch("/api/v1/search/opensearch/?q=" + encodeURIComponent(value), {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      })
+        .then(function (response) {
+          return response.ok ? response.json() : null;
+        })
+        .then(function (data) {
+          if (ticket !== sequence || !Array.isArray(data)) {
+            return;
+          }
+          render(data[1] || [], data[3] || []);
+        })
+        .catch(function () {
+          /* Suggestions are an enhancement; the form works without them. */
+        });
+    }
+
+    input.addEventListener("input", function () {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(query, 160);
+    });
+    input.addEventListener("keydown", function (event) {
+      var items = list.querySelectorAll(".search-suggest__item");
+      if (list.hidden || !items.length) {
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        activeIndex =
+          event.key === "ArrowDown"
+            ? Math.min(activeIndex + 1, items.length - 1)
+            : Math.max(activeIndex - 1, -1);
+        items.forEach(function (item, index) {
+          item.setAttribute("aria-selected", index === activeIndex ? "true" : "false");
+        });
+        if (activeIndex >= 0) {
+          input.setAttribute("aria-activedescendant", items[activeIndex].id);
+        } else {
+          input.removeAttribute("aria-activedescendant");
+        }
+      } else if (event.key === "Enter" && activeIndex >= 0) {
+        event.preventDefault();
+        window.location.assign(items[activeIndex].href);
+      } else if (event.key === "Escape") {
+        close();
+      }
+    });
+    document.addEventListener("click", function (event) {
+      if (!form.contains(event.target)) {
+        close();
+      }
+    });
+    input.addEventListener("blur", function () {
+      window.setTimeout(close, 120);
+    });
+  }
+
   /* ---------------------------------------------------------------------- *
    * Boot
    * ---------------------------------------------------------------------- */
@@ -2026,6 +2155,7 @@
     initTheme();
     initDisclosures();
     initSearchShortcut();
+    initSearchSuggest();
     initRemoveRows();
     initNavigation();
     initPage();
