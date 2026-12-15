@@ -22,6 +22,7 @@ from apps.core.services.jobs import (
     claim_jobs,
     complete_job,
     enqueue,
+    fail_job,
     get_job_handler,
     ping_job,
     register_job_handler,
@@ -102,12 +103,12 @@ def test_claim_respects_run_after_and_limit():
     now = timezone.now()
     first = enqueue("ping", {"n": 1}, run_after=now - timedelta(seconds=2))
     enqueue("ping", {"n": 2}, run_after=now - timedelta(seconds=1))
-    enqueue("ping", {"n": 3}, run_after=now + timedelta(hours=1))
+    enqueue("ping", {"n": 3}, run_after=now + timedelta(minutes=45))
 
     claimed = claim_jobs(1, now=now)
 
     assert [row.pk for row in claimed] == [first.pk]
-    later = claim_jobs(10, now=now + timedelta(hours=2))
+    later = claim_jobs(10, now=now + timedelta(hours=1) - timedelta(seconds=1))
     assert [json.loads(row.payload)["n"] for row in later] == [2, 3]
 
 
@@ -307,3 +308,25 @@ def test_rejected_edit_leaves_no_job(user):
 def test_builtin_ping_handler_is_registered():
     """Core registers the maintenance ping handler at startup."""
     assert get_job_handler("ping") is ping_job
+
+
+def test_expired_claim_retries_and_fences_old_worker():
+    queued = enqueue("ping", max_attempts=2)
+    now = timezone.now()
+    old = claim_jobs(now=now)[0]
+    current = claim_jobs(now=now + timedelta(hours=1))[0]
+    assert current.pk == queued.pk
+    assert current.attempts == 2
+    assert fail_job(old, "stale error").status == JobStatus.RUNNING
+    assert complete_job(old).status == JobStatus.RUNNING
+    assert complete_job(current).status == JobStatus.DONE
+
+
+def test_expired_last_attempt_fails():
+    queued = enqueue("ping", max_attempts=1)
+    now = timezone.now()
+    claim_jobs(now=now)
+    assert claim_jobs(now=now + timedelta(hours=1)) == []
+    queued.refresh_from_db()
+    assert queued.status == JobStatus.FAILED
+    assert queued.last_error == "Worker lease expired"

@@ -187,7 +187,9 @@ def _due_jobs(moment: datetime) -> QuerySet[Job]:
 def _mark_running(job: Job, moment: datetime) -> bool:
     """Transition one pending job to running atomically, returning whether it won."""
     with transaction.atomic():
-        updated = Job.objects.filter(pk=job.pk, status=JobStatus.PENDING).update(
+        updated = Job.objects.filter(
+            pk=job.pk, status=JobStatus.PENDING, run_after__lte=moment
+        ).update(
             status=JobStatus.RUNNING,
             attempts=F("attempts") + 1,
             started_at=moment,
@@ -229,6 +231,26 @@ def _claim_with_conditional_updates(limit: int, moment: datetime) -> list[Job]:
     return claimed
 
 
+JOB_LEASE = timedelta(hours=1)
+
+
+def _recover_expired_jobs(moment: datetime) -> None:
+    """Release abandoned claims while retaining their consumed attempt."""
+    expired = Job.objects.filter(status=JobStatus.RUNNING, started_at__lte=moment - JOB_LEASE)
+    expired.filter(attempts__gte=F("max_attempts")).update(
+        status=JobStatus.FAILED,
+        finished_at=moment,
+        last_error="Worker lease expired",
+        updated_at=moment,
+    )
+    expired.filter(attempts__lt=F("max_attempts")).update(
+        status=JobStatus.PENDING,
+        run_after=moment,
+        last_error="Worker lease expired",
+        updated_at=moment,
+    )
+
+
 def claim_jobs(limit: int = 1, *, now: datetime | None = None) -> list[Job]:
     """Claim up to ``limit`` pending jobs that are due and mark them running.
 
@@ -249,6 +271,11 @@ def claim_jobs(limit: int = 1, *, now: datetime | None = None) -> list[Job]:
     if limit < 1:
         return []
     moment = now if now is not None else timezone.now()
+    _recover_expired_jobs(moment)
+    return _claim_due_jobs(limit, moment)
+
+
+def _claim_due_jobs(limit: int, moment: datetime) -> list[Job]:
     if connection.features.has_select_for_update:
         return _claim_with_row_locks(limit, moment)
     return _claim_with_conditional_updates(limit, moment)
@@ -262,14 +289,13 @@ def complete_job(job: Job) -> Job:
     """
     moment = timezone.now()
     with transaction.atomic():
-        Job.objects.filter(pk=job.pk, status=JobStatus.RUNNING).update(
+        Job.objects.filter(pk=job.pk, status=JobStatus.RUNNING, attempts=job.attempts).update(
             status=JobStatus.DONE,
             finished_at=moment,
             last_error="",
             updated_at=moment,
         )
-    job.refresh_from_db()
-    return job
+    return Job.objects.get(pk=job.pk)
 
 
 def _backoff_delay(attempts: int) -> timedelta:
@@ -302,8 +328,7 @@ def fail_job(job: Job, error: BaseException | str) -> Job:
     with transaction.atomic():
         current = Job.objects.filter(pk=job.pk).values_list("attempts", "max_attempts").first()
         if current is None:
-            job.refresh_from_db()
-            return job
+            return Job.objects.get(pk=job.pk)
         attempts, max_attempts = current
         if attempts >= max_attempts:
             status = JobStatus.FAILED
@@ -313,15 +338,14 @@ def fail_job(job: Job, error: BaseException | str) -> Job:
             status = JobStatus.PENDING
             run_after = moment + _backoff_delay(attempts)
             finished_at = None
-        Job.objects.filter(pk=job.pk, status=JobStatus.RUNNING).update(
+        Job.objects.filter(pk=job.pk, status=JobStatus.RUNNING, attempts=job.attempts).update(
             status=status,
             run_after=run_after,
             last_error=message,
             finished_at=finished_at,
             updated_at=moment,
         )
-    job.refresh_from_db()
-    return job
+    return Job.objects.get(pk=job.pk)
 
 
 def run_job(job: Job) -> Job:
@@ -361,8 +385,13 @@ def run_pending_jobs(limit: int = 100) -> dict[str, int]:
     processed = 0
     failed = 0
     retried = 0
-    for job in claim_jobs(limit):
-        result = run_job(job)
+    if limit > 0:
+        _recover_expired_jobs(timezone.now())
+    for _ in range(limit):
+        claimed = _claim_due_jobs(1, timezone.now())
+        if not claimed:
+            break
+        result = run_job(claimed[0])
         processed += 1
         if result.status == JobStatus.FAILED:
             failed += 1
